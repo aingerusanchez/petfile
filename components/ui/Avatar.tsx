@@ -84,30 +84,66 @@ export function Avatar({
   // loads perfectly well.
   const [brokenUri, setBrokenUri] = useState<string | null>(null);
   const shown = uri && uri !== brokenUri ? uri : null;
+  // The URL that has actually painted, not a boolean, for the same reason
+  // `brokenUri` is one: a replacement photo is a new URL and must go back to
+  // waiting rather than inherit the last one's arrival.
+  const [paintedUri, setPaintedUri] = useState<string | null>(null);
+  /**
+   * **The initial stays under the photo until the photo has pixels.**
+   *
+   * An `<Image>` whose source is still downloading draws nothing, and the
+   * frame underneath is empty — which is neither of the two answers this
+   * component is documented to give. Measured on the device: a cold start
+   * showed the tab's face as a blank circle for about 700ms while the name
+   * beside it was already right, because the signed URL had arrived and its
+   * bytes had not.
+   *
+   * It is deliberately not a spinner, a silhouette or a skeleton. The initial
+   * is already the answer for a pet without a photo, it needs no vocabulary
+   * of its own, and it is never retracted — the photo refines it rather than
+   * replacing a claim that turned out to be wrong.
+   */
+  const waiting = shown !== null && paintedUri !== shown;
 
   const portrait = (
     <>
-      {shown ? (
-        <Image
-          testID={testID ? `${testID}-image` : undefined}
-          source={{ uri: shown }}
-          onError={() => setBrokenUri(uri)}
-          style={{ width: size, height: size }}
-          resizeMode="cover"
-          // The photo is the pet, and the screen already names it: announcing
-          // "foto de Loki" next to the heading "Loki" says it twice.
-          accessible={false}
-        />
-      ) : (
+      {shown === null || waiting ? (
         <Text
           testID={testID ? `${testID}-initial` : undefined}
-          accessibilityLabel={onPress ? undefined : `${name}, sin foto`}
+          // Only a frame that has settled on the initial says so. While a
+          // photo is on its way the letter is a placeholder, and announcing
+          // "sin foto" over it would be wrong a moment later.
+          accessibilityLabel={
+            onPress || shown !== null ? undefined : `${name}, sin foto`
+          }
+          accessible={shown === null && !onPress}
           style={{ fontSize: size / 2.5, lineHeight: size / 2 }}
           className="font-bold text-text-primary"
         >
           {initial}
         </Text>
-      )}
+      ) : null}
+      {shown ? (
+        <Image
+          testID={testID ? `${testID}-image` : undefined}
+          source={{ uri: shown }}
+          onError={() => setBrokenUri(uri)}
+          onLoad={() => setPaintedUri(shown)}
+          style={{
+            // Absolute so the letter underneath keeps the frame centred: in
+            // flow these two would stack and the circle would grow.
+            position: "absolute",
+            top: 0,
+            left: 0,
+            width: size,
+            height: size,
+          }}
+          resizeMode="cover"
+          // The photo is the pet, and the screen already names it: announcing
+          // "foto de Loki" next to the heading "Loki" says it twice.
+          accessible={false}
+        />
+      ) : null}
     </>
   );
 
