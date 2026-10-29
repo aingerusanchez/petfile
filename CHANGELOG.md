@@ -18,6 +18,45 @@ Las versiones 0.3.0 y 0.4.x se anotan **en retrospectiva**: ese trabajo entró a
 `main` en un solo merge, antes de que este fichero existiera. De 0.5.0 en
 adelante cada entrada corresponde a lo que se construyó bajo ese número.
 
+## [v0.28.1] — 2026-10-29
+
+Cuatro cosas vistas usando v0.28.0 el mismo día que salió, tres de ellas en
+el teléfono y una al leer la pantalla de alta.
+
+### Arreglado
+
+- **La foto tardaba en aparecer y dejaba un círculo vacío.** Una imagen que
+  todavía se está descargando no dibuja nada, así que el hueco quedaba en
+  blanco — que no es ninguna de las dos respuestas que un avatar da. Medido en
+  un arranque en frío: unos 700 ms con la cara de la pestaña vacía mientras el
+  nombre de al lado ya era correcto, porque el enlace firmado había llegado y
+  sus bytes no. Ahora la inicial se queda debajo hasta que la foto llega.
+  Afecta a los cuatro sitios donde hay un avatar.
+
+- **La app daba por supuesto que tu compi es un perro.** «No hemos podido
+  encontrar a tu perro» era la única frase que afirmaba la especie, y lo hacía
+  en un mensaje de error, que es el peor sitio para suponer nada.
+
+### Cambiado
+
+- **La franja de arriba enseña solo a las _otras_ mascotas.** Con el perro
+  activo dentro, su cara salía tres veces en la misma pantalla: en la franja
+  con su aro, en el retrato justo debajo y en la pestaña. El retrato y la
+  pestaña ya dicen de quién es la ficha, más grandes y desde cualquier sitio.
+  Ahora la franja lleva un rótulo, «Otras mascotas», y las caras de los demás:
+  una cara suelta sin nada que la nombre no se lee como un conmutador, y el
+  rótulo convierte lo único raro —que el grupo cambie al tocar una cara— en lo
+  que la palabra «otras» ya promete.
+
+### Nuevo
+
+- **El alta de una mascota tiene salida.** Desde que se llega a ella por
+  «Añadir otra mascota» y no solo al empezar, se podía entrar sin querer y la
+  única forma de salir era registrar un animal. Ahora hay una X arriba a la
+  derecha, y solo cuando has entrado a propósito: en el primer alta no hay a
+  dónde ir. Pregunta únicamente si has escrito algo — entrar por error es el
+  caso para el que existe, y ese caso tiene el formulario vacío.
+
 ## [v0.28.0] — 2026-10-29
 
 Perfil estaba construido para una casa con un perro y se le habían ido
