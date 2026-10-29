@@ -1,10 +1,63 @@
 import { Redirect, Tabs } from "expo-router";
 import { Footprints, HeartPulse, PawPrint } from "lucide-react-native";
-import { LoadingScreen, colors } from "../../components/ui";
+import { View } from "react-native";
+import { Avatar, LoadingScreen, colors } from "../../components/ui";
 import { useAuth } from "../../lib/auth";
+import { useActivePet } from "../../lib/pet";
+
+/** The photo's side, the same 24dp the other two tabs' glyphs are drawn at. */
+const ICON = 24;
+const RING = 2;
+
+/**
+ * The profile tab's icon: the active pet's face, ringed when it is the tab on
+ * screen.
+ *
+ * **The navigator's `color` is ignored on purpose.** A photograph cannot be
+ * tinted, so the active/inactive tints still reach the label but never this.
+ * The state is carried instead by a 2dp ring in the accent when focused, and
+ * by dimming the face when not — which is the objection the sharing spec
+ * called blocking ("an icon that does not follow the tint"), answered by
+ * giving it a state of its own rather than by pretending it has the tint's.
+ *
+ * **The ring is always there and only changes colour**, so the face does not
+ * shift by 2dp each time the tab is pressed; the negative margin gives the
+ * ring back, so the tab's footprint stays the 24dp its neighbours take.
+ * `rounded-full` is a `calc()` the native compiler discards, hence the plain
+ * numbers.
+ */
+function PetTabIcon({
+  focused,
+  uri,
+  name,
+}: {
+  focused: boolean;
+  uri: string | null;
+  name: string;
+}) {
+  return (
+    <View
+      style={{
+        width: ICON + RING * 2,
+        height: ICON + RING * 2,
+        margin: -RING,
+        borderRadius: (ICON + RING * 2) / 2,
+        borderWidth: RING,
+        borderColor: focused ? colors.accent : "transparent",
+        opacity: focused ? 1 : 0.7,
+      }}
+    >
+      <Avatar uri={uri} name={name} size={ICON} />
+    </View>
+  );
+}
 
 export default function TabsLayout() {
   const { session, loading } = useAuth();
+  // Before the early returns below: a hook cannot sit behind them. Null until
+  // the provider has resolved, and when there is no pet at all — both draw the
+  // paw and "Perfil", with nothing invented for the gap in between.
+  const { activePet } = useActivePet();
 
   if (loading) return <LoadingScreen />;
 
@@ -64,7 +117,23 @@ export default function TabsLayout() {
         name="profile"
         options={{
           title: "Perfil",
-          tabBarIcon: ({ color }) => <PawPrint size={24} color={color} />,
+          // The tab is named for the dog whose file it opens, so the diary,
+          // Salud and Perfil all say which one they are about without
+          // spending any of their own space on it.
+          tabBarLabel: activePet?.name ?? "Perfil",
+          tabBarAccessibilityLabel: activePet
+            ? `${activePet.name}, su ficha`
+            : "Perfil",
+          tabBarIcon: ({ focused, color }) =>
+            activePet ? (
+              <PetTabIcon
+                focused={focused}
+                uri={activePet.photoUri}
+                name={activePet.name}
+              />
+            ) : (
+              <PawPrint size={24} color={color} />
+            ),
         }}
       />
     </Tabs>

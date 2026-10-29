@@ -80,7 +80,9 @@ async function seedTwoPets(): Promise<{ loki: string; nala: string }> {
  * the screens follow it.
  */
 async function switchTo(page: Page, petId: string) {
-  await page.getByRole("tab", { name: /Perfil/ }).click();
+  // Named for whichever dog is active, and this helper does not know which —
+  // so either of the two this file seeds.
+  await page.getByRole("tab", { name: /Loki|Nala/ }).click();
   await visible(page, "pet-switcher").click();
   await expect(visible(page, "pet-switcher-sheet")).toBeVisible();
   await visible(page, `pet-choice-${petId}`).click();
@@ -230,7 +232,7 @@ test("lands on the dog just registered, and the sheet goes back to the other", a
   // when it speaks.
   await expect(page.getByTestId("home-empty")).toContainText("Loki");
 
-  await page.getByRole("tab", { name: /Perfil/ }).click();
+  await page.getByRole("tab", { name: /Loki/ }).click();
   await page.getByTestId("profile-add-pet").click();
   await expect(page.getByTestId("onboarding-name")).toBeVisible();
 
@@ -345,7 +347,7 @@ test("falls back to the remaining dog when the one on screen is deleted", async 
   await expect(page.getByTestId("home-empty")).toContainText("Nala", {
     timeout: 15_000,
   });
-  await page.getByRole("tab", { name: /Perfil/ }).click();
+  await page.getByRole("tab", { name: /Nala/ }).click();
 
   await page.getByTestId("profile-edit-main").click();
   await page.getByTestId("profile-delete").click();
@@ -538,4 +540,38 @@ test("does not replay a close over the other dog's bar", async ({ page }) => {
     "his bar landed after the watch had closed, so a quiet watch here would mean nobody was looking",
   ).toBeLessThan(WATCH_DEADLINE_MS);
   expect(await again).toBe("quiet");
+});
+
+/**
+ * **The third tab is the one place every screen can say whose file this is.**
+ * The bar is on the diary, on Salud and on Perfil, so the dog's name there
+ * answers "which dog am I looking at" without costing a pixel of any of them.
+ *
+ * The seeded pet has no photo, which is how this suite creates all of them —
+ * so the first case also covers the fall to the initial in a 24 dp circle.
+ */
+test("la pestaña del perfil se llama como la mascota activa", async ({
+  page,
+}) => {
+  await seedE2EPet({ name: "Loki" });
+  await seedSession(page);
+  await page.goto("/");
+
+  await expect(page.getByRole("tab", { name: /Loki/ })).toBeVisible({
+    timeout: 15_000,
+  });
+  await expect(page.getByRole("tab", { name: /^Perfil$/ })).toHaveCount(0);
+});
+
+test("sin mascotas la pestaña vuelve a llamarse Perfil", async ({ page }) => {
+  // An empty account lands on onboarding, so what is checked is that the bar
+  // does not keep a ghost of a dog that is gone, and does not throw on the
+  // way there.
+  await seedSession(page);
+  await page.goto("/");
+
+  await expect(page.getByTestId("onboarding-name")).toBeVisible({
+    timeout: 15_000,
+  });
+  await expect(page.getByRole("tab", { name: /Loki/ })).toHaveCount(0);
 });
