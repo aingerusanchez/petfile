@@ -9,11 +9,12 @@ import {
   useState,
   type ReactNode,
 } from "react";
+import { AppState } from "react-native";
 
 import { useAuth } from "./auth";
 import { withTimeout } from "./failures";
 import { listMyPets, pickActivePet } from "./pets";
-import { signedPhotoUrl } from "./photos";
+import { isPhotoUrlStale, signedPhotoUrl } from "./photos";
 
 /**
  * Which of the household's pets this phone is looking at, kept on the phone.
@@ -214,6 +215,45 @@ export type ActivePetSummary = {
   photoUri: string | null;
 };
 
+/**
+ * What it takes to sign a pet's photo again, and when it was last signed.
+ *
+ * Kept beside the summary rather than inside it: the path is not something
+ * anything above the provider should see (it is a storage detail, and the
+ * summary is the contract), and the instant is bookkeeping that no render
+ * reads — so it lives in a ref, which also keeps a renewal from being a reason
+ * to rebuild anything but the URL.
+ */
+type PhotoSignature = { petId: string; path: string; signedAt: number };
+
+/**
+ * The one place a photo is signed, and so the one place the instant is taken.
+ *
+ * **The instant is read before the request goes out, not after it answers.**
+ * The hour is counted from when the server signs, which is somewhere inside
+ * the round trip; stamping the start can only make the app think the URL is
+ * older than it is, and so renew a little early. Stamping the end could make
+ * it think a URL is younger than it is — on a slow radio, by up to the
+ * request's timeout — which is the direction that serves a dead image.
+ *
+ * **A signature that failed is stamped `0`**, which `isPhotoUrlStale` always
+ * reads as long ago. `signedPhotoUrl` folds every failure into `null`, and a
+ * `null` stamped "now" would be believed for the next 55 minutes: the avatar
+ * would stay an initial for the whole of them, when the next return to the
+ * app could simply try again.
+ *
+ * Both the resolve below and the renewal on foreground go through here, so
+ * there is exactly one call to `signedPhotoUrl` in this file and no path that
+ * paints a URL without recording when it was made.
+ */
+async function signPhoto(
+  path: string | null,
+): Promise<{ uri: string | null; signedAt: number }> {
+  const startedAt = Date.now();
+  const uri = await signedPhotoUrl(path);
+  return { uri, signedAt: uri === null ? 0 : startedAt };
+}
+
 type ActivePetContext = {
   /** The id last chosen on this device. Null is ambiguous while `loading`. */
   activePetId: string | null;
@@ -277,6 +317,13 @@ export function ActivePetProvider({ children }: { children: ReactNode }) {
     id: string | null;
     summary: ActivePetSummary | null;
   }>({ id: null, summary: null });
+  /**
+   * How the photo now on screen was signed, for the renewal on foreground.
+   * Null when there is no photo to renew, or no resolved row to say. Replaced
+   * — never mutated — by every resolve, so a renewal can tell by identity
+   * whether a newer answer landed while it was waiting.
+   */
+  const signature = useRef<PhotoSignature | null>(null);
 
   if (tutor !== uid) {
     // **A different tutor is holding the phone.** Nothing on screen belongs to
@@ -301,6 +348,7 @@ export function ActivePetProvider({ children }: { children: ReactNode }) {
 
     chosen.current = false;
     latest.current = { id: null, summary: null };
+    signature.current = null;
 
     let cancelled = false;
     // **Bounded, like every request in the app and for a worse reason.** A
@@ -381,15 +429,19 @@ export function ActivePetProvider({ children }: { children: ReactNode }) {
         // The pet was deleted, here or on the other phone. Keeping the last
         // summary would leave the bar naming an animal that no longer exists.
         latest.current = { id: latest.current.id, summary: null };
+        signature.current = null;
         setSummary(null);
         return;
       }
 
-      const photoUri = await signedPhotoUrl(row.photo_url);
+      const { uri: photoUri, signedAt } = await signPhoto(row.photo_url);
       if (!current()) return;
 
       const resolved = { id: row.id, name: row.name, photoUri };
       latest.current = { id: row.id, summary: resolved };
+      signature.current = row.photo_url
+        ? { petId: row.id, path: row.photo_url, signedAt }
+        : null;
       setSummary(resolved);
       // **The pointer follows the row when `pickActivePet` had to fall back.**
       // Nothing is published unless the summary is the pet the id names, so
@@ -426,6 +478,73 @@ export function ActivePetProvider({ children }: { children: ReactNode }) {
       cancelled = true;
     };
   }, [uid, activePetId, loading, attempt]);
+
+  /**
+   * **A signed URL lives an hour and the tab bar lives the session**, so
+   * without this the face in the bar turns back into an initial an hour after
+   * the app was opened, on every screen at once, with nothing to say why. The
+   * screens that sign their own photo never had the problem — they sign again
+   * whenever they mount — but nothing above them does.
+   *
+   * **It listens for the app coming forward and asks the clock then**, which
+   * is the same event the diary uses to read the day again. Backgrounded is
+   * when an hour actually goes by on a phone, and a timer would be both
+   * throttled while it did and a reason to keep the radio busy for a photo
+   * nobody is looking at. The cost is a tutor who stares at the same screen
+   * for an hour without ever leaving the app: they are not covered, and this
+   * does not pretend to.
+   *
+   * **It signs the photo and nothing else.** The row is not read again: the
+   * name, the id and the path are what the last resolve found, and a foreground
+   * event is not a reason to read the list — the diary already does that for
+   * the data other people write, and a renewal should not cost a query. The
+   * flip side is that a photo changed on the other phone is not seen here
+   * either; that is `refresh()`'s job, and it signs again as part of it.
+   *
+   * **Three things say the answer is no longer wanted when it lands**, and any
+   * one is enough to drop it: the listener was torn down (the tutor changed,
+   * and the render-time reset has already emptied the summary — painting then
+   * would put the previous tutor's dog back); the pet on screen is no longer
+   * the one this was signed for; or a full resolve has replaced the signature
+   * in the meantime, which is newer than anything signed here. A failed
+   * signature changes nothing — the old URL stays up for whatever is left of
+   * its hour, and the stamp stays old so the next return tries again.
+   */
+  useEffect(() => {
+    if (uid === null) return;
+
+    let cancelled = false;
+    const sub = AppState.addEventListener("change", (state) => {
+      if (state !== "active") return;
+      const held = signature.current;
+      if (held === null || !isPhotoUrlStale(held.signedAt, Date.now())) return;
+
+      void (async () => {
+        const { uri, signedAt } = await signPhoto(held.path);
+        const onScreen = latest.current.summary;
+        if (
+          cancelled ||
+          uri === null ||
+          signature.current !== held ||
+          latest.current.id !== held.petId ||
+          onScreen === null ||
+          onScreen.id !== held.petId
+        ) {
+          return;
+        }
+
+        const renewed = { ...onScreen, photoUri: uri };
+        latest.current = { id: held.petId, summary: renewed };
+        signature.current = { ...held, signedAt };
+        setSummary(renewed);
+      })();
+    });
+
+    return () => {
+      cancelled = true;
+      sub.remove();
+    };
+  }, [uid]);
 
   const refresh = useCallback(() => setAttempt((n) => n + 1), []);
 
