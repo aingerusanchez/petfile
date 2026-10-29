@@ -1,7 +1,12 @@
 import { Check, ChevronDown, X } from "lucide-react-native";
 import { useState } from "react";
 import { Pressable, View, type LayoutChangeEvent } from "react-native";
-import { STRIP_FACE, STRIP_GAP, visibleFaceCount } from "../../lib/strip";
+import {
+  STRIP_FACE,
+  STRIP_GAP,
+  STRIP_TARGET,
+  visibleFaceCount,
+} from "../../lib/strip";
 import { Avatar } from "./Avatar";
 import { Sheet } from "./Sheet";
 import { Text } from "./Text";
@@ -35,7 +40,7 @@ type PetSwitcherProps = {
  * split either way round — which is also why the gap between two targets is
  * the strip's gap less both of those halves, keeping the pitch at 52.
  */
-const FACE_PAD = (TOUCH_TARGET - STRIP_FACE) / 2;
+const FACE_PAD = (STRIP_TARGET - STRIP_FACE) / 2;
 
 /** The ring on the active face, in dp. It sits inside the touch target. */
 const RING = 2;
@@ -84,6 +89,9 @@ export const MIN_SWITCHABLE_PETS = 2;
  * have is not known at render time, and a guess either flashes the stacked
  * form at everyone or overflows a narrow phone for a frame. The container
  * keeps one touch target of height meanwhile, so nothing below it jumps.
+ * **The container has no width of its own** — it fills a column parent. Put
+ * it beside something (the gear) and it must sit in a `flex-1` wrapper, or it
+ * shrinks to its content, measures about zero, stacks, and stays stacked.
  *
  * **It knows nothing about storage.** `useActivePet` lives in `lib/pet.tsx`
  * and this component never touches it: the list, the active id and what to do
@@ -110,7 +118,10 @@ export function PetSwitcher({ pets, activeId, onSelect }: PetSwitcherProps) {
   // returns in `app/(tabs)/index.tsx`.
   const [open, setOpen] = useState(false);
   // `null` until the first layout pass: an unmeasured container is not a
-  // narrow one, and `visibleFaceCount(0, n)` would call it one.
+  // narrow one, and `visibleFaceCount(0, n)` would call it one. A width of 0
+  // is not a measure either — the web target hides an unfocused tab's screen
+  // and a hidden screen reports 0 — so `onLayout` below keeps the last real
+  // width instead of stacking on the way back from hidden.
   const [width, setWidth] = useState<number | null>(null);
 
   if (pets.length < MIN_SWITCHABLE_PETS) return null;
@@ -120,11 +131,7 @@ export function PetSwitcher({ pets, activeId, onSelect }: PetSwitcherProps) {
   // rendering a control with no name on it.
   const active = pets.find((pet) => pet.id === activeId) ?? pets[0];
 
-  // The faces' touch targets reach `FACE_PAD` past each portrait on both
-  // ends, which `visibleFaceCount` does not count, so the width it is given
-  // is what is left once that is paid for.
-  const loose =
-    width === null ? 0 : visibleFaceCount(width - 2 * FACE_PAD, pets.length);
+  const loose = width === null ? 0 : visibleFaceCount(width, pets.length);
   const stacked = width !== null && loose === 0;
   const shown = pets.slice(0, STACK_FACES);
   const hidden = pets.length - shown.length;
@@ -133,9 +140,10 @@ export function PetSwitcher({ pets, activeId, onSelect }: PetSwitcherProps) {
     <>
       <View
         testID="pet-switcher"
-        onLayout={(event: LayoutChangeEvent) =>
-          setWidth(event.nativeEvent.layout.width)
-        }
+        onLayout={(event: LayoutChangeEvent) => {
+          const measured = event.nativeEvent.layout.width;
+          if (measured > 0) setWidth(measured);
+        }}
         style={{ minHeight: TOUCH_TARGET }}
       >
         {loose > 0 ? (

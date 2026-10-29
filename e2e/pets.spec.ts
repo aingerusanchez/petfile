@@ -286,7 +286,17 @@ test("stacks the faces when they cannot fit, and the stack opens the sheet", asy
     page.getByTestId("pet-switcher-sheet").getByRole("radio"),
   ).toHaveCount(6);
 
-  // The sheet still does its one job: picking from it changes the file.
+  // The sheet is now the only place a pet's name is on screen.
+  await expect(page.getByTestId(`pet-choice-${ids[1]}`)).toContainText("Nala");
+
+  // Closing without choosing leaves the file where it was.
+  await page.getByTestId("pet-switcher-close").click();
+  await expect(page.getByTestId("pet-switcher-sheet")).toBeHidden();
+  await expect(page.getByTestId("profile-title")).toHaveText("Loki");
+
+  // And picking from it still changes the file.
+  await stack.click();
+  await expect(page.getByTestId("pet-switcher-sheet")).toBeVisible();
   await page.getByTestId(`pet-choice-${ids[1]}`).click();
   await expect(page.getByTestId("pet-switcher-sheet")).toHaveCount(0);
   await expect(page.getByTestId("profile-title")).toHaveText("Nala");
