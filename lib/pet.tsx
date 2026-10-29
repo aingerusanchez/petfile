@@ -278,7 +278,17 @@ type ActivePetContext = {
    * trusted: publishing one pet's name against another's id is the defect
    * this provider exists to prevent.
    */
-  setActivePetId: (id: string, summary?: ActivePetSummary) => void;
+  /**
+   * `photo` is the signature behind `summary.photoUri`: what it signs and
+   * when it was minted. Handing it over is what lets the resolve that
+   * follows keep that URL instead of minting another — see the reuse in the
+   * resolver, and `isPhotoUrlStale` for when it stops counting.
+   */
+  setActivePetId: (
+    id: string,
+    summary?: ActivePetSummary,
+    photo?: { path: string; signedAt: number },
+  ) => void;
   /**
    * The pet named by `activePetId`, or null — while its row has not been
    * resolved yet, while a pet just switched to is still being resolved, and
@@ -453,7 +463,33 @@ export function ActivePetProvider({ children }: { children: ReactNode }) {
         return;
       }
 
-      const { uri: photoUri, signedAt } = await signPhoto(row.photo_url);
+      // **A signature still in hand is reused rather than minted again.**
+      // `createSignedUrl` returns a new token every call, so re-signing
+      // hands the `<Image>` a URL it has never seen: a cache miss, a fresh
+      // download, and the initial standing in while it arrives. This
+      // resolver runs on every switch of pet, so the bar's face blinked
+      // photo, initial, photo each time — reported from the phone, and
+      // invisible in the browser and in the suite. The profile screen had
+      // the same defect for the same reason and is fixed the same way.
+      //
+      // The seed is what makes this reachable: a switch made on Perfil
+      // hands the summary over with the URL that screen already holds, so
+      // there is usually a good one here before the row even arrives.
+      const held = signature.current;
+      const seeded = latest.current.summary;
+      const reusable =
+        row.photo_url !== null &&
+        held !== null &&
+        held.petId === row.id &&
+        held.path === row.photo_url &&
+        !isPhotoUrlStale(held.signedAt, Date.now()) &&
+        seeded !== null &&
+        seeded.id === row.id &&
+        seeded.photoUri !== null;
+
+      const { uri: photoUri, signedAt } = reusable
+        ? { uri: seeded.photoUri, signedAt: held.signedAt }
+        : await signPhoto(row.photo_url);
       if (!current()) return;
 
       const resolved = { id: row.id, name: row.name, photoUri };
@@ -568,7 +604,11 @@ export function ActivePetProvider({ children }: { children: ReactNode }) {
   const refresh = useCallback(() => setAttempt((n) => n + 1), []);
 
   const setActivePetId = useCallback(
-    (id: string, known?: ActivePetSummary) => {
+    (
+      id: string,
+      known?: ActivePetSummary,
+      photo?: { path: string; signedAt: number },
+    ) => {
       chosen.current = true;
       // **The summary the caller handed over, when it is this pet's.** It
       // seeds the published row the same way the cold-start path seeds it
@@ -584,6 +624,16 @@ export function ActivePetProvider({ children }: { children: ReactNode }) {
       // commits the line below.
       const held = seeded ?? latest.current.summary;
       latest.current = { id, summary: held };
+      // The signature that belongs to the URL just seeded. Without it the
+      // resolve has nothing to compare against and signs again, which costs
+      // the face a round trip and a blink through its own initial.
+      if (seeded !== null && photo !== undefined) {
+        signature.current = {
+          petId: id,
+          path: photo.path,
+          signedAt: photo.signedAt,
+        };
+      }
       if (seeded !== null) setSummary(seeded);
       setId(id);
       // Optimistic on purpose: the screen has already switched, and a failed

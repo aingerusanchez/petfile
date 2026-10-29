@@ -685,13 +685,23 @@ export default function Profile() {
               // longer on screen.
               closeSection();
               const chosen = choices.find((choice) => choice.id === id);
+              // The signature behind that face, handed over with it: the
+              // provider then keeps this URL instead of minting another,
+              // which is what used to make the tab's face blink through its
+              // initial on every switch.
+              const signed = signedFaces.current[id];
               // The chosen face, handed to the provider with the tap. The
               // strip was drawn from this very list, so the name and the
               // signed photo are already here — and without them the tab bar
               // spends the two round trips of the resolve saying "Perfil"
               // under a paw print, which §6.1 of the design forbids as
               // plainly on a switch as on a cold start.
-              const pick = () => setActivePetId(id, chosen);
+              const pick = () =>
+                setActivePetId(
+                  id,
+                  chosen,
+                  signed && { path: signed.path, signedAt: signed.signedAt },
+                );
 
               // **The portrait flies, and the switch waits for the measure.**
               // Everything on this page changes at once and faster than it
