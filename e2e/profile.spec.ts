@@ -306,8 +306,15 @@ test("takes the photo away again", async ({ page }) => {
   await page.getByTestId("avatar-editor-remove").click();
 
   // Back to the initial, which is a complete answer rather than a gap.
+  //
+  // **The photo's absence is the half that carries the assertion.** The
+  // letter is drawn under every portrait now, cached photo or none, so
+  // asking only whether it is there would pass with the picture still on
+  // top of it.
+  await expect(page.getByTestId("profile-avatar-image")).toHaveCount(0);
   await expect(page.getByTestId("profile-avatar-initial")).toBeVisible();
   await page.reload();
+  await expect(page.getByTestId("profile-avatar-image")).toHaveCount(0);
   await expect(page.getByTestId("profile-avatar-initial")).toBeVisible();
 });
 
