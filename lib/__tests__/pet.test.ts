@@ -2,8 +2,10 @@ import { REQUEST_TIMEOUT_MS } from "../failures";
 import {
   ACTIVE_PET_READ_TIMEOUT_MS,
   ACTIVE_PET_STORAGE_KEY,
+  parseActivePet,
   parseActivePetId,
   resolveInitial,
+  serializeActivePet,
   serializeActivePetId,
 } from "../pet";
 
@@ -77,5 +79,52 @@ describe("ACTIVE_PET_READ_TIMEOUT_MS", () => {
   it("es más corto que el plazo de la red", () => {
     expect(ACTIVE_PET_READ_TIMEOUT_MS).toBeGreaterThan(0);
     expect(ACTIVE_PET_READ_TIMEOUT_MS).toBeLessThan(REQUEST_TIMEOUT_MS);
+  });
+});
+
+/**
+ * El par nuevo, que lee y escribe el mismo blob que el viejo.
+ *
+ * La clave no cambia de versión a propósito: el blob de un tutor que ya
+ * eligió mascota no lleva nombre, y tiene que seguir valiendo. Por eso
+ * `name: null` no es un error sino la respuesta correcta para todo lo que no
+ * sea una cadena — un blob viejo, un nombre que no es texto, o un id que no
+ * hay, que se lleva por delante cualquier nombre que lo acompañe.
+ */
+describe("parseActivePet", () => {
+  it("lee el id y el nombre de un blob nuevo", () => {
+    expect(parseActivePet('{"id":"abc","name":"Loki"}')).toEqual({
+      id: "abc",
+      name: "Loki",
+    });
+  });
+  it("lee un blob viejo sin nombre", () => {
+    expect(parseActivePet('{"id":"abc"}')).toEqual({ id: "abc", name: null });
+  });
+  it("no se cree un nombre que no es cadena", () => {
+    expect(parseActivePet('{"id":"abc","name":7}')).toEqual({
+      id: "abc",
+      name: null,
+    });
+  });
+  it("un blob corrupto no es nadie", () => {
+    expect(parseActivePet("{{")).toEqual({ id: null, name: null });
+  });
+  it("sin id no hay nombre que valga", () => {
+    expect(parseActivePet('{"name":"Loki"}')).toEqual({
+      id: null,
+      name: null,
+    });
+  });
+});
+
+it("serializeActivePet y parseActivePet no se separan", () => {
+  expect(parseActivePet(serializeActivePet("abc", "Loki"))).toEqual({
+    id: "abc",
+    name: "Loki",
+  });
+  expect(parseActivePet(serializeActivePet("abc", null))).toEqual({
+    id: "abc",
+    name: null,
   });
 });

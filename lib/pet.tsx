@@ -11,6 +11,8 @@ import {
 } from "react";
 
 import { withTimeout } from "./failures";
+import { listMyPets, pickActivePet } from "./pets";
+import { signedPhotoUrl } from "./photos";
 
 /**
  * Which of the household's pets this phone is looking at, kept on the phone.
@@ -22,11 +24,26 @@ import { withTimeout } from "./failures";
  * animal, so a choice written to a row would make one tutor's tap move the
  * other's screen. Nothing is stored server-side, and so nothing to migrate.
  *
- * **What is kept is the id as it was chosen, not the pet it points at.** The
- * pet may have been deleted since, or the list may not have arrived yet, and
- * this provider knows nothing about either: it never asks the database.
- * `pickActivePet` in `lib/pets.ts` decides who is active, and each screen
- * calls it with the list it already holds.
+ * **What is kept on disk is the id as it was chosen, not the pet it points
+ * at** — plus the name, which is a cache and nothing else. The pet may have
+ * been deleted since, and `pickActivePet` in `lib/pets.ts` is still what
+ * decides who is active.
+ *
+ * **This provider does ask the database, and it did not use to.** The tab bar
+ * shows the active pet's face and name on every screen, so somebody has to
+ * hold that row above the screens rather than inside one of them — and the
+ * only alternative was every screen resolving it and the bar reading whichever
+ * one happened to be mounted. So the provider resolves the row itself and
+ * publishes it as `activePet`. The screens that already resolve their own pet
+ * keep doing it: they need the whole row and the whole list, not this summary,
+ * and routing them through here would make the bar's needs decide what a
+ * screen can see.
+ *
+ * **The stored name is what stops the label flickering.** It is written back
+ * on every resolve, so a cold start can put the name in the bar the moment the
+ * disk answers instead of waiting for the network — the photo arrives a moment
+ * later. A blob written before this change carries no name, which reads as
+ * `null` and simply means the bar waits for the row that first time.
  *
  * **`null` means two things, and `loading` is what tells them apart.**
  * - `loading` true: the disk has not been read yet. `null` here says nothing
@@ -59,6 +76,44 @@ export function parseActivePetId(raw: string | null): string | null {
 /** The one shape `parseActivePetId` reads, so the pair cannot drift apart. */
 export function serializeActivePetId(id: string): string {
   return JSON.stringify({ id });
+}
+
+/**
+ * The same blob, read for the name as well as the id.
+ *
+ * It wraps the pair above rather than replacing it: the id is read by the
+ * function that already decides what a trustworthy id is, so the two cannot
+ * come to different answers about the same blob. The key is unversioned on
+ * purpose — a blob written before the name existed is not corrupt, it is a
+ * blob without a name, and the first resolve rewrites it with one.
+ *
+ * A name is only a name if it is a string and there is an id for it to belong
+ * to. Anything else is `null`, which the bar reads as "wait for the row".
+ */
+export function parseActivePet(raw: string | null): {
+  id: string | null;
+  name: string | null;
+} {
+  if (!raw) return { id: null, name: null };
+  const id = parseActivePetId(raw);
+  if (id === null) return { id: null, name: null };
+
+  let name: unknown = null;
+  try {
+    name = (JSON.parse(raw) as { name?: unknown } | null)?.name;
+  } catch {
+    // Unreachable while there is an id — `parseActivePetId` only returns one
+    // from a blob it managed to parse — and cheaper than owing the reader a
+    // proof of that.
+  }
+  return { id, name: typeof name === "string" ? name : null };
+}
+
+/** What `parseActivePet` reads, so that pair cannot drift apart either. */
+export function serializeActivePet(id: string, name: string | null): string {
+  return name === null
+    ? serializeActivePetId(id)
+    : JSON.stringify({ id, name });
 }
 
 /**
@@ -104,23 +159,48 @@ export function resolveInitial(
   return { apply: true, id: parseActivePetId(raw) };
 }
 
+/**
+ * The active pet as everything above the screens needs it: who it is, what to
+ * call it, and a picture that is ready to render.
+ *
+ * `photoUri` is a signed URL rather than the column's object path, because
+ * the bucket is private and an `<Image>` cannot sign anything. Null is a
+ * complete answer — the pet has no photo, or signing failed — and the avatar
+ * falls back to the initial.
+ */
+export type ActivePetSummary = {
+  id: string;
+  name: string;
+  photoUri: string | null;
+};
+
 type ActivePetContext = {
   /** The id last chosen on this device. Null is ambiguous while `loading`. */
   activePetId: string | null;
   /** True until the stored value has been read, so `null` is not yet an answer. */
   loading: boolean;
   setActivePetId: (id: string) => void;
+  /** Null while the row has not been resolved, and when there is no pet. */
+  activePet: ActivePetSummary | null;
+  /** Reads the row again. Called by whoever changed it. */
+  refresh: () => void;
 };
 
 const Context = createContext<ActivePetContext>({
   activePetId: null,
   loading: false,
   setActivePetId: () => {},
+  activePet: null,
+  refresh: () => {},
 });
 
 export function ActivePetProvider({ children }: { children: ReactNode }) {
   const [activePetId, setId] = useState<string | null>(null);
   const [loading, setLoading] = useState(true);
+  const [activePet, setActivePet] = useState<ActivePetSummary | null>(null);
+  // Bumped by `refresh()`, and depended on by the resolve effect below — the
+  // same counter `app/(tabs)/profile.tsx` uses to re-read after a save.
+  const [attempt, setAttempt] = useState(0);
   // A pick made before the stored value has been read must not be overwritten
   // when the read lands a moment later.
   const chosen = useRef(false);
@@ -142,7 +222,21 @@ export function ActivePetProvider({ children }: { children: ReactNode }) {
       .then((raw) => {
         if (cancelled) return;
         const initial = resolveInitial(raw, chosen.current);
-        if (initial.apply) setId(initial.id);
+        if (initial.apply) {
+          setId(initial.id);
+          // The cached name goes up before the network is asked, so the bar
+          // reads the pet's name from the first frame instead of appearing a
+          // second later. The photo cannot be cached this way — a signed URL
+          // outlives its hour — so it arrives with the row.
+          const stored = parseActivePet(raw);
+          if (initial.id !== null && stored.name !== null) {
+            setActivePet({
+              id: initial.id,
+              name: stored.name,
+              photoUri: null,
+            });
+          }
+        }
         // The flag comes down on every path, including the two failures —
         // leaving it up is the hang this timeout exists to prevent, arriving
         // by the other door.
@@ -153,20 +247,80 @@ export function ActivePetProvider({ children }: { children: ReactNode }) {
     };
   }, []);
 
-  const setActivePetId = useCallback((id: string) => {
-    chosen.current = true;
-    setId(id);
-    // Optimistic on purpose: the screen has already switched, and a failed
-    // write costs a choice rather than data.
-    void AsyncStorage.setItem(
-      ACTIVE_PET_STORAGE_KEY,
-      serializeActivePetId(id),
-    ).catch(() => {});
-  }, []);
+  /**
+   * The row behind the id, resolved here so the tab bar has one to read.
+   *
+   * **It waits while the stored choice is still being read**, for the reason
+   * the ambiguity of `null` is documented at the top of this file: resolving
+   * on a `null` that only means "the disk has not answered" would put the
+   * oldest pet in the bar and swap it a moment later. A non-null id is
+   * already a real choice and is safe to resolve on.
+   *
+   * **`cancelled` is what keeps the answers in order**, and it guards the
+   * write as well as the state. Switching pets fires a second request while
+   * the first is in flight, and the slower of the two would otherwise both
+   * paint the pet the tutor just left and persist it as their choice.
+   */
+  useEffect(() => {
+    if (loading && activePetId === null) return;
+
+    let cancelled = false;
+
+    void (async () => {
+      const { pets, error } = await listMyPets();
+      if (cancelled) return;
+      // A request that failed is not an answer about which pet is active, so
+      // it is not a reason to blank a name that is already on screen. Only a
+      // list that actually arrived gets to say there is no pet.
+      if (error) return;
+
+      const row = pickActivePet(pets, activePetId);
+      if (!row) {
+        // The pet was deleted, here or on the other phone. Keeping the last
+        // summary would leave the bar naming an animal that no longer exists.
+        setActivePet(null);
+        return;
+      }
+
+      const photoUri = await signedPhotoUrl(row.photo_url);
+      if (cancelled) return;
+      setActivePet({ id: row.id, name: row.name, photoUri });
+
+      // Rewritten on every resolve, so the next cold start has the name the
+      // row carries now rather than the one it carried when it was chosen.
+      void AsyncStorage.setItem(
+        ACTIVE_PET_STORAGE_KEY,
+        serializeActivePet(row.id, row.name),
+      ).catch(() => {});
+    })();
+
+    return () => {
+      cancelled = true;
+    };
+  }, [activePetId, loading, attempt]);
+
+  const refresh = useCallback(() => setAttempt((n) => n + 1), []);
+
+  const setActivePetId = useCallback(
+    (id: string) => {
+      chosen.current = true;
+      setId(id);
+      // Optimistic on purpose: the screen has already switched, and a failed
+      // write costs a choice rather than data. The name goes with it only
+      // when the summary in hand is that pet's — writing another dog's name
+      // beside this id is worse than writing none, which the resolve above
+      // fills in a moment later anyway.
+      void AsyncStorage.setItem(
+        ACTIVE_PET_STORAGE_KEY,
+        serializeActivePet(id, activePet?.id === id ? activePet.name : null),
+      ).catch(() => {});
+    },
+    [activePet],
+  );
 
   const value = useMemo(
-    () => ({ activePetId, loading, setActivePetId }),
-    [activePetId, loading, setActivePetId],
+    () => ({ activePetId, loading, setActivePetId, activePet, refresh }),
+    [activePetId, loading, setActivePetId, activePet, refresh],
   );
 
   return <Context.Provider value={value}>{children}</Context.Provider>;
