@@ -58,18 +58,31 @@ test("the gear is the way to Ajustes", async ({ page }) => {
   await expect(page.getByTestId("settings-title")).toBeVisible();
 });
 
-test("the foot is a row, and the full-width door to Ajustes is gone", async ({
+test("the foot is a row across the page, with one control named Ajustes", async ({
   page,
 }) => {
   await seedSession(page);
   await page.goto("/profile");
 
-  // Adding a pet navigates, so it is a row with a chevron rather than a link
-  // in the accent colour. It keeps its testID across the change of shape.
-  await expect(page.getByTestId("profile-add-pet")).toBeVisible();
-  // The full-width button to Ajustes became the gear. The gear carries the
-  // word as a label, not as text, so no text reading exactly that remains.
-  await expect(page.getByText("Ajustes", { exact: true })).toHaveCount(0);
+  // The shape is what separates a row from the link it replaced: the link was
+  // `self-start` and hugged its label (a couple of hundred px), a row spans the
+  // content width. 80% of the viewport is far above the one and below the
+  // other whatever the gutters are, so it does not restate PAGE_GUTTER.
+  const add = await page.getByTestId("profile-add-pet").boundingBox();
+  expect(add, "profile-add-pet should be visible").not.toBeNull();
+  expect(add!.width).toBeGreaterThan(page.viewportSize()!.width * 0.8);
+
+  // The gear is the only control named Ajustes: the full-width button became
+  // it, and a resurrected one, whatever its caption, makes the count two. The
+  // name is asserted rather than the text because the gear carries the word as
+  // a label, which `getByText` never sees.
+  await expect(
+    page.getByRole("button", { name: "Ajustes", exact: true }),
+  ).toHaveCount(1);
+  await expect(page.getByTestId("profile-settings")).toHaveAccessibleName(
+    "Ajustes",
+  );
+
   // Deleting stays behind the pencil.
   await expect(page.getByTestId("profile-delete")).toHaveCount(0);
   await page.getByTestId("profile-edit-main").click();
