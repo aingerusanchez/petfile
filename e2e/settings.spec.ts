@@ -1,6 +1,7 @@
 import { expect, test } from "@playwright/test";
 import {
   eventsTableExists,
+  forgetE2ESession,
   resetE2EPets,
   seedE2EEvents,
   seedE2EPet,
@@ -199,4 +200,48 @@ test("shows the build's version before anyone signs in", async ({ page }) => {
   await expect(page.getByTestId("login-version")).toHaveText(
     /^v\d+\.\d+\.\d+( · [0-9a-f]{7,}\+?)?$/,
   );
+});
+
+/**
+ * **Pressing the exit has to actually leave, and for one branch it did not.**
+ *
+ * `Cerrar sesión` moved from Perfil to here, and the redirect that used to
+ * follow it lives in `app/(tabs)/_layout.tsx` — a group `/settings` is not
+ * in. So the session was cleared and the screen stayed exactly where it was,
+ * with an empty "Tu cuenta" under the heading. Nothing threw, nothing was
+ * logged, and no assertion anywhere could see it: the specs that press this
+ * button all pressed it on Perfil, under a guard.
+ *
+ * **It is the last test in this file, and that is a requirement rather than
+ * tidiness.** `seedSession` plants the run's one shared session in the
+ * browser, so signing out through the UI revokes it for everybody — and
+ * `supabase.auth.signOut()` is `global` by default, so it revokes the
+ * account's refresh tokens as well. `forgetE2ESession()` is what makes the
+ * next spec sign in again instead of inheriting a dead session, and it is in
+ * a `finally` so that a failure here fails one test rather than the rest of
+ * the run. See its docblock in `e2e/auth.ts`.
+ */
+test("cerrar sesión deja al tutor en la pantalla de entrada", async ({
+  page,
+}) => {
+  await seedSession(page);
+  await page.goto("/settings");
+
+  // Signed in, and the screen says so — otherwise the assertion below could
+  // pass against a tutor who was never in.
+  await expect(page.getByTestId("settings-account-email")).toBeVisible();
+
+  try {
+    await page.getByTestId("profile-signout").click();
+
+    // The way out leads out. Generous, because this one waits on the network
+    // round trip the sign-out makes before the session is cleared.
+    await expect(page.getByTestId("login-google")).toBeVisible({
+      timeout: 15_000,
+    });
+    // And Ajustes is behind, not merely covered: the account group is gone.
+    await expect(page.getByTestId("settings-account-email")).toHaveCount(0);
+  } finally {
+    forgetE2ESession();
+  }
 });

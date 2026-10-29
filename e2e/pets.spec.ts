@@ -718,6 +718,21 @@ test("sin mascotas la pestaña vuelve a llamarse Perfil", async ({ page }) => {
   });
   await page.goto("/profile");
 
+  // **The ghost first, or this test cannot fail for the thing it is named
+  // for.** Both assertions below are negative and both describe the bar
+  // *before* the planted blob is ever read — so on their own they pass with
+  // the whole name cache deleted, and pass again if the hand-written blob
+  // stops parsing, which is precisely the drift the docblock above worries
+  // about. Seeing "Loki" appear is what proves the cache was believed, and
+  // only then does its disappearance mean anything.
+  //
+  // The window is the list request: the disk is read first and the resolve
+  // effect waits for it, so the ghost is always painted — but it lasts only
+  // as long as Supabase takes to answer that there are no pets.
+  await expect(page.getByRole("tab", { name: /Loki/ })).toBeVisible({
+    timeout: 15_000,
+  });
+
   await expect(page.getByRole("tab", { name: /^Perfil$/ })).toBeVisible({
     timeout: 15_000,
   });

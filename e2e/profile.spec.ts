@@ -114,7 +114,15 @@ test("renaming the dog renames its tab", async ({ page }) => {
   // The tab is drawn from `useActivePet`, which knows nothing about a write
   // made on this screen: without the `refresh()` that follows the save it
   // keeps saying "Loki" under a file that says "Lokita".
-  await expect(page.getByRole("tab", { name: /Lokita/ })).toBeVisible();
+  //
+  // The same 15 s its two siblings in `e2e/pets.spec.ts` wait, and for the
+  // same reason: this waits on `refresh()` → `listMyPets` → signing the
+  // photo, two round trips Supabase does not always make inside Playwright's
+  // default five seconds. The shorter deadline here was an oversight, not a
+  // statement about this assertion being cheaper.
+  await expect(page.getByRole("tab", { name: /Lokita/ })).toBeVisible({
+    timeout: 15_000,
+  });
 });
 
 test("invites the tutor only while something is missing", async ({ page }) => {

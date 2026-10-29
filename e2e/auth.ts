@@ -59,6 +59,27 @@ function signInE2EUser(): Promise<SignedIn> {
   return signedIn;
 }
 
+/**
+ * Throws the cached session away, so the next helper call signs in again.
+ *
+ * **There is exactly one spec that needs this, and it is the one that signs
+ * out.** `seedSession` plants *this* session in the browser, so a sign-out
+ * driven through the UI revokes the very session every other spec in the run
+ * is about to reuse — and `supabase.auth.signOut()` defaults to `global`
+ * scope, which revokes the account's refresh tokens outright. Nothing fails
+ * immediately, because an access token keeps verifying until it expires;
+ * what fails is whatever call happens to be the first one after `supabase-js`
+ * decides to refresh, and it fails as an empty result rather than as an
+ * error, in a spec that has nothing to do with signing out. That is almost
+ * certainly why the sign-out case never existed.
+ *
+ * One extra sign-in per run is the whole cost, which is far from the rate
+ * limit the single cache was introduced to stay under.
+ */
+export function forgetE2ESession(): void {
+  signedIn = null;
+}
+
 export async function seedSession(page: Page): Promise<void> {
   const { session, url: supabaseUrl } = await signInE2EUser();
 
