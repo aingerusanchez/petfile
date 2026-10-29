@@ -34,7 +34,7 @@ import {
   useCelebration,
   useToast,
 } from "../../components/ui";
-import { describeAge } from "../../lib/age";
+import { describeAge, leadingCase } from "../../lib/age";
 import { useActivePet } from "../../lib/pet";
 import { useSettings } from "../../lib/settings";
 import { birthdayOn, daysUntilBirthday } from "../../lib/dates";
@@ -771,10 +771,16 @@ export default function Profile() {
               ) : null}
               <Text
                 testID="profile-age"
+                // **`leadingCase` only where the age starts the line.** The
+                // approximate ages are fragments in lower case, because the
+                // birthday branch puts them mid-sentence ("Hoy cumple un
+                // año"); standing alone they need the capital a line starts
+                // with. The exact ones begin with a digit and come back
+                // untouched.
                 accessibilityLabel={
                   isBirthday
                     ? `Hoy cumple ${age.text}, ${age.stageLabel}`
-                    : `${age.text}, ${age.stageLabel}`
+                    : `${leadingCase(age.text)}, ${age.stageLabel}`
                 }
                 numberOfLines={1}
                 className={`shrink text-sm ${
@@ -783,7 +789,7 @@ export default function Profile() {
               >
                 {isBirthday
                   ? `Hoy cumple ${age.text} · ${age.stageLabel}`
-                  : `${age.text} · ${age.stageLabel}`}
+                  : `${leadingCase(age.text)} · ${age.stageLabel}`}
               </Text>
             </View>
           ) : null}

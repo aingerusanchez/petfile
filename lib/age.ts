@@ -73,6 +73,17 @@ export function lifeStage(months: number): LifeStage {
  * `1 año y 1 mes` claims to have. Past the first birthday the approximate
  * phrasing therefore drops the months rather than inventing them, the same
  * honesty `formatDisplayDate` applies to the date itself.
+ *
+ * **The number is spelled out, and that is the whole marker.** `unos 5 meses`
+ * against `5 meses`, `un año` against `1 año`: words mean the month is a
+ * guess, digits mean it is not. It used to say `alrededor de un año`, which
+ * paid thirteen characters to repeat what the word `un` had already said —
+ * and on the device it pushed the life stage beside it into an ellipsis
+ * ("alrededor de un año · Adoles…").
+ *
+ * **Every answer here is a fragment, in lower case**, because one of its two
+ * call sites puts it mid-sentence ("Hoy cumple un año"). A line that starts
+ * with it capitalises it itself; see `leadingCase`.
  */
 export function formatAge(months: number, approximate = false): string {
   if (months < 1) return "Menos de un mes";
@@ -82,7 +93,7 @@ export function formatAge(months: number, approximate = false): string {
   if (approximate) {
     if (months === 1) return "un mes";
     if (months < 12) return `unos ${months} meses`;
-    if (months < 24) return "alrededor de un año";
+    if (months < 24) return "un año";
     return `unos ${Math.floor(months / 12)} años`;
   }
 
@@ -119,4 +130,16 @@ export function describeAge(
     stageLabel: LIFE_STAGE_LABELS[stage],
     text: formatAge(months, approximate),
   };
+}
+
+/**
+ * The same fragment, fit to start a line.
+ *
+ * Here rather than at the screen because it is the other half of the rule
+ * above, and a rule whose two halves live apart drifts. It is deliberately
+ * blind to what it is given: `1 año` has no letter to raise and comes back
+ * untouched, which is why the exact ages never needed it.
+ */
+export function leadingCase(text: string): string {
+  return text.charAt(0).toUpperCase() + text.slice(1);
 }
