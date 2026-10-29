@@ -79,6 +79,9 @@ Si alguno entra, se añade aquí como sección propia antes de planificar.
 
 ## 3. La franja de arriba: la casa, en caras
 
+> **Enmendada el 29-10-2026 tras verla en el teléfono: la franja lleva solo
+> a las _otras_ mascotas, con rótulo y sin aro. Ver §3.3.**
+
 La primera fila de Perfil lleva **las caras de todas las mascotas de la casa
 a 40 dp**, la activa con un aro de 2 dp en Aqua Glaciar, y el engranaje de
 ajustes a la derecha. **Cambiar de perro es un toque** y la hoja de selección
@@ -148,6 +151,40 @@ ningún nivel**: medirlo pide una spec con dos mascotas —`e2e/pets.spec.ts`
 las tiene— que le pase un `pet-face-*` a un `floor()`.
 
 ---
+
+### 3.3 Enmienda: la franja lleva solo a las otras
+
+Construida y puesta en el teléfono, la franja no quitó la duplicación: la
+movió. El avatar del perro activo sale **tres veces** en la misma pantalla —
+a 40 dp con su aro aquí, a 96 dp en el retrato 200 dp más abajo, y a 24 dp en
+la pestaña, que es de la §6 y entró en la misma versión.
+
+Lo llamativo es que esta spec ya lo había visto. El último párrafo de la §3
+dice que con una sola mascota «una cara sola ahí sería la tercera vez que
+aparece la misma foto en la misma pantalla» — y da eso por razón para no
+dibujar la franja. Lo que no hizo fue aplicar el mismo argumento con dos
+perros, donde la foto de más sigue siendo exactamente la misma foto de más.
+
+**La franja pasa a llevar solo a las demás**, sin aro y sin atenuar, bajo el
+rótulo **«Otras mascotas»**. Tres consecuencias:
+
+- **El rótulo no es decoración.** Una cara suelta sin nada que la nombre no se
+  lee como un conmutador. Y convierte lo único raro de esta franja en su
+  definición: al tocar una cara, el grupo se recompone, porque el grupo está
+  definido respecto a quien está en pantalla. Sin el rótulo eso es un salto;
+  con él es lo que la palabra «otras» promete.
+- **Las caras dejan de ser `radio` y pasan a `button`.** Aquí ya no hay nada
+  seleccionado. La hoja, que sí lista a todas, conserva el dialecto de
+  radiogroup.
+- **La aritmética de la §3.1 pierde una cara.** Donde decía _n_ retratos, son
+  _n−1_. El umbral para dibujar algo no cambia: no hay «otras» con una sola
+  mascota, igual que antes no había nada que cambiar.
+
+Queda pendiente, propuesto por el tutor y no construido aquí: **una transición
+compartida** entre la cara que se toca y el retrato grande, con el perro
+saliente encogiéndose hasta el hueco que la entrante deja. Reanimated 4.5.1 la
+soporta (`SharedTransition`, `SharedTransitionBoundary`); no se ve en web, así
+que se verifica grabando el teléfono.
 
 ## 4. El encabezado: el lápiz
 
