@@ -18,6 +18,55 @@ Las versiones 0.3.0 y 0.4.x se anotan **en retrospectiva**: ese trabajo entró a
 `main` en un solo merge, antes de que este fichero existiera. De 0.5.0 en
 adelante cada entrada corresponde a lo que se construyó bajo ese número.
 
+## [v0.29.0] — 2026-10-29
+
+Lo que salió de usar v0.28.1 en el móvil durante la tarde. Casi todo son
+cosas que el navegador no enseña.
+
+### Nuevo
+
+- **La cara que tocas vuela hasta el retrato.** Cambiar de perro mueve todos
+  los valores de la página a la vez y más rápido de lo que se pueden leer, así
+  que un toque contestado al instante se leía como un toque que no hizo nada.
+  Ahora la cara pulsada se convierte en el retrato, a la vista, en 260 ms.
+
+  **No se añade ni un milisegundo de espera**: los datos ya estaban ahí, lo
+  único que faltaba era que el cambio se explicara. La alternativa —un
+  esqueleto con una pausa simulada— contesta «¿ha cambiado algo?» con
+  «espera», que es justo lo que esta pantalla no pide. Quien tenga activado
+  «menos movimiento» no ve vuelo: ve el cambio como antes.
+
+### Arreglado
+
+- **Las fotos dejaban de estar en caché cada vez que cambiabas de perro.** La
+  app volvía a firmar todas las fotos en cada recarga, y una URL firmada nueva
+  es, para el teléfono, una imagen que no ha visto nunca: la descargaba otra
+  vez y mientras tanto enseñaba la inicial. Se veía como un parpadeo foto →
+  inicial → foto en la franja, en el retrato y en la pestaña. Pasaba en los
+  dos sitios que firman, y los dos reutilizan ahora la firma que ya tienen
+  mientras siga siendo válida. De paso, cada cambio de mascota se ahorra una
+  llamada al servidor por cada cara.
+
+- **El engranaje había quedado 9,8 dp por encima de las caras.** La franja
+  creció al ganar su rótulo en v0.28.1 y el engranaje se seguía centrando
+  contra el bloque entero. Medido en el teléfono: ahora los dos comparten
+  exactamente la misma línea.
+
+- **Una edad aproximada ya no se come la etapa.** «alrededor de un año ·
+  Adoles…» se quedaba sin sitio. Ahora dice «Un año»: el número en letra ya
+  decía que el mes es una suposición, y «alrededor de» lo repetía por trece
+  caracteres. Y empieza en mayúscula, que es lo que faltaba al lado de las
+  edades exactas, que empiezan por una cifra.
+
+### Cambiado
+
+- **El lápiz de editar pasa a gris.** Estaba en el color de acento y discutía
+  con el engranaje sobre cuál de los dos es la acción de la pantalla. No se
+  diferencian en importancia sino en sujeto: el lápiz actúa sobre el perro
+  cuya ficha estás leyendo, el engranaje te lleva a los ajustes del teléfono.
+  Ninguno de los dos es _la_ acción, así que ninguno se queda el color que lo
+  afirmaría.
+
 ## [v0.28.1] — 2026-10-29
 
 Cuatro cosas vistas usando v0.28.0 el mismo día que salió, tres de ellas en
