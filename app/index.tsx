@@ -56,7 +56,7 @@ export default function Index() {
           error:
             err instanceof Error
               ? err.message
-              : "No hemos podido encontrar a tu perro",
+              : "No hemos podido encontrar a tu compi",
         });
       });
 
