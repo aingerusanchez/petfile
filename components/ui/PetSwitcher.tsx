@@ -1,5 +1,5 @@
 import { Check, ChevronDown, X } from "lucide-react-native";
-import { useState } from "react";
+import { useRef, useState } from "react";
 import { Pressable, View, type LayoutChangeEvent } from "react-native";
 import {
   STRIP_FACE,
@@ -8,6 +8,7 @@ import {
   visibleFaceCount,
 } from "../../lib/strip";
 import { Avatar } from "./Avatar";
+import type { FlightRect } from "./AvatarFlight";
 import { FieldLabel } from "./FieldLabel";
 import { Sheet } from "./Sheet";
 import { Text } from "./Text";
@@ -32,7 +33,12 @@ type PetSwitcherProps = {
   /** Whichever of them the phone is looking at right now. */
   activeId: string;
   /** Called with the chosen id. When it came from the sheet, that is already closing. */
-  onSelect: (id: string) => void;
+  /**
+   * `from` is where the tapped portrait was, in window coordinates, for a
+   * caller that wants to fly it somewhere. It is absent from the sheet,
+   * which has no face to take off from.
+   */
+  onSelect: (id: string, from?: FlightRect) => void;
 };
 
 /**
@@ -134,6 +140,10 @@ export function PetSwitcher({ pets, activeId, onSelect }: PetSwitcherProps) {
   // and a hidden screen reports 0 — so `onLayout` below keeps the last real
   // width instead of stacking on the way back from hidden.
   const [width, setWidth] = useState<number | null>(null);
+  // One node per face, so a press can report where its portrait was before
+  // the strip recomposes and takes it away. Written from the `ref` callback
+  // at commit, never during a render.
+  const faces = useRef<Record<string, View | null>>({});
 
   if (pets.length < MIN_SWITCHABLE_PETS) return null;
 
@@ -170,8 +180,28 @@ export function PetSwitcher({ pets, activeId, onSelect }: PetSwitcherProps) {
               {others.map((pet) => (
                 <Pressable
                   key={pet.id}
+                  ref={(node) => {
+                    faces.current[pet.id] = node;
+                  }}
                   testID={`pet-face-${pet.id}`}
-                  onPress={() => onSelect(pet.id)}
+                  // **Measured before the switch, not after.** Choosing a dog
+                  // removes this face from the strip, so a caller asking
+                  // where it was once the state has moved is asking about a
+                  // node that no longer exists. The rect reported is the
+                  // portrait's, not the touch target's — the target
+                  // overhangs it by `FACE_PAD` a side, and a flight that
+                  // started from the target would start 8dp too big.
+                  onPress={() => {
+                    const node = faces.current[pet.id];
+                    if (!node) return onSelect(pet.id);
+                    node.measureInWindow((x, y) =>
+                      onSelect(pet.id, {
+                        x: x + FACE_PAD,
+                        y: y + FACE_PAD,
+                        size: STRIP_FACE,
+                      }),
+                    );
+                  }}
                   accessibilityRole="button"
                   accessibilityLabel={`Cambiar a ${pet.name}`}
                   // A plain object, never a callback: given both a

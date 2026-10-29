@@ -1,3 +1,5 @@
+export { AvatarFlight, type FlightRect } from "./AvatarFlight";
+export { AvatarFlightProvider, useAvatarFlight } from "./AvatarFlightProvider";
 export { Avatar } from "./Avatar";
 export { AvatarEditor } from "./AvatarEditor";
 export { BreedField } from "./BreedField";

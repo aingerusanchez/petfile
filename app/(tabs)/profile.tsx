@@ -7,7 +7,7 @@ import {
   Trash2,
   Venus,
 } from "lucide-react-native";
-import { useCallback, useEffect, useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 import { Pressable, View } from "react-native";
 import {
   Avatar,
@@ -29,9 +29,10 @@ import {
   Text,
   TextField,
   TOUCH_TARGET,
+  type PetChoice,
+  useAvatarFlight,
   useCelebration,
   useToast,
-  type PetChoice,
 } from "../../components/ui";
 import { describeAge } from "../../lib/age";
 import { useActivePet } from "../../lib/pet";
@@ -171,6 +172,12 @@ export default function Profile() {
     setActivePetId,
     refresh: refreshActivePet,
   } = useActivePet();
+  const { fly, flying } = useAvatarFlight();
+  /**
+   * The portrait a flight lands in, so it can be measured and hidden while
+   * one is on its way. `Avatar` forwards no ref, hence the wrapper below.
+   */
+  const heroRef = useRef<View | null>(null);
 
   /** Every sheet this account can reach, oldest first — the switcher's list. */
   const [pets, setPets] = useState<PetRow[]>([]);
@@ -617,22 +624,40 @@ export default function Profile() {
           <PetSwitcher
             pets={choices}
             activeId={pet.id}
-            onSelect={(id) => {
+            onSelect={(id, from) => {
               // The open block belongs to the pet that is leaving. Its draft
               // is about to be replaced by the load, and its submitted fields
               // and goal text would be left describing a dog that is no
               // longer on screen.
               closeSection();
+              const chosen = choices.find((choice) => choice.id === id);
               // The chosen face, handed to the provider with the tap. The
               // strip was drawn from this very list, so the name and the
               // signed photo are already here — and without them the tab bar
               // spends the two round trips of the resolve saying "Perfil"
               // under a paw print, which §6.1 of the design forbids as
               // plainly on a switch as on a cold start.
-              setActivePetId(
-                id,
-                choices.find((choice) => choice.id === id),
-              );
+              const pick = () => setActivePetId(id, chosen);
+
+              // **The portrait flies, and the switch waits for the measure.**
+              // Everything on this page changes at once and faster than it
+              // can be read, so a tap answered instantly reads as a tap that
+              // did nothing. The face that was pressed becoming the portrait
+              // is the change explaining itself — see `AvatarFlight`.
+              //
+              // No rect, no hero on screen, or a tutor who asked for less
+              // movement: the switch happens on its own, exactly as before.
+              const hero = heroRef.current;
+              if (!from || !hero) return pick();
+              hero.measureInWindow((x, y, width) => {
+                fly({
+                  from,
+                  to: { x, y, size: width },
+                  uri: chosen?.photoUri ?? null,
+                  name: chosen?.name ?? "",
+                });
+                pick();
+              });
             }}
           />
         </View>
@@ -656,17 +681,24 @@ export default function Profile() {
 
       {/* The file's cover: who this is, at a glance, before any control. */}
       <View className="mb-8 flex-row items-center gap-5">
-        <Avatar
-          testID="profile-avatar"
-          uri={photoUri}
-          name={name}
-          onPress={() => setEditingPhoto(true)}
-          accessibilityLabel={
-            pet.photo_url
-              ? `Cambiar la foto de ${name}`
-              : `Añadir una foto de ${name}`
-          }
-        />
+        {/* **Hidden while a portrait is in the air, and measured through
+            this wrapper.** `Avatar` forwards no ref, and the copy has to
+            land exactly here — so the frame it lands in cannot also be
+            showing the dog that just arrived, or the flight would end with
+            two of them a pixel apart. */}
+        <View ref={heroRef} style={{ opacity: flying ? 0 : 1 }}>
+          <Avatar
+            testID="profile-avatar"
+            uri={photoUri}
+            name={name}
+            onPress={() => setEditingPhoto(true)}
+            accessibilityLabel={
+              pet.photo_url
+                ? `Cambiar la foto de ${name}`
+                : `Añadir una foto de ${name}`
+            }
+          />
+        </View>
         {/* `min-w-0` beside `flex-1`: a flex child's floor is its content, so
             without it a long name would push the pencil off the row instead
             of ellipsising. */}

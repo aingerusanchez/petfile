@@ -335,6 +335,31 @@ test("stacks the faces when they cannot fit, and the stack opens the sheet", asy
  * governed by the same `another=1` that already told onboarding this visit
  * was asked for — see the first-run half of this in `onboarding.spec.ts`.
  */
+/**
+ * **The flight is an explanation, so a tutor who declined explanations by
+ * movement gets the switch without it.**
+ *
+ * Only the negative half is asserted here. The portrait crosses in 260ms and
+ * catching a node that exists for a quarter of a second is a race the suite
+ * would lose on a loaded machine — and the browser is the wrong judge of
+ * motion anyway, which is why this repo verifies animation by recording the
+ * device. What this pins is the promise that cannot be checked by watching:
+ * that the preference turns it off, and that the switch still works when it
+ * does.
+ */
+test("switches without a flight for a tutor who asked for no animation", async ({
+  page,
+}) => {
+  await page.emulateMedia({ reducedMotion: "reduce" });
+  const { nala } = await seedTwoPets();
+  await seedSession(page);
+  await page.goto("/profile");
+
+  await page.getByTestId(`pet-face-${nala}`).click();
+  await expect(page.getByTestId("profile-title")).toHaveText("Nala");
+  await expect(page.getByTestId("avatar-flight")).toHaveCount(0);
+});
+
 test("lets a deliberate alta be abandoned, and asks only once there is something to lose", async ({
   page,
 }) => {
