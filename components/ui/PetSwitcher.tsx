@@ -8,6 +8,7 @@ import {
   visibleFaceCount,
 } from "../../lib/strip";
 import { Avatar } from "./Avatar";
+import { FieldLabel } from "./FieldLabel";
 import { Sheet } from "./Sheet";
 import { Text } from "./Text";
 import { colors, TOUCH_TARGET } from "./tokens";
@@ -41,9 +42,6 @@ type PetSwitcherProps = {
  * the strip's gap less both of those halves, keeping the pitch at 52.
  */
 const FACE_PAD = (STRIP_TARGET - STRIP_FACE) / 2;
-
-/** The ring on the active face, in dp. It sits inside the touch target. */
-const RING = 2;
 
 /** How many faces the stacked control overlaps before it says "+N". */
 const STACK_FACES = 3;
@@ -105,18 +103,24 @@ const MIN_SWITCHABLE_PETS = 2;
  * about a tap all arrive as props. That is what lets Perfil and the header
  * share one switcher without agreeing on where the choice is kept.
  *
- * **The faces and the sheet are an exclusive single-select, so they speak the
- * dialect the chips already speak** — a `radiogroup` of `radio`s, with the
- * state on both `accessibilityState` and `aria-checked` because
- * react-native-web renders the role and drops the state (see `Checkbox`). The
- * active face carries a ring in the accent and the rest are dimmed: the
- * ring says "this one", and a tinted fill is not available in this palette —
- * Elevated Frost on Fjord Slate measures 1.16:1, the same imperceptible step
- * that forced the chips' selected state to carry a weight change. In the
- * sheet the chosen one carries a `Check` and a heavier name instead.
+ * **The strip holds everyone but the dog on screen.** It used to hold the
+ * whole household with the active one ringed, which put that animal's face
+ * three times on one page: here, in the portrait 200dp below, and in the tab
+ * bar. The portrait and the tab already say which dog this is, and they say
+ * it bigger and from anywhere; the ring was the third copy explaining itself.
  *
- * **The stacked control has no ring.** It does not pick anyone: it opens a
- * list. Its label says who is on screen, because nothing drawn does.
+ * **Which is why the group is labelled.** A lone face with no caption is not
+ * a switcher — it could be a visitor, a friend, a tutor. "Otras mascotas"
+ * also makes the one odd thing about this strip read as its definition
+ * rather than as a glitch: tapping a face changes who is in the group,
+ * because the group is defined relative to whoever is on screen.
+ *
+ * **So the faces are buttons, not radios.** Nothing here is selected — the
+ * sheet, which does list everyone, keeps the `radiogroup` dialect the chips
+ * speak, with the chosen one carrying a `Check` and a heavier name.
+ *
+ * **The stacked control has no ring either.** It does not pick anyone: it
+ * opens a list. Its label says who is on screen, because nothing drawn does.
  */
 export function PetSwitcher({ pets, activeId, onSelect }: PetSwitcherProps) {
   // **The hooks come first and the invisibility guard comes second.** An early
@@ -137,11 +141,14 @@ export function PetSwitcher({ pets, activeId, onSelect }: PetSwitcherProps) {
   // phone, say. The strip falls back to the first of the list rather than
   // rendering a control with no name on it.
   const active = pets.find((pet) => pet.id === activeId) ?? pets[0];
+  // Everyone but the dog on screen. The sheet still lists all of them: it is
+  // a chooser and has to show what is currently chosen.
+  const others = pets.filter((pet) => pet.id !== active.id);
 
-  const loose = width === null ? 0 : visibleFaceCount(width, pets.length);
+  const loose = width === null ? 0 : visibleFaceCount(width, others.length);
   const stacked = width !== null && loose === 0;
-  const shown = pets.slice(0, STACK_FACES);
-  const hidden = pets.length - shown.length;
+  const shown = others.slice(0, STACK_FACES);
+  const hidden = others.length - shown.length;
 
   return (
     <>
@@ -154,29 +161,19 @@ export function PetSwitcher({ pets, activeId, onSelect }: PetSwitcherProps) {
         style={{ minHeight: TOUCH_TARGET }}
       >
         {loose > 0 ? (
-          <View
-            accessibilityRole="radiogroup"
-            accessibilityLabel="Mascotas"
-            style={{ flexDirection: "row", gap: STRIP_GAP - 2 * FACE_PAD }}
-          >
-            {pets.map((pet) => {
-              const selected = pet.id === activeId;
-
-              return (
+          <>
+            <FieldLabel>Otras mascotas</FieldLabel>
+            <View
+              accessibilityLabel="Otras mascotas"
+              style={{ flexDirection: "row", gap: STRIP_GAP - 2 * FACE_PAD }}
+            >
+              {others.map((pet) => (
                 <Pressable
                   key={pet.id}
                   testID={`pet-face-${pet.id}`}
                   onPress={() => onSelect(pet.id)}
-                  accessibilityRole="radio"
-                  accessibilityLabel={
-                    selected
-                      ? `${pet.name}, mascota activa`
-                      : `Cambiar a ${pet.name}`
-                  }
-                  accessibilityState={{ selected, checked: selected }}
-                  // See Checkbox: the web renders the role and drops the
-                  // state.
-                  aria-checked={selected}
+                  accessibilityRole="button"
+                  accessibilityLabel={`Cambiar a ${pet.name}`}
                   // A plain object, never a callback: given both a
                   // `className` and a callback `style`, native drops the
                   // callback entirely and the control silently loses its
@@ -184,30 +181,18 @@ export function PetSwitcher({ pets, activeId, onSelect }: PetSwitcherProps) {
                   style={{ width: TOUCH_TARGET, height: TOUCH_TARGET }}
                   className="items-center justify-center active:opacity-70"
                 >
-                  {/* The ring is always drawn and only coloured when
-                      active, so choosing a face moves no pixel. The dimming
-                      is on this wrapper rather than on the `Pressable`,
-                      whose opacity belongs to its pressed state. */}
-                  <View
-                    style={{
-                      width: STRIP_FACE + 2 * RING,
-                      height: STRIP_FACE + 2 * RING,
-                      borderRadius: (STRIP_FACE + 2 * RING) / 2,
-                      borderWidth: RING,
-                      borderColor: selected ? colors.accent : "transparent",
-                      opacity: selected ? 1 : 0.6,
-                    }}
-                  >
-                    <Avatar
-                      uri={pet.photoUri}
-                      name={pet.name}
-                      size={STRIP_FACE}
-                    />
-                  </View>
+                  {/* No ring and no dimming: with the active dog out of the
+                      strip these faces are all the same kind of thing, and
+                      a state that never varies is ink that says nothing. */}
+                  <Avatar
+                    uri={pet.photoUri}
+                    name={pet.name}
+                    size={STRIP_FACE}
+                  />
                 </Pressable>
-              );
-            })}
-          </View>
+              ))}
+            </View>
+          </>
         ) : null}
 
         {stacked ? (

@@ -221,38 +221,32 @@ test("lists both dogs and marks the one on screen", async ({ page }) => {
   await expect(strip).toBeVisible();
   await expect(page.getByTestId("pet-switcher-sheet")).toHaveCount(0);
 
-  // An exclusive single-select, in the dialect the chips already speak: a
-  // radiogroup of radios, with the state on `aria-checked` because
-  // react-native-web renders the role and drops `accessibilityState`.
-  // Scoped to the strip, not to the page: Perfil's own chips are radios too,
-  // and they are only absent today because every edit section is closed.
-  await expect(strip.getByRole("radio")).toHaveCount(2);
-  await expect(page.getByTestId(`pet-face-${loki}`)).toHaveAttribute(
-    "aria-checked",
-    "true",
-  );
-  await expect(page.getByTestId(`pet-face-${nala}`)).toHaveAttribute(
-    "aria-checked",
-    "false",
-  );
+  // **The dog on screen is not in the strip.** His portrait is 200dp below
+  // and his face is in the tab bar; a third copy of it, ringed to say it was
+  // the one already showing, is the redundancy this strip exists to remove.
+  await expect(page.getByTestId(`pet-face-${loki}`)).toHaveCount(0);
+  await expect(strip.getByText("Otras mascotas")).toBeVisible();
 
-  // Each face says what pressing it does: the active one is already on
-  // screen, the other would change the file.
-  await expect(page.getByTestId(`pet-face-${loki}`)).toHaveAttribute(
-    "aria-label",
-    "Loki, mascota activa",
-  );
+  // Nothing in the strip is selected any more, so these are buttons rather
+  // than radios — the sheet keeps that dialect, because it does list
+  // everyone. Scoped to the strip, not to the page: Perfil's own chips are
+  // radios too, and they are only absent today because every edit section is
+  // closed.
+  await expect(strip.getByRole("radio")).toHaveCount(0);
   await expect(page.getByTestId(`pet-face-${nala}`)).toHaveAttribute(
     "aria-label",
     "Cambiar a Nala",
   );
 
-  // Pressing the other face is the whole switch: one tap, no sheet.
+  // Pressing the other face is the whole switch: one tap, no sheet. And the
+  // group recomposes, which is not a glitch but what "otras" means — the
+  // dog that was on screen takes the slot of the one that just left it.
   await page.getByTestId(`pet-face-${nala}`).click();
   await expect(page.getByTestId("profile-title")).toHaveText("Nala");
-  await expect(page.getByTestId(`pet-face-${nala}`)).toHaveAttribute(
-    "aria-checked",
-    "true",
+  await expect(page.getByTestId(`pet-face-${nala}`)).toHaveCount(0);
+  await expect(page.getByTestId(`pet-face-${loki}`)).toHaveAttribute(
+    "aria-label",
+    "Cambiar a Loki",
   );
   await expect(page.getByTestId("pet-switcher-sheet")).toHaveCount(0);
 });
@@ -275,7 +269,8 @@ test("keeps the faces beside the gear, and a tap still switches", async ({
   await page.goto("/profile");
 
   await expect(page.getByTestId("profile-settings")).toBeVisible();
-  await expect(page.locator('[data-testid^="pet-face-"]')).toHaveCount(2);
+  // One face, not two: the other dog is the one the page is about.
+  await expect(page.locator('[data-testid^="pet-face-"]')).toHaveCount(1);
   await expect(page.getByTestId("pet-strip-stack")).toHaveCount(0);
 
   await page.getByTestId(`pet-face-${nala}`).click();
@@ -286,9 +281,12 @@ test("keeps the faces beside the gear, and a tap still switches", async ({
 test("stacks the faces when they cannot fit, and the stack opens the sheet", async ({
   page,
 }) => {
-  // Six faces need 300dp. A 320dp phone leaves 272 once the gutters are
-  // taken, and the strip shares that row with the gear: 272 less the 48dp
-  // control and the 8dp gap is 216. All of them stack, none are left loose.
+  // Five faces — the sixth dog is the one on screen, which the strip no
+  // longer draws — need 248dp: five 40dp portraits and four 12dp gaps. A
+  // 320dp phone leaves 272 once the gutters are taken, and the strip shares
+  // that row with the gear: 272 less the 48dp control and the 8dp gap is
+  // 216, less the 8dp a touch target overhangs its portrait. All of them
+  // stack, none are left loose.
   const ids = [await seedPet({ name: "Loki" })];
   for (const name of ["Nala", "Kira", "Toby", "Luna", "Max"]) {
     ids.push(await seedPet({ name, sex: "female" }));
