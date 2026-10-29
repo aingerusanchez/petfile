@@ -602,10 +602,17 @@ export default function Profile() {
           would measure zero, never learn a width, and draw no face at all —
           see its docblock.
 
+          **`items-end`, not `items-center`.** Since the strip gained its
+          "Otras mascotas" label it is taller than the gear, and centring put
+          the gear 9.8dp above the faces it sits beside — measured on the
+          device: the gear's box at y 88.0–136.0 against the face's at
+          97.8–145.8. Both controls are 48dp and the faces are the last row
+          of the strip, so aligning the bottoms lands them on the same line.
+
           `activeId` is `pet.id` and never `activePetId`: the stored id can be
           null on a first run or name a sheet deleted from another phone, and
           the row has to mark the pet this screen is actually showing. */}
-      <View className="mb-6 flex-row items-center gap-2">
+      <View className="mb-6 flex-row items-end gap-2">
         <View className="min-w-0 flex-1">
           <PetSwitcher
             pets={choices}
@@ -641,9 +648,8 @@ export default function Profile() {
           style={{ width: TOUCH_TARGET, height: TOUCH_TARGET }}
           className="items-center justify-center active:opacity-70"
         >
-          {/* Frost Grey rather than the accent: the pencil beside the
-              portrait is the action this screen invites, and two aqua glyphs
-              this close together would argue about which one that is. */}
+          {/* Frost Grey, matching the pencil below — see the note there for
+              why neither of these two takes the accent. */}
           <Settings size={22} color={colors.textSecondary} />
         </Pressable>
       </View>
@@ -809,7 +815,15 @@ export default function Profile() {
           style={{ width: TOUCH_TARGET, height: TOUCH_TARGET }}
           className="items-center justify-center active:opacity-70"
         >
-          <SquarePen size={21} color={colors.accent} />
+          {/* **Frost Grey, the same as the gear.** It was Aqua Glaciar, on
+              the reading that DESIGN.md gives that hue to everything
+              interactive — which left the two controls in this header
+              arguing about which one the screen invites. They do not differ
+              in importance, they differ in subject: the pencil acts on the
+              dog whose file this is, the gear leaves for the phone and the
+              person. Neither of those is "the" action, so neither takes the
+              colour that would claim to be. */}
+          <SquarePen size={21} color={colors.textSecondary} />
         </Pressable>
       </View>
 
