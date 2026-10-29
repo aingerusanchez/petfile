@@ -327,6 +327,47 @@ test("stacks the faces when they cannot fit, and the stack opens the sheet", asy
   await expect(page.getByTestId("profile-title")).toHaveText("Nala");
 });
 
+/**
+ * **The alta reached on purpose has a way out; the one at first run does not.**
+ *
+ * `Añadir otra mascota` opened this screen to a second way of arriving at it,
+ * and the screen had exactly one exit: registering an animal. The X is
+ * governed by the same `another=1` that already told onboarding this visit
+ * was asked for — see the first-run half of this in `onboarding.spec.ts`.
+ */
+test("lets a deliberate alta be abandoned, and asks only once there is something to lose", async ({
+  page,
+}) => {
+  await seedPet({ name: "Loki" });
+  await seedSession(page);
+  await page.goto("/profile");
+
+  // Nothing typed: the X is the whole exit. Putting a question in front of a
+  // tutor who entered by mistake would charge a toll to the one person who
+  // has already said they are leaving.
+  await page.getByTestId("profile-add-pet").click();
+  await expect(page.getByTestId("onboarding-name")).toBeVisible();
+  await page.getByTestId("onboarding-cancel").click();
+  await expect(page.getByTestId("profile-title")).toHaveText("Loki");
+  await expect(page.getByTestId("onboarding-leave")).toHaveCount(0);
+
+  // With a name in the field it asks, and `Seguir aquí` keeps the form and
+  // what was typed into it.
+  await page.getByTestId("profile-add-pet").click();
+  await page.getByTestId("onboarding-name").fill("Nala");
+  await page.getByTestId("onboarding-cancel").click();
+  await expect(page.getByTestId("onboarding-leave")).toBeVisible();
+  await page.getByTestId("onboarding-leave-cancel").click();
+  await expect(page.getByTestId("onboarding-leave")).toHaveCount(0);
+  await expect(page.getByTestId("onboarding-name")).toHaveValue("Nala");
+
+  // And `Salir` leaves, with no pet created.
+  await page.getByTestId("onboarding-cancel").click();
+  await page.getByTestId("onboarding-leave-confirm").click();
+  await expect(page.getByTestId("profile-title")).toHaveText("Loki");
+  await expect(page.locator('[data-testid^="pet-face-"]')).toHaveCount(0);
+});
+
 test("lands on the dog just registered, and the sheet goes back to the other", async ({
   page,
 }) => {

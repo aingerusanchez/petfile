@@ -348,6 +348,22 @@ test("does not raise an error mid-typing for a field the tutor has not submitted
   await expect(page.getByTestId("onboarding-birthdate-error")).toBeHidden();
 });
 
+/**
+ * **No way out of the first alta, because there is nowhere out to.**
+ *
+ * The gate in `app/index.tsx` sends an account with no pet straight here, so
+ * an X would be a door onto the room the tutor is already in. The other half
+ * — the visit asked for from Perfil, which does get one — is in
+ * `pets.spec.ts`.
+ */
+test("offers no way out of the first alta", async ({ page }) => {
+  await seedSession(page);
+  await page.goto("/onboarding");
+
+  await expect(page.getByTestId("onboarding-name")).toBeVisible();
+  await expect(page.getByTestId("onboarding-cancel")).toHaveCount(0);
+});
+
 test("has a route for the OAuth callback instead of an unmatched-route screen", async ({
   page,
 }) => {
