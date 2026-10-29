@@ -61,6 +61,7 @@ import {
   cropToSquare,
   pickPetPhoto,
   removePetPhoto,
+  isPhotoUrlStale,
   signedPhotoUrl,
   uploadPetPhoto,
 } from "../../lib/photos";
@@ -161,6 +162,9 @@ function Row({
  * around it is inert, and pulling it into a shared component is a job for
  * `/impeccable extract` rather than something to invent here.
  */
+/** A signed photo URL, what it signs, and when it was minted. */
+type SignedFace = { path: string; url: string; signedAt: number };
+
 export default function Profile() {
   const { settings } = useSettings();
   const router = useRouter();
@@ -192,6 +196,13 @@ export default function Profile() {
    * already answers with the initial.
    */
   const [faces, setFaces] = useState<Record<string, string | null>>({});
+  /**
+   * The signatures already obtained, with what they are for and when.
+   *
+   * A ref rather than state: nothing renders from it, and putting it in
+   * state would make the effect that fills it depend on its own output.
+   */
+  const signedFaces = useRef<Record<string, SignedFace>>({});
   const [loadError, setLoadError] = useState<string | null>(null);
   /**
    * Which fields have been submitted, not what is wrong with them.
@@ -260,12 +271,47 @@ export default function Profile() {
       // The column holds an object path, so it has to be signed before an
       // <Image> can read it. A failure here is silent on purpose: the initial
       // is a complete answer.
+      //
+      // **A signature already in hand is reused, and that is not an
+      // optimisation.** `createSignedUrl` mints a new token every call, so
+      // re-signing hands the `<Image>` a URL it has never seen: a cache
+      // miss, a fresh download, and the initial standing in while it
+      // arrives. This effect re-runs on every switch of pet, so every
+      // switch was re-downloading every face — which is what the portrait
+      // in flight made visible as photo, initial, photo. Measured on the
+      // device: after a switch the strip drew "L" for a dog whose picture
+      // had been on screen a moment earlier.
+      //
+      // `isPhotoUrlStale` is the same margin the tab bar refreshes on, and
+      // the path is compared too: a replaced photo upserts to the same
+      // object path, so `savePhoto` and `dropPhoto` drop their entry rather
+      // than relying on the path to have changed.
+      const now = Date.now();
+      const held = signedFaces.current;
+      const fresh: Record<string, SignedFace> = {};
       const signed = await Promise.all(
-        rows.map(
-          async (r) => [r.id, await signedPhotoUrl(r.photo_url)] as const,
-        ),
+        rows.map(async (r) => {
+          const path = r.photo_url;
+          if (!path) return [r.id, null] as const;
+
+          const kept = held[r.id];
+          if (
+            kept &&
+            kept.path === path &&
+            !isPhotoUrlStale(kept.signedAt, now)
+          ) {
+            fresh[r.id] = kept;
+            return [r.id, kept.url] as const;
+          }
+
+          const url = await signedPhotoUrl(path);
+          if (url) fresh[r.id] = { path, url, signedAt: Date.now() };
+          return [r.id, url] as const;
+        }),
       );
-      if (!cancelled) setFaces(Object.fromEntries(signed));
+      if (cancelled) return;
+      signedFaces.current = fresh;
+      setFaces(Object.fromEntries(signed));
     });
 
     return () => {
@@ -404,6 +450,11 @@ export default function Profile() {
       }
 
       setEditingPhoto(false);
+      // **The held signature is for the picture that was there.** A
+      // replacement upserts to the same object path, so nothing about the
+      // row says the bytes changed; without this the reload would reuse the
+      // URL it already had and show the old photo back.
+      delete signedFaces.current[pet.id];
       setAttempt((n) => n + 1);
       // The tab bar carries this face too, and signs it nowhere else.
       refreshActivePet();
@@ -426,6 +477,9 @@ export default function Profile() {
       toast.show({ variant: "error", message: columnError });
       return false;
     }
+    // Nothing left to sign, and a signature for a deleted object would
+    // outlive it until the margin expired.
+    delete signedFaces.current[pet.id];
     setFaces((f) => ({ ...f, [pet.id]: null }));
     setEditingPhoto(false);
     setAttempt((n) => n + 1);

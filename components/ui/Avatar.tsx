@@ -1,8 +1,17 @@
 import { Camera } from "lucide-react-native";
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import { Image, Pressable, View } from "react-native";
 import { colors } from "./tokens";
 import { Text } from "./Text";
+
+/**
+ * How long a photo may take before the initial stands in for it.
+ *
+ * A cached picture paints well inside this; a download does not. Short
+ * enough that a genuine wait is still covered early, long enough that the
+ * frame or two a fresh `<Image>` needs never costs a flash.
+ */
+const SLOW_PHOTO_MS = 150;
 
 type AvatarProps = {
   /**
@@ -84,52 +93,69 @@ export function Avatar({
   // loads perfectly well.
   const [brokenUri, setBrokenUri] = useState<string | null>(null);
   const shown = uri && uri !== brokenUri ? uri : null;
+  /** The URL that has reported pixels. A new photo goes back to waiting. */
+  const [paintedUri, setPaintedUri] = useState<string | null>(null);
+  /** The URL that has been waiting long enough to deserve the letter. */
+  const [slowUri, setSlowUri] = useState<string | null>(null);
+  const waiting = shown !== null && paintedUri !== shown;
+
   /**
-   * **The initial is always drawn, and the photo is drawn over it.**
+   * **The letter is for a wait, so it does not appear until there is one.**
    *
-   * An `<Image>` whose bytes have not arrived paints nothing, and the frame
-   * underneath was empty — neither of the two answers this component is
-   * documented to give. Measured on the device: a cold start showed the
-   * tab's face as a blank circle for about 700ms while the name beside it
-   * was already right, because the signed URL had arrived and its bytes had
-   * not.
+   * Two failures sit either side of this, and both were shipped before this
+   * timer existed. Draw the letter only once a photo has failed and a cold
+   * start shows an empty circle for about 700ms while the name beside it is
+   * already right — measured on the device, and it reads as a bug. Draw it
+   * always and a *cached* photo flashes it on the way in, because a freshly
+   * mounted `<Image>` paints nothing for a frame or two even when the
+   * device has the bytes in hand: with the portrait flying from the strip
+   * to the header that became photo, initial, photo, three times over in a
+   * quarter of a second. The tutor caught that one on the phone; neither
+   * the browser nor the suite shows it.
    *
-   * **The first fix for that was a state flag, and it was worse.** Waiting
-   * for `onLoad` before hiding the letter costs a render, so every new
-   * `Avatar` mounted with an *already cached* photo flashed the initial on
-   * its way to a picture the device had in hand — visible on the device as
-   * photo, initial, photo each time a portrait flew from the strip to the
-   * header, three instances of the same dog in a quarter of a second. With
-   * both children mounted from the first pass there is no second pass to
-   * wait for: a cached photo covers the letter in the same frame, and one
-   * still downloading reveals it for exactly as long as it is missing.
+   * So: nothing for the first 150ms, which a cached photo beats comfortably
+   * and a real download does not. Below that the frame simply stays empty,
+   * which at a tenth of a second is a repaint rather than a state.
    *
    * It is deliberately not a spinner, a silhouette or a skeleton. The
    * initial is already the answer for a pet without a photo, it needs no
    * vocabulary of its own, and it is never retracted — the photo refines it
    * rather than replacing a claim that turned out to be wrong.
    */
+  useEffect(() => {
+    if (!waiting) return;
+    const timer = setTimeout(() => setSlowUri(shown), SLOW_PHOTO_MS);
+    return () => clearTimeout(timer);
+  }, [waiting, shown]);
+
+  // Derived, never reset: a new photo is a different URL, so the moment
+  // `shown` moves this is false again without anybody clearing it.
+  const letter = shown === null || slowUri === shown;
+
   const portrait = (
     <>
-      <Text
-        testID={testID ? `${testID}-initial` : undefined}
-        // Only a frame that has settled on the initial says so. Under a
-        // photo the letter is scenery, and announcing "sin foto" over one
-        // would be false.
-        accessibilityLabel={
-          onPress || shown !== null ? undefined : `${name}, sin foto`
-        }
-        accessible={shown === null && !onPress}
-        style={{ fontSize: size / 2.5, lineHeight: size / 2 }}
-        className="font-bold text-text-primary"
-      >
-        {initial}
-      </Text>
+      {letter ? (
+        <Text
+          testID={testID ? `${testID}-initial` : undefined}
+          // Only a frame that has settled on the initial says so. Under a
+          // photo the letter is scenery, and announcing "sin foto" over one
+          // would be false.
+          accessibilityLabel={
+            onPress || shown !== null ? undefined : `${name}, sin foto`
+          }
+          accessible={shown === null && !onPress}
+          style={{ fontSize: size / 2.5, lineHeight: size / 2 }}
+          className="font-bold text-text-primary"
+        >
+          {initial}
+        </Text>
+      ) : null}
       {shown ? (
         <Image
           testID={testID ? `${testID}-image` : undefined}
           source={{ uri: shown }}
           onError={() => setBrokenUri(uri)}
+          onLoad={() => setPaintedUri(shown)}
           style={{
             // Absolute so the letter underneath keeps the frame centred: in
             // flow these two would stack and the circle would grow.
