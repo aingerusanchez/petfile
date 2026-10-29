@@ -47,6 +47,45 @@ test("presents the file rather than a form", async ({ page }) => {
   await expect(page.getByTestId("profile-edit-health")).toBeVisible();
 });
 
+test("the gear is the way to Ajustes", async ({ page }) => {
+  await seedSession(page);
+  await page.goto("/profile");
+
+  // The phone's settings are not the dog's, so they left the file as a
+  // full-width button and became a gear in the header row. It is the only
+  // route there, which is why it is drawn for a one-dog household too.
+  await page.getByTestId("profile-settings").click();
+  await expect(page.getByTestId("settings-title")).toBeVisible();
+});
+
+test("the pencil opens the form and closes it again", async ({ page }) => {
+  await seedSession(page);
+  await page.goto("/profile");
+
+  await page.getByTestId("profile-edit-main").click();
+  await expect(page.getByTestId("profile-name")).toBeVisible();
+
+  // The door stays a door with the form open: it closes the block rather than
+  // disappearing or going inert, both of which take away the control the
+  // tutor just used and leave them hunting for Cancelar.
+  await page.getByTestId("profile-edit-main").click();
+  await expect(page.getByTestId("profile-name")).toHaveCount(0);
+});
+
+test("renaming the dog renames its tab", async ({ page }) => {
+  await seedSession(page);
+  await page.goto("/profile");
+
+  await page.getByTestId("profile-edit-main").click();
+  await page.getByTestId("profile-name").fill("Lokita");
+  await page.getByTestId("profile-save").click();
+
+  // The tab is drawn from `useActivePet`, which knows nothing about a write
+  // made on this screen: without the `refresh()` that follows the save it
+  // keeps saying "Loki" under a file that says "Lokita".
+  await expect(page.getByRole("tab", { name: /Lokita/ })).toBeVisible();
+});
+
 test("invites the tutor only while something is missing", async ({ page }) => {
   await seedSession(page);
   await page.goto("/profile");

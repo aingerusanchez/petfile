@@ -4,7 +4,8 @@ import {
   Pencil,
   Plus,
   Power,
-  Settings2,
+  Settings,
+  SquarePen,
   Trash2,
   Venus,
 } from "lucide-react-native";
@@ -23,7 +24,6 @@ import {
   ErrorNote,
   Group,
   LoadingScreen,
-  MIN_SWITCHABLE_PETS,
   PetSwitcher,
   Screen,
   Sheet,
@@ -172,6 +172,7 @@ export default function Profile() {
     activePetId,
     loading: activePetLoading,
     setActivePetId,
+    refresh: refreshActivePet,
   } = useActivePet();
 
   /** Every sheet this account can reach, oldest first — the switcher's list. */
@@ -342,13 +343,19 @@ export default function Profile() {
     // Re-reading is what makes the CV catch up: `dirty` compares the form
     // against the stored row, so the row has to move.
     setAttempt((n) => n + 1);
+    // **And the provider holds its own copy, which this screen's re-read does
+    // not touch.** The tab bar draws the name and the face from
+    // `useActivePet`, so a rename saved here left the tab saying the old name
+    // until something else happened to re-resolve it. Whoever changed the row
+    // tells it; that is the whole contract of `refresh`.
+    refreshActivePet();
     setEditing(null);
     toast.show({
       variant: "success",
       message: `Guardado. ${edit.name.trim()} está al día.`,
     });
     return true;
-  }, [pet, edit, toast]);
+  }, [pet, edit, refreshActivePet, toast]);
 
   const pickPhoto = useCallback(async () => {
     const { uri, error } = await pickPetPhoto();
@@ -394,10 +401,12 @@ export default function Profile() {
 
       setEditingPhoto(false);
       setAttempt((n) => n + 1);
+      // The tab bar carries this face too, and signs it nowhere else.
+      refreshActivePet();
       toast.show({ variant: "success", message: "Foto actualizada" });
       return true;
     },
-    [pet, toast],
+    [pet, refreshActivePet, toast],
   );
 
   const dropPhoto = useCallback(async () => {
@@ -416,8 +425,11 @@ export default function Profile() {
     setFaces((f) => ({ ...f, [pet.id]: null }));
     setEditingPhoto(false);
     setAttempt((n) => n + 1);
+    // Same as the save above: a photo taken away here has to stop being the
+    // tab's face too, and the provider only looks when it is told.
+    refreshActivePet();
     return true;
-  }, [pet, toast]);
+  }, [pet, refreshActivePet, toast]);
 
   const confirmDelete = useCallback(async () => {
     if (!pet) return false;
@@ -431,6 +443,12 @@ export default function Profile() {
 
     setConfirmingDelete(false);
     setEditing(null);
+    // **Before either branch, because both of them leave the provider holding
+    // a dog that no longer exists.** Pointing the id at the survivor below
+    // re-resolves on its own, but the last sheet in the account does not move
+    // the id anywhere — and a tab still wearing the deleted dog's face is the
+    // one thing on screen while onboarding loads.
+    refreshActivePet();
 
     const survivor = pets.find((row) => row.id !== pet.id);
     if (survivor) {
@@ -470,7 +488,7 @@ export default function Profile() {
     // covers the case where the list in hand was a moment out of date.
     router.replace("/onboarding");
     return true;
-  }, [pet, pets, router, setActivePetId, toast]);
+  }, [pet, pets, refreshActivePet, router, setActivePetId, toast]);
 
   if (loadError) {
     return (
@@ -557,22 +575,31 @@ export default function Profile() {
 
   return (
     <Screen scroll edges={["top"]}>
-      {/* **Above the file, because it says whose file this is.** A control
-          that changes everything below it cannot sit under the thing it
-          changes.
+      {/* **The header row: whose file this is, and the one thing on this page
+          that is not about the dog.**
 
-          The gap is here and not inside the switcher because the component
-          renders a fragment and draws nothing below two pets: a wrapper that
-          was always present would leave 24dp of nothing at the top of the
-          single-pet profile, which is the one screen this feature promised
-          not to touch. Hence the same threshold on both sides, from one
-          constant.
+          The switcher is above the file because a control that changes
+          everything below it cannot sit under the thing it changes. The gear
+          is beside it because Ajustes is about the phone and the person, and
+          a full-width button in the footer gave it the same weight as the
+          dog's own data — three equal buttons for three different subjects
+          was the whole complaint.
+
+          The row is unconditional where the switcher block was not: **the
+          gear is drawn for a one-dog household too**, since it is the only
+          route to Ajustes. The switcher still draws nothing below two pets,
+          so with one dog this row is 48dp holding a single control.
+
+          **The `flex-1` wrapper is load-bearing.** `PetSwitcher` measures its
+          container and has no width of its own; hugged against the gear it
+          would measure zero, never learn a width, and draw no face at all —
+          see its docblock.
 
           `activeId` is `pet.id` and never `activePetId`: the stored id can be
           null on a first run or name a sheet deleted from another phone, and
           the row has to mark the pet this screen is actually showing. */}
-      {choices.length >= MIN_SWITCHABLE_PETS ? (
-        <View className="mb-6">
+      <View className="mb-6 flex-row items-center gap-2">
+        <View className="min-w-0 flex-1">
           <PetSwitcher
             pets={choices}
             activeId={pet.id}
@@ -586,7 +613,24 @@ export default function Profile() {
             }}
           />
         </View>
-      ) : null}
+        <Pressable
+          testID="profile-settings"
+          onPress={() => router.push("/settings")}
+          accessibilityRole="button"
+          accessibilityLabel="Ajustes"
+          // A literal square, never `h-12 w-12`: those are 3rem, which native
+          // resolves to 42dp. And a plain object, never a callback — given
+          // both a `className` and a callback `style`, native drops the
+          // callback and the control loses its touch floor silently.
+          style={{ width: TOUCH_TARGET, height: TOUCH_TARGET }}
+          className="items-center justify-center active:opacity-70"
+        >
+          {/* Frost Grey rather than the accent: the pencil beside the
+              portrait is the action this screen invites, and two aqua glyphs
+              this close together would argue about which one that is. */}
+          <Settings size={22} color={colors.textSecondary} />
+        </Pressable>
+      </View>
 
       {/* The file's cover: who this is, at a glance, before any control. */}
       <View className="mb-8 flex-row items-center gap-5">
@@ -601,7 +645,10 @@ export default function Profile() {
               : `Añadir una foto de ${name}`
           }
         />
-        <View className="flex-1">
+        {/* `min-w-0` beside `flex-1`: a flex child's floor is its content, so
+            without it a long name would push the pencil off the row instead
+            of ellipsising. */}
+        <View className="min-w-0 flex-1">
           <View className="mb-1 flex-row items-center gap-2">
             <Text
               testID="profile-title"
@@ -716,8 +763,34 @@ export default function Profile() {
             />
           ) : null}
         </View>
+        {/* **The edit door, on the thing it edits.** It was a full-width
+            «Editar datos de Loki» below the header — one of three outlined
+            buttons of equal weight for three unrelated subjects. A pencil
+            beside the portrait says the same thing about the block it is
+            attached to and takes no row of its own.
+
+            **With the form open it closes it.** Hiding it would take away the
+            control the tutor just pressed, and leaving it inert would be a
+            button that answers nothing; Cancelar stays where it is for
+            whoever is already down in the form. */}
+        <Pressable
+          testID="profile-edit-main"
+          onPress={() =>
+            editing === "main" ? closeSection() : openSection("main")
+          }
+          accessibilityRole="button"
+          accessibilityLabel={`Editar la ficha de ${name}`}
+          style={{ width: TOUCH_TARGET, height: TOUCH_TARGET }}
+          className="items-center justify-center active:opacity-70"
+        >
+          <SquarePen size={21} color={colors.accent} />
+        </Pressable>
       </View>
 
+      {/* Open or absent, with nothing in between: no read-only frame for the
+          identity block, because the header above already presents the name,
+          the sex, the breed and the age, and a section holding one date and a
+          button was a box around a door. The door is the pencil up there. */}
       {editing === "main" ? (
         <Group testID="profile-group-main">
           <TextField
@@ -834,16 +907,7 @@ export default function Profile() {
             />
           </View>
         </Group>
-      ) : (
-        // No read-only frame for the identity block: the header above already
-        // presents the name, the sex, the breed and the age, and a section
-        // holding one date and a button was a box around a door.
-        <EditButton
-          testID="profile-edit-main"
-          label={`Editar datos de ${name}`}
-          onPress={() => openSection("main")}
-        />
-      )}
+      ) : null}
 
       <Group testID="profile-group-health" title="Salud y actividad">
         {editing === "health" ? (
@@ -954,15 +1018,6 @@ export default function Profile() {
         )}
       </Group>
 
-      {/* Ajustes is about the person, not the animal, so it sits with the
-          other thing on this page that is: below the file, above the exit. */}
-      <EditButton
-        testID="profile-settings"
-        label="Ajustes"
-        icon={Settings2}
-        onPress={() => router.push("/settings")}
-      />
-
       {/* **Always here, even with one pet** — with a single dog it is the only
           way a second one can ever exist, and hiding it until there are two
           would be a door that opens once you are already through it.
@@ -1068,18 +1123,20 @@ export default function Profile() {
 }
 
 /**
- * A door: into a block, or out to another screen. Outlined, so it reads as
- * available rather than urgent.
+ * A door into a block. Outlined, so it reads as available rather than urgent.
+ *
+ * It used to take an icon, for the one caller that was a door out to Ajustes
+ * rather than into a section. That caller is the gear in the header now, and
+ * the identity block's door is the pencil, so this is down to one use and
+ * one glyph.
  */
 function EditButton({
   testID,
   label,
-  icon = Pencil,
   onPress,
 }: {
   testID: string;
   label: string;
-  icon?: typeof Pencil;
   onPress: () => void;
 }) {
   return (
@@ -1087,7 +1144,7 @@ function EditButton({
       <Button
         testID={testID}
         variant="outlined"
-        icon={icon}
+        icon={Pencil}
         label={label}
         onPress={onPress}
       />

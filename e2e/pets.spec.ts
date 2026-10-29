@@ -257,6 +257,32 @@ test("lists both dogs and marks the one on screen", async ({ page }) => {
   await expect(page.getByTestId("pet-switcher-sheet")).toHaveCount(0);
 });
 
+/**
+ * **The strip shares its row with the gear, and that is where it can go
+ * blank.** It has no width of its own: it measures its container and draws
+ * nothing until it has a number. Beside the gear without a `flex-1` wrapper
+ * it shrinks to its content and measures zero — which is refused as a
+ * measure, so no width is ever learnt, no face is ever drawn, and the strip
+ * is simply not there. Nothing throws and nothing stacks; the household just
+ * stops being on screen. Hence a case that asserts the faces and the gear are
+ * both in the row, and that a tap on one of the faces still switches.
+ */
+test("keeps the faces beside the gear, and a tap still switches", async ({
+  page,
+}) => {
+  const { nala } = await seedTwoPets();
+  await seedSession(page);
+  await page.goto("/profile");
+
+  await expect(page.getByTestId("profile-settings")).toBeVisible();
+  await expect(page.locator('[data-testid^="pet-face-"]')).toHaveCount(2);
+  await expect(page.getByTestId("pet-strip-stack")).toHaveCount(0);
+
+  await page.getByTestId(`pet-face-${nala}`).click();
+  await expect(page.getByTestId("profile-title")).toHaveText("Nala");
+  await expect(page.getByTestId("pet-switcher-sheet")).toHaveCount(0);
+});
+
 test("stacks the faces when they cannot fit, and the stack opens the sheet", async ({
   page,
 }) => {

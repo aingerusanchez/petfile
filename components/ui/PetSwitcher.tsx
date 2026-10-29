@@ -55,11 +55,13 @@ const STACK_OVERLAP = 15;
  * Below this there is nothing to switch between and the component draws
  * nothing — see the docblock below for why.
  *
- * Exported because a caller has to know it too: the switcher renders a
- * fragment, so the gap between it and whatever follows belongs to the screen,
- * and a screen that always reserved that gap would leave 24dp of nothing on
- * the single-pet profile. One constant rather than two hard-coded `2`s that
- * could drift apart.
+ * **Exported, and at the moment with nobody asking.** Perfil used to hold the
+ * same threshold: the switcher renders a fragment, so the gap between it and
+ * whatever follows belonged to the screen, and a wrapper that was always
+ * there would have left 24dp of nothing on the single-pet profile. That
+ * wrapper is the header row now, and the gear fills it whether or not there
+ * is a second dog, so the threshold is the component's own again. It stays
+ * exported rather than becoming the next screen's hard-coded `2`.
  */
 export const MIN_SWITCHABLE_PETS = 2;
 
@@ -91,7 +93,11 @@ export const MIN_SWITCHABLE_PETS = 2;
  * keeps one touch target of height meanwhile, so nothing below it jumps.
  * **The container has no width of its own** — it fills a column parent. Put
  * it beside something (the gear) and it must sit in a `flex-1` wrapper, or it
- * shrinks to its content, measures about zero, stacks, and stays stacked.
+ * shrinks to its content and measures about zero. **It does not stack when
+ * that happens**: a zero is refused as a measure just below, so the width is
+ * never learnt, no face is ever drawn, and the strip stays blank — the
+ * household simply is not on the screen, with nothing thrown and nothing to
+ * see.
  *
  * **It knows nothing about storage.** `useActivePet` lives in `lib/pet.tsx`
  * and this component never touches it: the list, the active id and what to do
