@@ -389,18 +389,33 @@ export function ActivePetProvider({ children }: { children: ReactNode }) {
       if (!current()) return;
 
       const resolved = { id: row.id, name: row.name, photoUri };
-      latest.current = { id: latest.current.id, summary: resolved };
+      latest.current = { id: row.id, summary: resolved };
       setSummary(resolved);
+      // **The pointer follows the row when `pickActivePet` had to fall back.**
+      // Nothing is published unless the summary is the pet the id names, so
+      // an id that matches no row — the pet was deleted from the other phone,
+      // or the id came from the other tutor's blob — would otherwise leave
+      // the bar with no pet at all while every screen shows the fallback. The
+      // pointer is stale, not the row: reconciling it is what makes the two
+      // agree again.
+      if (row.id !== activePetId) setId(row.id);
 
       // Rewritten on every resolve, so the next cold start has the name the
       // row carries now rather than the one it carried when it was chosen.
       //
-      // **With no id stored, this writes the fallback as if it were a pick,
-      // and that is intended.** `pickActivePet` chose the oldest sheet for a
-      // tutor who has never chosen; recording it changes nothing about which
-      // pet they see, and it is what lets the next launch show the name
-      // before the network answers. A tutor who then picks another dog
-      // overwrites it in the same breath.
+      // **With no id stored, or a stored id nobody answers to, this writes
+      // the fallback as if it were a pick — and so does the line above, in
+      // memory. Both are intended.** `pickActivePet` chose the oldest sheet
+      // for a tutor who has never chosen, or whose choice has gone; recording
+      // it changes nothing about which pet they see, and it is what lets the
+      // next launch show the name before the network answers. A tutor who
+      // then picks another dog overwrites it in the same breath.
+      //
+      // **`chosen` stays false through all of it**, because nobody chose: the
+      // app reconciled a pointer. That flag answers one question only — did
+      // the tutor pick a pet before the disk answered — and a reconciliation
+      // that claimed to be a pick would stop the stored choice from being
+      // applied when the read lands a moment later.
       void AsyncStorage.setItem(
         ACTIVE_PET_STORAGE_KEY,
         serializeActivePet(row.id, row.name, uid),
