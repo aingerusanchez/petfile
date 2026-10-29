@@ -93,10 +93,10 @@ async function seedTwoPets(): Promise<{ loki: string; nala: string }> {
 }
 
 /**
- * Picks a pet the way a tutor does: from Perfil, through the sheet.
+ * Picks a pet the way a tutor does: from Perfil, by its face in the strip.
  *
- * The switcher lives on one screen, so every switch in this file is three
- * taps and a tab. Driven rather than planted in storage on purpose — the
+ * The switcher lives on one screen, so every switch in this file is a tab and
+ * a tap. Driven rather than planted in storage on purpose — the
  * stored id is `lib/pet.tsx`'s business and the point of these specs is that
  * the screens follow it.
  */
@@ -113,10 +113,7 @@ async function switchTo(page: Page, petId: string) {
   // survives a third one arriving. It also auto-waits through the moment the
   // provider has no pet yet and the tab still says "Perfil".
   await page.getByRole("tab", { name: /su ficha$/ }).click();
-  await visible(page, "pet-switcher").click();
-  await expect(visible(page, "pet-switcher-sheet")).toBeVisible();
-  await visible(page, `pet-choice-${petId}`).click();
-  await expect(page.getByTestId("pet-switcher-sheet")).toHaveCount(0);
+  await visible(page, `pet-face-${petId}`).click();
 
   // **The exact name, not a pattern.** The tab is the one thing on every screen
   // that says which dog this is, and an alternation of the two names would
@@ -219,38 +216,80 @@ test("lists both dogs and marks the one on screen", async ({ page }) => {
   await seedSession(page);
   await page.goto("/profile");
 
-  // The row says what pressing it would change, not just whose file this is.
-  const row = page.getByTestId("pet-switcher");
-  await expect(row).toBeVisible();
-  await expect(row).toHaveAttribute(
-    "aria-label",
-    "Cambiar de mascota. Ahora: Loki",
-  );
-
-  await row.click();
-  await expect(page.getByTestId("pet-switcher-sheet")).toBeVisible();
+  // The strip is the faces themselves: no row to open, so no sheet either.
+  const strip = page.getByTestId("pet-switcher");
+  await expect(strip).toBeVisible();
+  await expect(page.getByTestId("pet-switcher-sheet")).toHaveCount(0);
 
   // An exclusive single-select, in the dialect the chips already speak: a
   // radiogroup of radios, with the state on `aria-checked` because
   // react-native-web renders the role and drops `accessibilityState`.
-  // Scoped to the sheet, not to the page: Perfil's own chips are radios too,
+  // Scoped to the strip, not to the page: Perfil's own chips are radios too,
   // and they are only absent today because every edit section is closed.
-  const options = page.getByTestId("pet-switcher-sheet").getByRole("radio");
-  await expect(options).toHaveCount(2);
-  await expect(page.getByTestId(`pet-choice-${loki}`)).toHaveAttribute(
+  await expect(strip.getByRole("radio")).toHaveCount(2);
+  await expect(page.getByTestId(`pet-face-${loki}`)).toHaveAttribute(
     "aria-checked",
     "true",
   );
-  await expect(page.getByTestId(`pet-choice-${nala}`)).toHaveAttribute(
+  await expect(page.getByTestId(`pet-face-${nala}`)).toHaveAttribute(
     "aria-checked",
     "false",
   );
-  await expect(page.getByTestId(`pet-choice-${nala}`)).toContainText("Nala");
 
-  // Closing without choosing leaves the file where it was.
-  await page.getByTestId("pet-switcher-close").click();
-  await expect(page.getByTestId("pet-switcher-sheet")).toBeHidden();
-  await expect(page.getByTestId("profile-title")).toHaveText("Loki");
+  // Each face says what pressing it does: the active one is already on
+  // screen, the other would change the file.
+  await expect(page.getByTestId(`pet-face-${loki}`)).toHaveAttribute(
+    "aria-label",
+    "Loki, mascota activa",
+  );
+  await expect(page.getByTestId(`pet-face-${nala}`)).toHaveAttribute(
+    "aria-label",
+    "Cambiar a Nala",
+  );
+
+  // Pressing the other face is the whole switch: one tap, no sheet.
+  await page.getByTestId(`pet-face-${nala}`).click();
+  await expect(page.getByTestId("profile-title")).toHaveText("Nala");
+  await expect(page.getByTestId(`pet-face-${nala}`)).toHaveAttribute(
+    "aria-checked",
+    "true",
+  );
+  await expect(page.getByTestId("pet-switcher-sheet")).toHaveCount(0);
+});
+
+test("stacks the faces when they cannot fit, and the stack opens the sheet", async ({
+  page,
+}) => {
+  // Six faces need 300dp and a 320dp phone has 272 once the gutters are
+  // taken: all of them stack, none are left loose.
+  const ids = [await seedPet({ name: "Loki" })];
+  for (const name of ["Nala", "Kira", "Toby", "Luna", "Max"]) {
+    ids.push(await seedPet({ name, sex: "female" }));
+  }
+  await page.setViewportSize({ width: 320, height: 800 });
+  await seedSession(page);
+  await page.goto("/profile");
+
+  const stack = page.getByTestId("pet-strip-stack");
+  await expect(stack).toBeVisible();
+  await expect(stack).toHaveAttribute(
+    "aria-label",
+    "Cambiar de mascota. 6 en casa, ahora Loki",
+  );
+  // All or none: a strip that kept three loose would read as a household of
+  // three.
+  await expect(page.locator('[data-testid^="pet-face-"]')).toHaveCount(0);
+
+  await stack.click();
+  await expect(page.getByTestId("pet-switcher-sheet")).toBeVisible();
+  await expect(
+    page.getByTestId("pet-switcher-sheet").getByRole("radio"),
+  ).toHaveCount(6);
+
+  // The sheet still does its one job: picking from it changes the file.
+  await page.getByTestId(`pet-choice-${ids[1]}`).click();
+  await expect(page.getByTestId("pet-switcher-sheet")).toHaveCount(0);
+  await expect(page.getByTestId("profile-title")).toHaveText("Nala");
 });
 
 test("lands on the dog just registered, and the sheet goes back to the other", async ({
