@@ -17,6 +17,7 @@ export { Group } from "./Group";
 export { LoadingScreen } from "./LoadingScreen";
 export { MonthCalendar, type CalendarMark } from "./MonthCalendar";
 export { Inline, Markdown } from "./Markdown";
+export { NavRow } from "./NavRow";
 export { MarkdownHelp } from "./MarkdownHelp";
 export { PetSwitcher, type PetChoice } from "./PetSwitcher";
 export { Screen } from "./Screen";

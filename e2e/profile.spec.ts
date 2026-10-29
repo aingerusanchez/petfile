@@ -58,6 +58,24 @@ test("the gear is the way to Ajustes", async ({ page }) => {
   await expect(page.getByTestId("settings-title")).toBeVisible();
 });
 
+test("the foot is a row, and the full-width door to Ajustes is gone", async ({
+  page,
+}) => {
+  await seedSession(page);
+  await page.goto("/profile");
+
+  // Adding a pet navigates, so it is a row with a chevron rather than a link
+  // in the accent colour. It keeps its testID across the change of shape.
+  await expect(page.getByTestId("profile-add-pet")).toBeVisible();
+  // The full-width button to Ajustes became the gear. The gear carries the
+  // word as a label, not as text, so no text reading exactly that remains.
+  await expect(page.getByText("Ajustes", { exact: true })).toHaveCount(0);
+  // Deleting stays behind the pencil.
+  await expect(page.getByTestId("profile-delete")).toHaveCount(0);
+  await page.getByTestId("profile-edit-main").click();
+  await expect(page.getByTestId("profile-delete")).toBeVisible();
+});
+
 test("the pencil opens the form and closes it again", async ({ page }) => {
   await seedSession(page);
   await page.goto("/profile");
@@ -498,6 +516,8 @@ test("keeps every control on the 48dp floor here too", async ({ page }) => {
     // the switcher and was the one control on this screen nothing measured.
     "profile-add-pet",
     "profile-signout",
+    // The gear in the header row, which nothing measured when it arrived.
+    "profile-settings",
   ]);
 
   await page.getByTestId("profile-edit-main").click();

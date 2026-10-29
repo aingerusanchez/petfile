@@ -2,7 +2,6 @@ import { useRouter } from "expo-router";
 import {
   Mars,
   Pencil,
-  Plus,
   Power,
   Settings,
   SquarePen,
@@ -24,6 +23,7 @@ import {
   ErrorNote,
   Group,
   LoadingScreen,
+  NavRow,
   PetSwitcher,
   Screen,
   Sheet,
@@ -1032,14 +1032,12 @@ export default function Profile() {
           way a second one can ever exist, and hiding it until there are two
           would be a door that opens once you are already through it.
 
-          A link rather than a door like Ajustes: adding a pet is rare, and an
-          outlined full-width button here would read as the third equal action
-          on a page whose subject is this dog. `another=1` is what tells
+          A row rather than a button: adding a pet navigates instead of
+          acting, and a full-width button here would read as the third equal
+          action on a page whose subject is this dog. `another=1` is what tells
           onboarding that this visit was asked for rather than stumbled into. */}
-      <Button
+      <NavRow
         testID="profile-add-pet"
-        variant="link"
-        icon={Plus}
         label="Añadir otra mascota"
         onPress={() => router.push("/onboarding?another=1")}
       />
