@@ -2,7 +2,6 @@ import { useRouter } from "expo-router";
 import {
   Mars,
   Pencil,
-  Power,
   Settings,
   SquarePen,
   Trash2,
@@ -35,7 +34,6 @@ import {
   type PetChoice,
 } from "../../components/ui";
 import { describeAge } from "../../lib/age";
-import { useAuth } from "../../lib/auth";
 import { useActivePet } from "../../lib/pet";
 import { useSettings } from "../../lib/settings";
 import { birthdayOn, daysUntilBirthday } from "../../lib/dates";
@@ -163,7 +161,6 @@ function Row({
  * `/impeccable extract` rather than something to invent here.
  */
 export default function Profile() {
-  const { signOut } = useAuth();
   const { settings } = useSettings();
   const router = useRouter();
   const toast = useToast();
@@ -1041,17 +1038,6 @@ export default function Profile() {
         label="Añadir otra mascota"
         onPress={() => router.push("/onboarding?another=1")}
       />
-
-      {/* Signing out is routine and reversible, so it keeps its place on the
-          page — and it is now the only exit that does, which is the point. */}
-      <View className="mt-6 border-t border-border-default pt-8">
-        <Button
-          testID="profile-signout"
-          icon={Power}
-          label="Cerrar sesión"
-          onPress={signOut}
-        />
-      </View>
 
       {editingPhoto ? (
         <AvatarEditor

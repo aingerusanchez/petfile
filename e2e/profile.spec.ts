@@ -528,7 +528,6 @@ test("keeps every control on the 48dp floor here too", async ({ page }) => {
     // The door to a second sheet, at the foot of the screen. It arrived with
     // the switcher and was the one control on this screen nothing measured.
     "profile-add-pet",
-    "profile-signout",
     // The gear in the header row, which nothing measured when it arrived.
     "profile-settings",
   ]);

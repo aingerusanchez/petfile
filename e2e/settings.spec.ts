@@ -55,6 +55,30 @@ test("opens from the profile and says what it is for", async ({ page }) => {
   await expect(page.getByTestId("profile-title")).toBeVisible();
 });
 
+test("cerrar sesión vive en Ajustes, con la cuenta encima", async ({
+  page,
+}) => {
+  await seedSession(page);
+  await page.goto("/profile");
+
+  // Perfil is about the dog; the way out is about the person holding the
+  // phone, so it is not on that screen any more.
+  await expect(page.getByTestId("profile-signout")).toHaveCount(0);
+
+  await page.getByTestId("profile-settings").click();
+  await expect(page.getByTestId("settings-account-email")).toBeVisible();
+  await expect(page.getByTestId("profile-signout")).toBeVisible();
+
+  // The control moved screens and kept its floor: Perfil's touch-floor list no
+  // longer reaches it.
+  const box = await page.getByTestId("profile-signout").boundingBox();
+  expect(box, "profile-signout should be visible").not.toBeNull();
+  expect(
+    box!.height,
+    `profile-signout is ${box!.height}px tall`,
+  ).toBeGreaterThanOrEqual(48);
+});
+
 test("says the colon is optional, where somebody is thinking about time", async ({
   page,
 }) => {

@@ -1,9 +1,11 @@
 import { useRouter } from "expo-router";
-import { Info, X } from "lucide-react-native";
+import { Info, Power, X } from "lucide-react-native";
 import { useState } from "react";
 import { Pressable, View } from "react-native";
 import {
   APP_CHANGELOG,
+  Avatar,
+  Button,
   Changelog,
   Chip,
   ChipGroup,
@@ -16,6 +18,7 @@ import {
   TOUCH_TARGET,
   Version,
 } from "../components/ui";
+import { accountFromSession, useAuth } from "../lib/auth";
 import { formatDuration } from "../lib/duration";
 import { formatTimeOfDay } from "../lib/events";
 import {
@@ -49,6 +52,8 @@ const SAMPLE_MINUTES = 90;
 export default function SettingsScreen() {
   const router = useRouter();
   const { settings, update } = useSettings();
+  const { session, signOut } = useAuth();
+  const account = accountFromSession(session);
 
   const times: { value: TimeFormat; label: string }[] = [
     { value: "24h", label: formatTimeOfDay(SAMPLE, "24h") },
@@ -85,15 +90,18 @@ export default function SettingsScreen() {
         onBack={() => router.back()}
         className="mb-1"
       />
-      {/* One line, and only the part the options cannot show: that this is
-          per device. The reassurance about stored data went — nothing on this
-          screen suggests otherwise. */}
+      {/* Two things live here, and both are about the person holding the
+          phone rather than about the dog: how the app reads, and whose account
+          it is. The per-device caveat moved down into Formatos, next to the
+          options it is about. */}
       <Text className="mb-8 text-text-tertiary">
-        Ajustes personalizados para formatos de hora, unidades, accesibilidad.
-        Estos ajustes se aplican a este dispositivo, no a tu cuenta.
+        Cómo se lee la app en este teléfono, y la cuenta con la que has entrado.
       </Text>
 
       <Group testID="settings-formats" title="Formatos">
+        <Text className="mb-5 text-text-tertiary">
+          Estos ajustes se aplican a este dispositivo, no a tu cuenta.
+        </Text>
         <ChipGroup label="Hora">
           {times.map(({ value, label }) => (
             <Chip
@@ -166,6 +174,56 @@ export default function SettingsScreen() {
           Silenciar avisos, idioma, y voltear la app para zurdos — que llevaría
           el botón de añadir al pulgar hábil.
         </Text>
+      </Group>
+
+      {/* **Whose account this is.** The app is built entirely around the active
+          pet and nowhere said who was signed in — which matters the moment a
+          phone is shared or a second Google account exists. Ajustes is the one
+          screen about the person, so it is the one place that answer can live;
+          signing out sits under it because that is the account's own action,
+          and it left Perfil for that reason.
+
+          Read from the session, not the database: `profiles` is readable by
+          its owner only and Google already put the name and picture in
+          `user_metadata`. Either may be missing, so each line appears only
+          when there is something to say. */}
+      <Group testID="settings-account" title="Tu cuenta">
+        <View className="mb-5 flex-row items-center gap-3">
+          <Avatar
+            testID="settings-account-avatar"
+            uri={account.avatarUrl}
+            name={account.name ?? account.email ?? ""}
+            size={36}
+          />
+          <View className="min-w-0 flex-1">
+            {account.name ? (
+              <Text
+                testID="settings-account-name"
+                numberOfLines={1}
+                className="text-text-primary"
+              >
+                {account.name}
+              </Text>
+            ) : null}
+            {account.email ? (
+              <Text
+                testID="settings-account-email"
+                numberOfLines={1}
+                className="text-text-tertiary"
+              >
+                {account.email}
+              </Text>
+            ) : null}
+          </View>
+        </View>
+        <View className="mb-5">
+          <Button
+            testID="profile-signout"
+            icon={Power}
+            label="Cerrar sesión"
+            onPress={signOut}
+          />
+        </View>
       </Group>
 
       {/* Five taps on the version. The sheet is the ordinary one, with the
