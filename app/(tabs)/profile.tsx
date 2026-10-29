@@ -472,7 +472,17 @@ export default function Profile() {
       // `setAttempt` stays beside it: both land in one render, so the list is
       // re-read once, and the reload no longer depends on the id having
       // moved to do its work.
-      setActivePetId(survivor.id);
+      //
+      // The survivor's summary rides along for the same reason the strip's
+      // does: the provider would otherwise publish nothing until it had
+      // re-listed and re-signed, and the tab would read "Perfil" over a paw
+      // print in the seconds after a deletion — the one moment a tutor is
+      // most entitled to be told which dog is left.
+      setActivePetId(survivor.id, {
+        id: survivor.id,
+        name: survivor.name.trim(),
+        photoUri: faces[survivor.id] ?? null,
+      });
       setAttempt((n) => n + 1);
       return true;
     }
@@ -485,7 +495,7 @@ export default function Profile() {
     // covers the case where the list in hand was a moment out of date.
     router.replace("/onboarding");
     return true;
-  }, [pet, pets, refreshActivePet, router, setActivePetId, toast]);
+  }, [faces, pet, pets, refreshActivePet, router, setActivePetId, toast]);
 
   if (loadError) {
     return (
@@ -606,7 +616,16 @@ export default function Profile() {
               // and goal text would be left describing a dog that is no
               // longer on screen.
               closeSection();
-              setActivePetId(id);
+              // The chosen face, handed to the provider with the tap. The
+              // strip was drawn from this very list, so the name and the
+              // signed photo are already here — and without them the tab bar
+              // spends the two round trips of the resolve saying "Perfil"
+              // under a paw print, which §6.1 of the design forbids as
+              // plainly on a switch as on a cold start.
+              setActivePetId(
+                id,
+                choices.find((choice) => choice.id === id),
+              );
             }}
           />
         </View>
@@ -1032,12 +1051,25 @@ export default function Profile() {
           A row rather than a button: adding a pet navigates instead of
           acting, and a full-width button here would read as the third equal
           action on a page whose subject is this dog. `another=1` is what tells
-          onboarding that this visit was asked for rather than stumbled into. */}
-      <NavRow
-        testID="profile-add-pet"
-        label="Añadir otra mascota"
-        onPress={() => router.push("/onboarding?another=1")}
-      />
+          onboarding that this visit was asked for rather than stumbled into.
+
+          **The margin is the wrapper's, because the row has none.** The
+          button it replaced carried `py-3` and sat in the rhythm the other
+          controls keep; a `NavRow` is 48dp of touch target and nothing else,
+          so without this it begins the moment the health group's own `mb-5`
+          ends and finishes flush against the end of the page. `mt-3` on top
+          of that `mb-5` is 32dp — the same separation the header takes from
+          the file below it, which is the right size for a change of subject
+          from the dog to what is not the dog. (28dp on the device, where the
+          native compiler resolves 1rem as 14: both halves scale together, so
+          the two gaps still agree.) */}
+      <View className="mt-3 mb-5">
+        <NavRow
+          testID="profile-add-pet"
+          label="Añadir otra mascota"
+          onPress={() => router.push("/onboarding?another=1")}
+        />
+      </View>
 
       {editingPhoto ? (
         <AvatarEditor

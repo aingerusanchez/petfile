@@ -1,4 +1,4 @@
-import { useRouter } from "expo-router";
+import { Redirect, useRouter } from "expo-router";
 import { Info, Power, X } from "lucide-react-native";
 import { useState } from "react";
 import { Pressable, View } from "react-native";
@@ -11,6 +11,7 @@ import {
   ChipGroup,
   colors,
   Group,
+  LoadingScreen,
   Screen,
   ScreenHeader,
   Sheet,
@@ -48,19 +49,39 @@ const SAMPLE_MINUTES = 90;
  * **The preference changes how the app writes, never what it stores.** Times
  * are still instants and durations are still minutes. The moment a setting
  * would change the data it belongs in the schema, not here.
+ *
+ * **It guards the session itself, because it is a Stack route.** The way out
+ * of the account lives here now (§7 of the Perfil spec moved it off Perfil),
+ * and the redirect that used to follow it is in `app/(tabs)/_layout.tsx`,
+ * which this screen is outside of — so `signOut()` cleared the session and
+ * left the tutor looking at an empty "Tu cuenta". A guard rather than a
+ * `router.replace` after the call: the same line also covers a session that
+ * expires while Ajustes is open, which a navigation bolted onto one button
+ * never would.
  */
 export default function SettingsScreen() {
   const router = useRouter();
   const { settings, update } = useSettings();
-  const { session, signOut } = useAuth();
+  const { session, loading: authLoading, signOut } = useAuth();
+
+  const [showChangelog, setShowChangelog] = useState(false);
+
+  // **After every hook and not one line earlier** — the trap
+  // `app/(tabs)/_layout.tsx` documents, where an early return above a hook is
+  // a `rules-of-hooks` error in this repo rather than a warning. `loading`
+  // comes first for the same reason it does there: while the stored session
+  // is still being read there is no session *yet*, and sending a reload of
+  // /settings to the login screen would be an answer given before the
+  // question was asked.
+  if (authLoading) return <LoadingScreen />;
+  if (!session) return <Redirect href="/login" />;
+
   const account = accountFromSession(session);
 
   const times: { value: TimeFormat; label: string }[] = [
     { value: "24h", label: formatTimeOfDay(SAMPLE, "24h") },
     { value: "12h", label: formatTimeOfDay(SAMPLE, "12h") },
   ];
-
-  const [showChangelog, setShowChangelog] = useState(false);
 
   const durations: { value: DurationFormat; label: string }[] = [
     { value: "hours", label: formatDuration(SAMPLE_MINUTES, "hours") },

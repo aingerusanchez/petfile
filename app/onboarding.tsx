@@ -408,7 +408,11 @@ export default function Onboarding() {
          * path to understand here rather than two. A branch that is not needed
          * is a branch somebody will break.
          */
-        setActivePetId(petId);
+        // **With the name, so the bar never says "Perfil" over the dog that
+        // was just registered.** A sheet created a moment ago has no photo,
+        // so `photoUri` is null and the avatar falls to the initial — which
+        // is what the tab would show anyway once the row arrived.
+        setActivePetId(petId, { id: petId, name: petName, photoUri: null });
         // The toast host lives above the Stack, so this survives the
         // navigation that immediately unmounts this screen — which is the
         // whole reason the flow no longer has to stall to be understood.

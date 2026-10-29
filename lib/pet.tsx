@@ -39,7 +39,11 @@ import { isPhotoUrlStale, signedPhotoUrl } from "./photos";
  * publishes it as `activePet`. The screens that already resolve their own pet
  * keep doing it: they need the whole row and the whole list, not this summary,
  * and routing them through here would make the bar's needs decide what a
- * screen can see.
+ * screen can see. **So a photo is signed twice on Perfil** — once here for
+ * the bar, once there for the portrait and the strip — and that is a known
+ * duplication rather than an oversight: the screens' own signatures are
+ * theirs, and a tutor switching pets hands this provider the face it already
+ * has (see `setActivePetId`) rather than waiting on a third one.
  *
  * **The stored name is what stops the label flickering.** It is written back
  * on every resolve, so a cold start can put the name in the bar the moment the
@@ -259,7 +263,22 @@ type ActivePetContext = {
   activePetId: string | null;
   /** True until the stored value has been read, so `null` is not yet an answer. */
   loading: boolean;
-  setActivePetId: (id: string) => void;
+  /**
+   * Points the phone at another pet, with that pet's summary when the caller
+   * already has it.
+   *
+   * **The summary is not an optimisation, it is the fix for a flash.** The id
+   * moves the instant the face is tapped and the row is two round trips
+   * behind, and `activePet` publishes nothing in between — so the tab bar
+   * falls back to the paw and the word "Perfil" for as long as that takes,
+   * which is exactly what §6.1 of the design forbids. The screens that switch
+   * pets are holding the name and the signed face already (that is what they
+   * drew the control with), so handing them over costs nothing and the bar
+   * never goes blank. A summary for another id is ignored rather than
+   * trusted: publishing one pet's name against another's id is the defect
+   * this provider exists to prevent.
+   */
+  setActivePetId: (id: string, summary?: ActivePetSummary) => void;
   /**
    * The pet named by `activePetId`, or null — while its row has not been
    * resolved yet, while a pet just switched to is still being resolved, and
@@ -549,13 +568,23 @@ export function ActivePetProvider({ children }: { children: ReactNode }) {
   const refresh = useCallback(() => setAttempt((n) => n + 1), []);
 
   const setActivePetId = useCallback(
-    (id: string) => {
+    (id: string, known?: ActivePetSummary) => {
       chosen.current = true;
+      // **The summary the caller handed over, when it is this pet's.** It
+      // seeds the published row the same way the cold-start path seeds it
+      // from disk, so the bar carries the new dog's name and face from the
+      // first frame after the tap instead of emptying until the list and the
+      // signature come back. Anything else — no summary, or one for another
+      // pet — leaves the last resolved one in the ref exactly as before, and
+      // the derived `activePet` below publishes nothing until the resolve
+      // lands. That null is the honest answer there; here it was a flash.
+      const seeded = known !== undefined && known.id === id ? known : null;
       // Before `setId`, because this is what a resolve already in flight
       // checks — the cleanup that would cancel it does not run until React
       // commits the line below.
-      const held = latest.current.summary;
+      const held = seeded ?? latest.current.summary;
       latest.current = { id, summary: held };
+      if (seeded !== null) setSummary(seeded);
       setId(id);
       // Optimistic on purpose: the screen has already switched, and a failed
       // write costs a choice rather than data. The name goes with it only
