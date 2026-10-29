@@ -62,7 +62,9 @@ test("cerrar sesión vive en Ajustes, con la cuenta encima", async ({
   await page.goto("/profile");
 
   // Perfil is about the dog; the way out is about the person holding the
-  // phone, so it is not on that screen any more.
+  // phone, so it is not on that screen any more. Wait for the screen to be up
+  // first: a count of zero on a page that has rendered nothing proves nothing.
+  await expect(page.getByTestId("profile-title")).toBeVisible();
   await expect(page.getByTestId("profile-signout")).toHaveCount(0);
 
   await page.getByTestId("profile-settings").click();

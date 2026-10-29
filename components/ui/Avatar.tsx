@@ -5,9 +5,17 @@ import { colors } from "./tokens";
 import { Text } from "./Text";
 
 type AvatarProps = {
-  /** A signed URL from `lib/photos.ts`, or null while there is no photo. */
+  /**
+   * The picture's URL, or null while there is none: a signed URL from
+   * `lib/photos.ts` for a pet, or the Google picture the session carries for
+   * the person in Ajustes. Either may fail to load, and either falls back to
+   * the initial.
+   */
   uri: string | null;
-  /** The pet's name, for the initial that stands in for a missing photo. */
+  /**
+   * Whose picture this is — the pet's name, or the person's name or email in
+   * Ajustes — for the initial that stands in for a missing photo.
+   */
   name: string;
   /** Side length in dp. The profile uses the default. */
   size?: number;

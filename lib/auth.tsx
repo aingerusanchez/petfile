@@ -56,8 +56,9 @@ export type Account = {
   avatarUrl: string | null;
 };
 
+/** A string with something in it; blank is as good as absent. */
 const asString = (value: unknown): string | null =>
-  typeof value === "string" ? value : null;
+  typeof value === "string" && value.trim() !== "" ? value : null;
 
 /**
  * Lee el `user_metadata` de Google sin `any` y sin creerse lo que no es.
