@@ -10,6 +10,7 @@ import {
   type ReactNode,
 } from "react";
 
+import { useAuth } from "./auth";
 import { withTimeout } from "./failures";
 import { listMyPets, pickActivePet } from "./pets";
 import { signedPhotoUrl } from "./photos";
@@ -45,8 +46,17 @@ import { signedPhotoUrl } from "./photos";
  * later. A blob written before this change carries no name, which reads as
  * `null` and simply means the bar waits for the row that first time.
  *
+ * **And it is the one thing here that is tied to a tutor, not to the phone.**
+ * A cached name is rendered before anything is verified, so it is written with
+ * the user id that wrote it and read back only by that user — otherwise a
+ * phone that changes hands greets the second tutor with the first one's dog by
+ * name. The id beside it is not gated, because it costs nothing when it is
+ * wrong: see `parseActivePet`.
+ *
  * **`null` means two things, and `loading` is what tells them apart.**
- * - `loading` true: the disk has not been read yet. `null` here says nothing
+ * - `loading` true: the disk has not been read yet **for whoever is signed in
+ *   now** — which is also the state while nobody is, and after a different
+ *   tutor signs in on the same phone. `null` here says nothing
  *   about the tutor, so a screen must not fall back to the first pet or
  *   conclude that nobody chose — it waits. A non-null id is already a real
  *   choice (made this session, before the read landed) and can be trusted.
@@ -83,37 +93,67 @@ export function serializeActivePetId(id: string): string {
  *
  * It wraps the pair above rather than replacing it: the id is read by the
  * function that already decides what a trustworthy id is, so the two cannot
- * come to different answers about the same blob. The key is unversioned on
- * purpose — a blob written before the name existed is not corrupt, it is a
- * blob without a name, and the first resolve rewrites it with one.
+ * come to different answers about the same blob. A name is only a name if it
+ * is a string and there is an id for it to belong to.
  *
- * A name is only a name if it is a string and there is an id for it to belong
- * to. Anything else is `null`, which the bar reads as "wait for the row".
+ * **The name belongs to whoever was signed in when it was written, and that
+ * is why `uid` is here.** This blob is one file on one phone and the phone can
+ * change hands — two tutors share these dogs. The name is rendered before the
+ * network answers, so without this check the bar would greet the new tutor
+ * with the previous one's dog by name. A blob whose `uid` is not the caller's,
+ * and an old blob that has none, both yield `name: null`: the bar waits for
+ * the row, which is exactly what it did before this field existed, so nothing
+ * has to be migrated.
+ *
+ * **The id crosses accounts harmlessly, so the key is not versioned and must
+ * not be.** A stored id that names no row of the new session is handled where
+ * it always was — `pickActivePet` falls back to the account's first pet, and
+ * the next resolve rewrites the blob. Renaming or version-bumping the key to
+ * "harden" this would throw away the chosen pet of every tutor who has one, to
+ * fix something that does not happen. Only the name leaked, and only the name
+ * is gated.
  */
-export function parseActivePet(raw: string | null): {
-  id: string | null;
-  name: string | null;
-} {
-  if (!raw) return { id: null, name: null };
+export function parseActivePet(
+  raw: string | null,
+  uid: string | null,
+): { id: string | null; name: string | null; uid: string | null } {
+  const nobody = { id: null, name: null, uid: null };
+  if (!raw) return nobody;
   const id = parseActivePetId(raw);
-  if (id === null) return { id: null, name: null };
+  if (id === null) return nobody;
 
-  let name: unknown = null;
+  let blob: { name?: unknown; uid?: unknown } | null = null;
   try {
-    name = (JSON.parse(raw) as { name?: unknown } | null)?.name;
+    blob = JSON.parse(raw) as { name?: unknown; uid?: unknown } | null;
   } catch {
     // Unreachable while there is an id — `parseActivePetId` only returns one
     // from a blob it managed to parse — and cheaper than owing the reader a
     // proof of that.
   }
-  return { id, name: typeof name === "string" ? name : null };
+
+  const storedUid = typeof blob?.uid === "string" ? blob.uid : null;
+  const name = typeof blob?.name === "string" ? blob.name : null;
+  // No session is nobody's name either: with no id to compare against there is
+  // nothing to tell the two tutors apart.
+  const mine = uid !== null && storedUid === uid;
+  return { id, name: mine ? name : null, uid: storedUid };
 }
 
-/** What `parseActivePet` reads, so that pair cannot drift apart either. */
-export function serializeActivePet(id: string, name: string | null): string {
-  return name === null
+/**
+ * What `parseActivePet` reads, so that pair cannot drift apart either.
+ *
+ * A name with no tutor beside it is a name nobody can attribute, so it is not
+ * written at all: the blob falls back to the id-only shape, which every
+ * version of this app has understood.
+ */
+export function serializeActivePet(
+  id: string,
+  name: string | null,
+  uid: string | null,
+): string {
+  return name === null || uid === null
     ? serializeActivePetId(id)
-    : JSON.stringify({ id, name });
+    : JSON.stringify({ id, name, uid });
 }
 
 /**
@@ -180,7 +220,12 @@ type ActivePetContext = {
   /** True until the stored value has been read, so `null` is not yet an answer. */
   loading: boolean;
   setActivePetId: (id: string) => void;
-  /** Null while the row has not been resolved, and when there is no pet. */
+  /**
+   * The pet named by `activePetId`, or null — while its row has not been
+   * resolved yet, while a pet just switched to is still being resolved, and
+   * when the account has no pet at all. **Never another pet's summary:** what
+   * is published is always either the pet on screen or nothing.
+   */
   activePet: ActivePetSummary | null;
   /** Reads the row again. Called by whoever changed it. */
   refresh: () => void;
@@ -195,17 +240,68 @@ const Context = createContext<ActivePetContext>({
 });
 
 export function ActivePetProvider({ children }: { children: ReactNode }) {
+  // Nested inside `AuthProvider` (see `app/_layout.tsx`), so the tutor holding
+  // the phone is knowable here — and has to be, because what is cached on the
+  // disk is cached per phone and the phone is shared.
+  const { session } = useAuth();
+  const uid = session?.user.id ?? null;
+
   const [activePetId, setId] = useState<string | null>(null);
   const [loading, setLoading] = useState(true);
-  const [activePet, setActivePet] = useState<ActivePetSummary | null>(null);
+  const [summary, setSummary] = useState<ActivePetSummary | null>(null);
   // Bumped by `refresh()`, and depended on by the resolve effect below — the
   // same counter `app/(tabs)/profile.tsx` uses to re-read after a save.
   const [attempt, setAttempt] = useState(0);
+  const [tutor, setTutor] = useState<string | null>(uid);
+
   // A pick made before the stored value has been read must not be overwritten
   // when the read lands a moment later.
   const chosen = useRef(false);
+  /**
+   * The pet being attended to as of **now**, and the last summary resolved for
+   * it — not as of the last commit, which is what the state above says.
+   *
+   * Both halves exist for the gap between a tap and React committing the
+   * re-render it causes. The effect cleanup that raises a request's
+   * `cancelled` flag only runs after that commit, so a resolve for the pet
+   * being left can land inside the gap, see `cancelled === false`, and both
+   * paint that pet and persist it as the choice — over a choice made a
+   * millisecond earlier. `setActivePetId` writes this ref synchronously, and
+   * every continuation checks it before it touches anything.
+   *
+   * The summary rides along so `setActivePetId` can write the name it already
+   * has without taking `activePet` as a dependency, which would rebuild it on
+   * every resolve — and its callers' callbacks with it.
+   */
+  const latest = useRef<{
+    id: string | null;
+    summary: ActivePetSummary | null;
+  }>({ id: null, summary: null });
+
+  if (tutor !== uid) {
+    // **A different tutor is holding the phone.** Nothing on screen belongs to
+    // them: not the id, not the row it resolved to, and not the fact that the
+    // disk has been read — it was read for somebody else. Adjusting state
+    // during render rather than in an effect is deliberate; an effect that
+    // syncs state to state is what `react-hooks/set-state-in-effect` exists to
+    // catch, and this is that shape. Signing in from nothing resets nothing,
+    // because at that point there is nothing: the read below waits for a
+    // session before it runs at all.
+    setTutor(uid);
+    setId(null);
+    setSummary(null);
+    setLoading(true);
+  }
 
   useEffect(() => {
+    // Nobody is signed in, so there is nobody whose choice this would be. The
+    // flag stays up, which is honest: the disk has not been read for this
+    // tutor. No screen that reads it renders without a session.
+    if (uid === null) return;
+
+    chosen.current = false;
+    latest.current = { id: null, summary: null };
+
     let cancelled = false;
     // **Bounded, like every request in the app and for a worse reason.** A
     // network call that hangs costs one screen's content; this one costs the
@@ -226,16 +322,16 @@ export function ActivePetProvider({ children }: { children: ReactNode }) {
           setId(initial.id);
           // The cached name goes up before the network is asked, so the bar
           // reads the pet's name from the first frame instead of appearing a
-          // second later. The photo cannot be cached this way — a signed URL
-          // outlives its hour — so it arrives with the row.
-          const stored = parseActivePet(raw);
-          if (initial.id !== null && stored.name !== null) {
-            setActivePet({
-              id: initial.id,
-              name: stored.name,
-              photoUri: null,
-            });
-          }
+          // second later — and only if this tutor is the one who cached it.
+          // The photo cannot be cached this way: a signed URL outlives its
+          // hour, so it arrives with the row.
+          const stored = parseActivePet(raw, uid);
+          const seeded =
+            initial.id !== null && stored.name !== null
+              ? { id: initial.id, name: stored.name, photoUri: null }
+              : null;
+          latest.current = { id: initial.id, summary: seeded };
+          setSummary(seeded);
         }
         // The flag comes down on every path, including the two failures —
         // leaving it up is the hang this timeout exists to prevent, arriving
@@ -245,7 +341,7 @@ export function ActivePetProvider({ children }: { children: ReactNode }) {
     return () => {
       cancelled = true;
     };
-  }, []);
+  }, [uid]);
 
   /**
    * The row behind the id, resolved here so the tab bar has one to read.
@@ -256,54 +352,76 @@ export function ActivePetProvider({ children }: { children: ReactNode }) {
    * oldest pet in the bar and swap it a moment later. A non-null id is
    * already a real choice and is safe to resolve on.
    *
-   * **`cancelled` is what keeps the answers in order**, and it guards the
-   * write as well as the state. Switching pets fires a second request while
-   * the first is in flight, and the slower of the two would otherwise both
-   * paint the pet the tutor just left and persist it as their choice.
+   * **Two guards keep the answers in order**, and they guard the write as
+   * much as the state. Switching pets fires a second request while the first
+   * is in flight: `cancelled` discards the slower one once React has
+   * committed the switch, and `latest.current.id` discards it in the window
+   * before that commit, where `cancelled` is still false.
    */
   useEffect(() => {
+    if (uid === null) return;
     if (loading && activePetId === null) return;
 
     let cancelled = false;
+    /** Whether this request is still about the pet it was started for. */
+    const current = () => !cancelled && latest.current.id === activePetId;
 
     void (async () => {
       const { pets, error } = await listMyPets();
-      if (cancelled) return;
+      if (!current()) return;
       // A request that failed is not an answer about which pet is active, so
       // it is not a reason to blank a name that is already on screen. Only a
-      // list that actually arrived gets to say there is no pet.
+      // list that actually arrived gets to say there is no pet — and only
+      // about the pet this request was started for, which `current()` above
+      // has just confirmed.
       if (error) return;
 
       const row = pickActivePet(pets, activePetId);
       if (!row) {
         // The pet was deleted, here or on the other phone. Keeping the last
         // summary would leave the bar naming an animal that no longer exists.
-        setActivePet(null);
+        latest.current = { id: latest.current.id, summary: null };
+        setSummary(null);
         return;
       }
 
       const photoUri = await signedPhotoUrl(row.photo_url);
-      if (cancelled) return;
-      setActivePet({ id: row.id, name: row.name, photoUri });
+      if (!current()) return;
+
+      const resolved = { id: row.id, name: row.name, photoUri };
+      latest.current = { id: latest.current.id, summary: resolved };
+      setSummary(resolved);
 
       // Rewritten on every resolve, so the next cold start has the name the
       // row carries now rather than the one it carried when it was chosen.
+      //
+      // **With no id stored, this writes the fallback as if it were a pick,
+      // and that is intended.** `pickActivePet` chose the oldest sheet for a
+      // tutor who has never chosen; recording it changes nothing about which
+      // pet they see, and it is what lets the next launch show the name
+      // before the network answers. A tutor who then picks another dog
+      // overwrites it in the same breath.
       void AsyncStorage.setItem(
         ACTIVE_PET_STORAGE_KEY,
-        serializeActivePet(row.id, row.name),
+        serializeActivePet(row.id, row.name, uid),
       ).catch(() => {});
     })();
 
     return () => {
       cancelled = true;
     };
-  }, [activePetId, loading, attempt]);
+  }, [uid, activePetId, loading, attempt]);
 
   const refresh = useCallback(() => setAttempt((n) => n + 1), []);
 
   const setActivePetId = useCallback(
     (id: string) => {
       chosen.current = true;
+      // Before `setId`, because this is what a resolve already in flight
+      // checks — the cleanup that would cancel it does not run until React
+      // commits the line below.
+      const held = latest.current.summary;
+      latest.current = { id, summary: held };
       setId(id);
       // Optimistic on purpose: the screen has already switched, and a failed
       // write costs a choice rather than data. The name goes with it only
@@ -312,11 +430,28 @@ export function ActivePetProvider({ children }: { children: ReactNode }) {
       // fills in a moment later anyway.
       void AsyncStorage.setItem(
         ACTIVE_PET_STORAGE_KEY,
-        serializeActivePet(id, activePet?.id === id ? activePet.name : null),
+        serializeActivePet(id, held?.id === id ? held.name : null, uid),
       ).catch(() => {});
     },
-    [activePet],
+    [uid],
   );
+
+  /**
+   * Derived, not stored: the summary is published only while it is the
+   * summary of the pet on screen.
+   *
+   * A tap on another dog moves `activePetId` at once and leaves the resolved
+   * row a round trip behind — two, with the photo, and a failed list leaves it
+   * behind for good. Publishing the state as it is would put the previous
+   * dog's face and name against the new dog's screens for as long as that
+   * takes. Null is the honest answer in that window, and what the bar is built
+   * to handle. With no id chosen the row itself is the answer, since
+   * `pickActivePet` picked it with nothing to match against.
+   */
+  const activePet =
+    summary !== null && (activePetId === null || summary.id === activePetId)
+      ? summary
+      : null;
 
   const value = useMemo(
     () => ({ activePetId, loading, setActivePetId, activePet, refresh }),
