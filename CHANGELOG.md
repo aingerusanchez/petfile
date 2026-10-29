@@ -18,6 +18,70 @@ Las versiones 0.3.0 y 0.4.x se anotan **en retrospectiva**: ese trabajo entró a
 `main` en un solo merge, antes de que este fichero existiera. De 0.5.0 en
 adelante cada entrada corresponde a lo que se construyó bajo ese número.
 
+## [v0.28.0] — 2026-10-29
+
+Perfil estaba construido para una casa con un perro y se le habían ido
+colgando controles encima. Esta versión lo reordena para la casa que hay:
+las fichas se ven, la edición se recoge detrás de un lápiz, y lo que era de
+la app y no del animal se va a Ajustes.
+
+### Nuevo
+
+- **La casa se ve en caras.** Arriba de Perfil estaban la foto del perro y,
+  justo debajo, una fila con _esa misma foto_ y un chevrón para cambiar de
+  ficha: el mismo avatar dos veces en 200 dp de pantalla. Ahora hay una
+  franja con la cara de cada animal de la casa, la que estás mirando
+  marcada, y se cambia tocando la que quieras. Son caras de 40 dp con 12 de
+  separación, en un área de toque de 48 — cuatro entran en una pantalla de
+  320 dp y cinco en una de 390. **Cuando no caben, las que sobran se apilan**
+  en un montón que abre la hoja de selección de siempre, así que la franja no
+  crece con el número de perros ni esconde a ninguno.
+
+- **La pestaña de Perfil lleva al perro.** En su sitio había una silueta
+  genérica y la palabra «Perfil», que con dos animales no dice a cuál vas.
+  Ahora lleva su cara en 24 dp, con un aro Aqua cuando es la pestaña activa,
+  y su nombre debajo. Para quien usa el lector de pantalla, la pestaña se
+  anuncia como «Loki, su ficha».
+
+- **Tu cuenta, en Ajustes.** Al final de Ajustes aparece con qué cuenta de
+  Google entraste. La app habla todo el rato del animal y en ninguna parte
+  decía quién eres tú, que es justo lo que quieres comprobar antes de
+  compartir una ficha o cuando el teléfono lo coge el otro tutor.
+
+### Cambiado
+
+- **Editar la ficha es un lápiz, no un botón.** «Editar datos de Loki» ocupaba
+  una línea entera debajo de la raza y la edad, que no llenan el ancho de la
+  pantalla. El lápiz se va al lado del nombre, donde sobraba sitio, y dice en
+  voz alta cuál de las dos cosas hace según esté la ficha abierta o cerrada.
+  **«Borrar esta ficha» no se mueve**: sigue detrás de la puerta de edición,
+  que es donde debe estar lo que no tiene vuelta atrás.
+
+- **El pie de Perfil deja de hablar en acento.** «Añadir otra mascota» y las
+  demás salidas eran enlaces del color de la acción primaria, compitiendo por
+  la mirada con lo único que la mayoría va a pulsar ahí. Ahora son filas de
+  navegación, con la forma que ya tiene el resto de la app para «esto lleva a
+  otro sitio».
+
+- **«Cerrar sesión» se ha ido a Ajustes.** Estaba al pie de la ficha del
+  perro, que es el último lugar donde buscarlo y un sitio incómodo donde
+  encontrarlo por accidente.
+
+### Arreglado
+
+- **La foto dejaba de verse al volver a la app.** El enlace con el que se
+  descarga está firmado y caduca a la hora, así que un teléfono que se queda
+  con Petfile abierto en segundo plano toda la mañana volvía con el hueco de
+  la foto vacío hasta recargar la pantalla. Ahora la firma se renueva al
+  volver al primer plano, sin alargar la caducidad: el enlace sigue durando lo
+  mismo, simplemente se pide otro cuando hace falta.
+
+- **Un perro borrado desde el otro móvil dejaba la pantalla en blanco.** El
+  teléfono guarda cuál es la ficha que estás mirando; si esa ficha ya no
+  existe porque la borró el otro tutor, el identificador guardado no
+  correspondía a nada y Perfil no sabía qué enseñar. Ahora se reconcilia con
+  las que quedan.
+
 ## [v0.27.1] — 2026-10-28
 
 Cuatro cosas que se vieron usando v0.27.0 el primer día, más una quinta que
