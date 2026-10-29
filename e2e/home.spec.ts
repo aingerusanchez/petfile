@@ -5060,7 +5060,15 @@ test("keeps a genuinely empty day empty when an action fails offline", async ({
  * **A pet that never arrived still takes the whole screen.** With no pet there
  * is no day to show, which is what the gate keeps. `app/index.tsx` reads the
  * pet once before the tabs mount, so the first read is let through and every
- * one after it — the home screen's own, with its retries — is cut.
+ * one after it is cut.
+ *
+ * **Four failures is no longer the moment the diary gives up.** It was, while
+ * the gate and this screen were the only readers of `pets`; `ActivePetProvider`
+ * is a third, and its own attempts are counted here too. So the promise below
+ * resolves partway through the diary's retries and the button is still a few
+ * seconds out — which is why the wait for it is explicit rather than the
+ * default five seconds. Counting the provider's reads instead of guessing a
+ * number would pin this test to retry internals that are none of its business.
  */
 test("shows the connection error when the pet never loads, and recovers", async ({
   page,
@@ -5082,7 +5090,7 @@ test("shows the connection error when the pet never loads, and recovers", async 
 
   await page.goto("/");
   await gaveUp;
-  await expect(page.getByTestId("home-retry")).toBeVisible();
+  await expect(page.getByTestId("home-retry")).toBeVisible({ timeout: 30_000 });
   await expect(page.getByTestId("home-title")).toHaveCount(0);
 
   await page.unroute(supabase);
