@@ -52,18 +52,16 @@ const STACK_FACES = 3;
 const STACK_OVERLAP = 15;
 
 /**
- * Below this there is nothing to switch between and the component draws
- * nothing — see the docblock below for why.
+ * How many pets there have to be before there is anything to switch between.
+ * Below it the component draws nothing — see the docblock below for why.
  *
- * **Exported, and at the moment with nobody asking.** Perfil used to hold the
- * same threshold: the switcher renders a fragment, so the gap between it and
- * whatever follows belonged to the screen, and a wrapper that was always
- * there would have left 24dp of nothing on the single-pet profile. That
- * wrapper is the header row now, and the gear fills it whether or not there
- * is a second dog, so the threshold is the component's own again. It stays
- * exported rather than becoming the next screen's hard-coded `2`.
+ * A name rather than a `2` in the guard, because the number is a decision
+ * about households and not an index. It is the component's alone: Perfil used
+ * to hold the same threshold, to decide whether to reserve the gap under a
+ * control that renders a fragment, and the header row the gear now fills has
+ * taken that job away.
  */
-export const MIN_SWITCHABLE_PETS = 2;
+const MIN_SWITCHABLE_PETS = 2;
 
 /**
  * The household's faces, side by side — one tap to change whose file this is.
@@ -84,8 +82,11 @@ export const MIN_SWITCHABLE_PETS = 2;
  * **With one pet it draws nothing at all.** A household with a single dog has
  * no switching to do, and a face with nothing beside it would invite a tap
  * that has nothing to offer. So the whole thing is absent below two pets,
- * which also means the single-pet app is byte-for-byte the screen it was
- * before this existed.
+ * and a single-pet Perfil reads as it did before this existed — though the
+ * screen itself no longer does: the header row the strip shares with the
+ * gear is drawn whatever the household, so that profile carries 48dp and a
+ * margin where it used to carry nothing. What is absent here is the
+ * switching, not the row.
  *
  * **It measures itself, and draws no face until it has.** The width the faces
  * have is not known at render time, and a guess either flashes the stacked

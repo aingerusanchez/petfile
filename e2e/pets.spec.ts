@@ -286,8 +286,9 @@ test("keeps the faces beside the gear, and a tap still switches", async ({
 test("stacks the faces when they cannot fit, and the stack opens the sheet", async ({
   page,
 }) => {
-  // Six faces need 300dp and a 320dp phone has 272 once the gutters are
-  // taken: all of them stack, none are left loose.
+  // Six faces need 300dp. A 320dp phone leaves 272 once the gutters are
+  // taken, and the strip shares that row with the gear: 272 less the 48dp
+  // control and the 8dp gap is 216. All of them stack, none are left loose.
   const ids = [await seedPet({ name: "Loki" })];
   for (const name of ["Nala", "Kira", "Toby", "Luna", "Max"]) {
     ids.push(await seedPet({ name, sex: "female" }));

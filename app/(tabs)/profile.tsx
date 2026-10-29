@@ -772,14 +772,24 @@ export default function Profile() {
             **With the form open it closes it.** Hiding it would take away the
             control the tutor just pressed, and leaving it inert would be a
             button that answers nothing; Cancelar stays where it is for
-            whoever is already down in the form. */}
+            whoever is already down in the form.
+
+            **And it says which of the two it is doing.** `Button` settled
+            this for the whole app: a control that keeps announcing what it no
+            longer does describes a control that is no longer there. The glyph
+            tells a sighted tutor nothing either way — it is the same pencil —
+            so the name is the only thing that can. */}
         <Pressable
           testID="profile-edit-main"
           onPress={() =>
             editing === "main" ? closeSection() : openSection("main")
           }
           accessibilityRole="button"
-          accessibilityLabel={`Editar la ficha de ${name}`}
+          accessibilityLabel={
+            editing === "main"
+              ? `Dejar de editar la ficha de ${name}`
+              : `Editar la ficha de ${name}`
+          }
           style={{ width: TOUCH_TARGET, height: TOUCH_TARGET }}
           className="items-center justify-center active:opacity-70"
         >
