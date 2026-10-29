@@ -203,6 +203,12 @@ export default function Profile() {
    * state would make the effect that fills it depend on its own output.
    */
   const signedFaces = useRef<Record<string, SignedFace>>({});
+  /**
+   * Which dog the form on screen belongs to, so a re-read can tell a
+   * reconciled pointer from a real change of animal. Written from the
+   * effect below, never during a render.
+   */
+  const shownPetId = useRef<string | null>(null);
   const [loadError, setLoadError] = useState<string | null>(null);
   /**
    * Which fields have been submitted, not what is wrong with them.
@@ -267,7 +273,23 @@ export default function Profile() {
       }
       setPets(rows);
       setPet(row);
-      setEdit(petEditFromRow(row));
+      // **The form is rebuilt only when it belongs to a different dog.**
+      //
+      // This effect re-runs whenever `activePetId` moves, and on a phone
+      // with no stored choice that includes a move nobody made: the id
+      // starts `null` and `ActivePetProvider` reconciles it to the real one
+      // a round trip later. Rebuilding on that reconciliation threw away
+      // whatever had been typed since the form opened — silently, only on
+      // the first visit from a device, and only if the tutor was quick.
+      //
+      // It surfaced as `profile-save` going disabled mid-test, in whichever
+      // profile spec happened to be typing when the second read landed: one
+      // run in three, never the same test twice, and never when a test was
+      // run on its own. A re-read is still right; resetting the form around
+      // it is not. A real switch to another dog does move this id, and that
+      // form does belong to the other animal.
+      if (shownPetId.current !== row.id) setEdit(petEditFromRow(row));
+      shownPetId.current = row.id;
       // The column holds an object path, so it has to be signed before an
       // <Image> can read it. A failure here is silent on purpose: the initial
       // is a complete answer.

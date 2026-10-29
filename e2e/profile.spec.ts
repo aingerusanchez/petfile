@@ -128,14 +128,25 @@ test("keeps what is being typed when the active pet settles underneath", async (
 }) => {
   await seedSession(page);
 
-  // **The race is forced rather than waited for.** Left to chance the second
-  // read usually lands before a tutor — or a test — has finished typing, and
-  // an assertion that only sometimes exercises the defect is an assertion
-  // that reports nothing when it passes. Every read after the first is held
-  // back long enough for the form to be open and filled before it arrives.
+  // **The race is held open, and then given time to lose.** Three earlier
+  // versions of this test guessed at the ordering and all three passed with
+  // the defect in place, which is the worst thing a regression test can do.
+  // Instrumented, the reason was plain: every read of `pets` lands inside
+  // two seconds of opening the page, and a test needs about 2.3s to get the
+  // form open — so nothing is ever in flight when it types. The suite only
+  // ever failed on a loaded machine, where that order inverts.
+  //
+  // So the reads are stopped rather than delayed, released on the line that
+  // says so, and then given room to do their damage before anything is
+  // asserted. The wait is for an absence, which is the one thing a fixed
+  // one is right for.
+  let release: () => void = () => {};
+  const held = new Promise<void>((resolve) => {
+    release = resolve;
+  });
   let reads = 0;
   await page.route(/\/rest\/v1\/pets\b/, async (route) => {
-    if (++reads > 1) await new Promise((r) => setTimeout(r, 2000));
+    if (++reads > 1) await held;
     await route.continue();
   });
 
@@ -144,13 +155,13 @@ test("keeps what is being typed when the active pet settles underneath", async (
   await page.getByTestId("profile-edit-main").click();
   await page.getByTestId("profile-name").fill("Lokita");
 
-  // The reconciliation landing, named by the one thing on screen that says
-  // the provider has an answer.
-  await expect(page.getByRole("tab", { name: /su ficha$/ })).toBeVisible({
-    timeout: 15_000,
-  });
+  release();
+  await page.waitForTimeout(2500);
 
   await expect(page.getByTestId("profile-name")).toHaveValue("Lokita");
+  // And the save it would have disabled is still pressable — which is the
+  // shape the defect took in the suite: `profile-save` enabled, then not.
+  await expect(page.getByTestId("profile-save")).toBeEnabled();
 });
 
 test("renaming the dog renames its tab", async ({ page }) => {
