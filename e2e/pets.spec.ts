@@ -51,6 +51,27 @@ test.afterAll(async () => {
 });
 
 /**
+ * Which name each seeded id carries, so `switchTo` can say what the profile
+ * tab must be called once it has switched.
+ *
+ * **Module-level and filled at seeding rather than passed to `switchTo`**,
+ * which has eight callers that only know the id. Ids are fresh uuids and the
+ * suite runs one worker, so nothing here needs clearing between tests. A pet
+ * seeded with plain `seedE2EPet` is invisible to it, and `switchTo` says so
+ * rather than guessing.
+ */
+const petNames = new Map<string, string>();
+
+/** `seedE2EPet`, remembering the name for `switchTo`. */
+async function seedPet(
+  fields: { name: string } & Record<string, unknown>,
+): Promise<string> {
+  const id = await seedE2EPet(fields);
+  petNames.set(id, fields.name);
+  return id;
+}
+
+/**
  * The two sheets these specs switch between, oldest first.
  *
  * Order matters: `pickActivePet` falls back to the oldest, and a fresh
@@ -58,11 +79,11 @@ test.afterAll(async () => {
  * the one every test starts on.
  */
 async function seedTwoPets(): Promise<{ loki: string; nala: string }> {
-  const loki = await seedE2EPet({
+  const loki = await seedPet({
     name: "Loki",
     exercise_goal_minutes: 60,
   });
-  const nala = await seedE2EPet({
+  const nala = await seedPet({
     name: "Nala",
     sex: "female",
     breed_primary: "Border Collie",
@@ -80,13 +101,30 @@ async function seedTwoPets(): Promise<{ loki: string; nala: string }> {
  * the screens follow it.
  */
 async function switchTo(page: Page, petId: string) {
-  // Named for whichever dog is active, and this helper does not know which —
-  // so either of the two this file seeds.
-  await page.getByRole("tab", { name: /Loki|Nala/ }).click();
+  const target = petNames.get(petId);
+  if (target === undefined) {
+    throw new Error(
+      `switchTo: pet ${petId} was not seeded through seedPet, so its name is unknown`,
+    );
+  }
+
+  // Found by what every pet's tab ends with, not by whose name it carries:
+  // the helper does not know which dog is active when it starts, and this
+  // survives a third one arriving. It also auto-waits through the moment the
+  // provider has no pet yet and the tab still says "Perfil".
+  await page.getByRole("tab", { name: /su ficha$/ }).click();
   await visible(page, "pet-switcher").click();
   await expect(visible(page, "pet-switcher-sheet")).toBeVisible();
   await visible(page, `pet-choice-${petId}`).click();
   await expect(page.getByTestId("pet-switcher-sheet")).toHaveCount(0);
+
+  // **The exact name, not a pattern.** The tab is the one thing on every screen
+  // that says which dog this is, and an alternation of the two names would
+  // pass with the wrong one in it — the defect this assertion is here for. It
+  // is the only place the tab is watched across a switch, in both directions.
+  await expect(
+    page.getByRole("tab", { name: /su ficha$/ }),
+  ).toHaveAccessibleName(`${target}, su ficha`);
 }
 
 /**
@@ -218,7 +256,7 @@ test("lists both dogs and marks the one on screen", async ({ page }) => {
 test("lands on the dog just registered, and the sheet goes back to the other", async ({
   page,
 }) => {
-  const loki = await seedE2EPet({ name: "Loki" });
+  const loki = await seedPet({ name: "Loki" });
   await seedSession(page);
   await page.goto("/");
 
@@ -563,14 +601,48 @@ test("la pestaña del perfil se llama como la mascota activa", async ({
   await expect(page.getByRole("tab", { name: /^Perfil$/ })).toHaveCount(0);
 });
 
+/**
+ * **The ghost is a cache, not an empty bar.** The provider shows the name it
+ * cached on disk before the network answers, so a dog deleted from the other
+ * phone (or a household whose pets are gone) would still be named in the tab
+ * for as long as that cache is believed. Here the cache is planted for the
+ * signed-in tutor — the one case the account check lets through, which is the
+ * dangerous one — and the account has no pets at all.
+ *
+ * **It lands on `/profile`, not `/`.** An empty account sent to `/` goes
+ * straight to onboarding, where the tab bar is not mounted and there would be
+ * nothing to read. Asking for the tab route mounts the bar; Perfil shows its
+ * loading screen for want of a pet, which is irrelevant here.
+ *
+ * The blob is `{ id, name, uid }`, the shape `serializeActivePet` writes in
+ * `lib/pet.tsx` — hand-written here because that module pulls in React
+ * Native, which a Playwright spec cannot import. If the shape drifts the
+ * planted blob stops being read, the ghost never appears and this test passes
+ * for the wrong reason; the unit tests on `parseActivePet` are what pin it.
+ * The uid is taken from the session `seedSession` has just planted.
+ */
 test("sin mascotas la pestaña vuelve a llamarse Perfil", async ({ page }) => {
-  // An empty account lands on onboarding, so what is checked is that the bar
-  // does not keep a ghost of a dog that is gone, and does not throw on the
-  // way there.
   await seedSession(page);
-  await page.goto("/");
+  await page.addInitScript(() => {
+    const key = Object.keys(window.localStorage).find((k) =>
+      /^sb-.*-auth-token$/.test(k),
+    );
+    const raw = key ? window.localStorage.getItem(key) : null;
+    const uid = raw
+      ? (JSON.parse(raw) as { user: { id: string } }).user.id
+      : null;
+    window.localStorage.setItem(
+      "petfile.pet.v1",
+      JSON.stringify({
+        id: "00000000-0000-4000-8000-000000000000",
+        name: "Loki",
+        uid,
+      }),
+    );
+  });
+  await page.goto("/profile");
 
-  await expect(page.getByTestId("onboarding-name")).toBeVisible({
+  await expect(page.getByRole("tab", { name: /^Perfil$/ })).toBeVisible({
     timeout: 15_000,
   });
   await expect(page.getByRole("tab", { name: /Loki/ })).toHaveCount(0);
