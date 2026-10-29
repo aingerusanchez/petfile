@@ -103,6 +103,7 @@ components/ui/            → the design-system primitives every screen composes
   Slider.tsx              → one value along a range, in-house rather than native
   Chip.tsx                → selector chip + ChipGroup (exclusive single-select row)
   Group.tsx               → hairline-outlined form section
+  NavRow.tsx              → a quiet row that goes somewhere: label left, chevron right
   Toast.tsx               → transient message; ToastProvider hosts it above the navigator
   ErrorNote.tsx           → a failure said where it happened: red mark, neutral sentence
   Celebration.tsx         → one-shot confetti; CelebrationProvider hosts it above the navigator
@@ -115,7 +116,7 @@ components/ui/            → the design-system primitives every screen composes
   Text.tsx                → text in the app's typeface; the only Text app code imports
   Avatar.tsx              → the pet's photo, or its initial when there is none
   AvatarEditor.tsx        → framing that photo against the circle it appears in
-  PetSwitcher.tsx         → which pet is on screen, and the sheet that changes it
+  PetSwitcher.tsx         → the household's faces in a strip; the sheet is now the overflow path
   Button.tsx              → primary / outlined / secondary / link, with a danger tone
   LoadingScreen.tsx       → full-screen busy state
   tokens.ts               → Nordic Ice values for RN props className can't reach
@@ -123,7 +124,7 @@ lib/                      → domain logic and data access
   supabase.ts             → the only import site for @supabase/supabase-js in app code
   auth.tsx                → session context / Google OAuth
   settings.tsx            → how this tutor wants the app to read, on their device
-  pet.tsx                 → which of the household's pets this phone is attending to
+  pet.tsx                 → which pet this phone is attending to, and the row it resolves and publishes
   pets.ts                 → pet validation, create, edit and delete
   photos.ts               → the pet's photo: pick, upload, and sign a read URL
   failures.ts             → the timeout on every request, and its message in the app's voice
@@ -137,6 +138,7 @@ lib/                      → domain logic and data access
   limit.ts                → how long a note may be, and what that means for one already longer
   markdown.ts             → the block shapes of a note: heading, bullets, numbers, paragraph
   goalbar.ts              → which of three things the goal bar does when a walk is closed
+  strip.ts                → how many faces fit beside the gear before they have to stack
 supabase/migrations/      → Postgres schema, RLS policies, RPC functions
 e2e/                       → Playwright specs + sign-in helpers
 ```

@@ -96,11 +96,21 @@ en la misma pantalla.
 
 ### 3.1 Cuando no caben
 
-**El umbral se calcula, no se fija.** A 390 dp hay 350 de contenido; el
-engranaje y su hueco se llevan 60, y quedan 290. Una cara ocupa 40 con 12 de
-separación, así que caben cinco. A 320 dp caben cuatro. La regla es «las que
-quepan», que además es una línea de layout en vez de una constante que
-envejece con el primer teléfono distinto.
+**El umbral se calcula, no se fija.** A 390 dp hay **342** de contenido —
+`PAGE_GUTTER` son 24 por lado—; el engranaje y su hueco se llevan **55** —sus
+48 más un `gap-2`, que en el teléfono son 7 y no 8, porque el compilador
+nativo resuelve 1rem como 14—, y quedan **287**. Una cara ocupa 40 con 12 de
+separación y el área pulsable le sobresale 4 por lado, así que la cuenta que
+hace `visibleFaceCount` es 248 de caras contra 279 de sitio: **caben cinco**,
+y seis pedirían 300. A 320 dp quedan 209 útiles y **caben cuatro** —196
+contra 209—, que es donde la quinta se cae. La regla es «las que quepan», que
+además es una línea de layout en vez de una constante que envejece con el
+primer teléfono distinto.
+
+_(Las cifras redondas que llevaba este párrafo —350, 60, 290— eran de más:
+se olvidaban de que el canalón son 24 y no 20, y le daban al hueco del
+engranaje un número redondo que no tiene. Las conclusiones no se mueven, que
+es lo único que se había comprobado en su día.)_
 
 **Cuando no caben, se apilan**: las caras se solapan 15 dp, la última es una
 píldora `+N` en Fjord Slate, **se quita el aro**, y las caras pasan a ser un
@@ -110,7 +120,7 @@ _cuál está activo_ y pasa a responder _aquí está la casa_. El perro activo s
 sigue sabiendo — está a 96 dp justo debajo.
 
 **El engranaje se queda fuera de ese control**, como en el estado normal: la
-aritmética de arriba le resta sus 60 dp en los dos casos. Dicho porque la
+aritmética de arriba le resta sus 55 dp en los dos casos. Dicho porque la
 frase «la franja entera» se puede leer literalmente, y entonces una casa con
 seis perros **pierde la única ruta a Ajustes** — y con ella, al irse
 `Cerrar sesión` allí, la única salida de la cuenta.
@@ -122,9 +132,20 @@ Seis en casa, ahora Loki».
 
 El retrato se dibuja a 40 para que quepan cinco, pero **el área pulsable es
 48**, con el relleno repartido. No cambia cuántas caben, porque el paso ya es
-52 — 40 de cara más 12 de hueco. El suelo es `TOUCH_TARGET` y la suite lo
-comprueba: el helper `floor()` de `e2e/profile.spec.ts` falla con cualquier
-control por debajo.
+52 — 40 de cara más 12 de hueco.
+
+**El 48 está escrito dos veces y nadie mide la cara dibujada.** Una versión
+anterior de este párrafo decía que «la suite lo comprueba» con el helper
+`floor()` de `e2e/profile.spec.ts`, y es falso: ese helper solo lleva ids
+`profile-*`, y esa spec siembra **una** mascota, con lo cual `PetSwitcher`
+devuelve `null` y allí no se dibuja ni un `pet-face-*`. Lo que sí hay es el
+número: `STRIP_TARGET` en `lib/strip.ts` —que `lib/` no pueda importar
+`tokens.ts` es la razón de que esté repetido— y
+`components/__tests__/strip-target.test.ts`, que falla si deja de ser
+`TOUCH_TARGET`. Eso prueba que los dos 48 no se separan, no que la cara
+pulsable mida 48 en pantalla. **El suelo de la cara sigue sin medirse en
+ningún nivel**: medirlo pide una spec con dos mascotas —`e2e/pets.spec.ts`
+las tiene— que le pase un `pet-face-*` a un `floor()`.
 
 ---
 
@@ -136,8 +157,13 @@ el nombre, la raza y la edad.
 
 Gana dos cosas. La obvia es un botón menos. La que no se ve en una lista de
 cambios es que **raza y edad dejan de ocupar el ancho entero**: con el lápiz
-al lado, el bloque de texto queda en 184 dp, que es lo que esas dos líneas
-necesitan. El nombre se corta con puntos suspensivos ahí, que es donde tiene
+al lado, el bloque de texto queda en **unos 163 dp**, que es lo que esas dos
+líneas necesitan. (Este documento dijo 184, contando el `gap-5` del
+encabezado como 20: en el teléfono son 17,5, porque el compilador nativo
+resuelve 1rem como 14, y los dos huecos se llevan 35 de los 342 que hay
+entre canalones, menos 96 de retrato y 48 de lápiz. Son **21 dp menos de los
+que esta sección razonó**, y justo en lo que la §4.2 manda medir en un
+teléfono.) El nombre se corta con puntos suspensivos ahí, que es donde tiene
 sentido cortarlo.
 
 **El lápiz va solo, sin palabra, y eso contradice una regla escrita.**
@@ -162,13 +188,13 @@ entonces: **cierra el formulario**, igual que «Cancelar». Ni se oculta —el
 encabezado daría un salto— ni se queda inerte, que es un control de 48 dp
 que no hace nada.
 
-### 4.2 Qué más hay en esos 184 dp
+### 4.2 Qué más hay en esos 163 dp
 
 El bloque de texto del encabezado no son solo la raza y la edad: lleva
 también el glifo de sexo, la línea de cuenta atrás del cumpleaños, **la
 tarta, que es un `Pressable` de 48 dp**, y el enlace «Completa su ficha»
 cuando faltan datos. Con el lápiz al lado quedan dos controles de 48 dp en
-una columna de 184.
+una columna de 163.
 
 **«Completa su ficha» se queda**, aunque abra el mismo formulario que el
 lápiz. No son dos puertas a la misma habitación en el sentido malo: una es la
