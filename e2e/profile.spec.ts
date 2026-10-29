@@ -103,6 +103,56 @@ test("the pencil opens the form and closes it again", async ({ page }) => {
   await expect(page.getByTestId("profile-name")).toHaveCount(0);
 });
 
+/**
+ * **An open form survives the active pet settling underneath it.**
+ *
+ * `ActivePetProvider` starts with no stored choice on a phone that has never
+ * made one and reconciles its `null` to the real id a round trip later. This
+ * screen's read hangs off that id, so the reconciliation re-runs it and the
+ * row comes back while the tutor may be typing into the form built from it.
+ *
+ * **This is a pin, not a regression test, and the difference is worth
+ * stating.** It was written chasing `renaming the dog renames its tab`,
+ * which fails roughly one full-suite run in three with `profile-save` going
+ * disabled — the shape of a form that reset itself. The mechanism above was
+ * the suspect. It is not the culprit: this case passes with and without the
+ * guard that was written against it, including with the second read held
+ * back two seconds to force the order. **So that flake is still
+ * undiagnosed**, and what stays here is only the invariant, now pinned.
+ *
+ * **The tab is the clock.** It reads "Perfil" until the provider has
+ * resolved a row and the dog's name afterwards.
+ */
+test("keeps what is being typed when the active pet settles underneath", async ({
+  page,
+}) => {
+  await seedSession(page);
+
+  // **The race is forced rather than waited for.** Left to chance the second
+  // read usually lands before a tutor — or a test — has finished typing, and
+  // an assertion that only sometimes exercises the defect is an assertion
+  // that reports nothing when it passes. Every read after the first is held
+  // back long enough for the form to be open and filled before it arrives.
+  let reads = 0;
+  await page.route(/\/rest\/v1\/pets\b/, async (route) => {
+    if (++reads > 1) await new Promise((r) => setTimeout(r, 2000));
+    await route.continue();
+  });
+
+  await page.goto("/profile");
+
+  await page.getByTestId("profile-edit-main").click();
+  await page.getByTestId("profile-name").fill("Lokita");
+
+  // The reconciliation landing, named by the one thing on screen that says
+  // the provider has an answer.
+  await expect(page.getByRole("tab", { name: /su ficha$/ })).toBeVisible({
+    timeout: 15_000,
+  });
+
+  await expect(page.getByTestId("profile-name")).toHaveValue("Lokita");
+});
+
 test("renaming the dog renames its tab", async ({ page }) => {
   await seedSession(page);
   await page.goto("/profile");
