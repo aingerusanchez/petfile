@@ -18,7 +18,7 @@ import {
  * **Every clock time here is derived from a "now" this file owns, and the
  * fixed hours sit on yesterday** — a treatment has no hour, but the timed
  * entries it is read next to do, and a morning time typed onto today is a test
- * that fails half the day. See `e2e/home.spec.ts`.
+ * that fails half the day. See `e2e/home-helpers.ts`.
  */
 
 const pad = (value: number) => String(value).padStart(2, "0");

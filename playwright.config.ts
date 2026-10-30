@@ -57,9 +57,13 @@ export default defineConfig({
   testDir: "./e2e",
   timeout: 60_000,
   workers,
-  // Splitting files across workers alone would buy almost nothing: home.spec.ts
-  // is 128 of the 237 tests and 11 of the 17 minutes, and a file never spans
-  // workers, so it would be the floor however many workers there are. Every
+  // Splitting files across workers alone bought almost nothing while
+  // home.spec.ts was 128 of the 237 tests and 11 of the 17 minutes: a file
+  // never spans workers, so it was the floor however many there were. It is
+  // nine files now (see e2e/home-helpers.ts), which is what makes the worker
+  // count worth raising at all — but the rule it was an example of still
+  // holds, and the next file to grow that large will floor the suite the
+  // same way. Every
   // spec seeds in `beforeEach` and the only `beforeAll` any of them has is the
   // read-only `eventsTableExists()` probe, so splitting inside a file is safe
   // once each worker owns its own account.

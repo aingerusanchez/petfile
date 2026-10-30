@@ -20,8 +20,8 @@ import {
  * were checked by putting the defect back and watching the test go red,
  * because an assertion of absence nobody has seen fail proves nothing.
  *
- * **Nothing here types a fixed clock time onto today.** `e2e/home.spec.ts`
- * paid for that lesson: the entry sheet refuses a time in the future, so
+ * **Nothing here types a fixed clock time onto today.** The day view's specs
+ * paid for that lesson — the rule is written up in `e2e/home-helpers.ts`: the entry sheet refuses a time in the future, so
  * 10:45 is a failing test until a quarter to eleven. The two walk cases use
  * the goal block's own start and stop, which take their instant from the
  * app, and the day case moves with ‹ rather than with the clock.

@@ -4,8 +4,8 @@ import { resetE2EPets, seedE2EPet, seedSession } from "./auth";
 /**
  * The health tab: the weight line and the treatment schedule.
  *
- * **Every date here is derived from a "now" the test owns.** `e2e/home.spec.ts`
- * hard-codes working-day times and fails before nine in the morning for
+ * **Every date here is derived from a "now" the test owns.** The day view's
+ * specs hard-coded working-day times and failed before nine in the morning for
  * reasons that have nothing to do with the code; this file was written after
  * that was understood, so a run at one in the morning says the same thing as a
  * run at noon.
