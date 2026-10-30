@@ -36,6 +36,22 @@ test.afterAll(clearDayViewPets);
  * loaded. Without that the tutor sat on the skeleton with no message and no
  * Reintentar, and it did not recover when the connection came back.
  */
+/**
+ * **El testigo del camino abortado, para la familia de «el día no carga».**
+ *
+ * Los otros cuatro de esa familia rechazan ahora con un 500, que es una
+ * respuesta y falla al primer intento; abortar es lo que hace un teléfono sin
+ * cobertura y pasa antes por los tres reintentos de postgrest — 7,1 segundos
+ * por ciclo, medidos, y la mitad de ellos tenían dos ciclos. La rama que se
+ * comprueba es la misma de las dos maneras, que es lo que permitió
+ * convertirlos; dejar la familia entera sin un caso sobre la petición que
+ * nunca llega habría sido cambiar lo que se prueba por lo que es rápido de
+ * probar. Este lo paga, y es además el que comprueba la recuperación.
+ *
+ * Quedan otros `route.abort()` en el fichero por motivos propios: una
+ * escritura que debe fallar, una lectura que se cuenta. No son de esta
+ * familia y no se tocaron.
+ */
 test("says the day could not be loaded when ‹ is pressed offline, and recovers", async ({
   page,
 }) => {
@@ -96,19 +112,16 @@ test("keeps saying the day could not be loaded when Reintentar fails too", async
   await page.goto("/");
   await expect(page.getByTestId("home-goal-control")).toBeEnabled();
 
-  const supabase = /\/(rest|auth|storage)\/v1\//;
-  await page.route(supabase, (route) => route.abort());
-  const pets = /\/rest\/v1\/pets\b/;
-  const first = failedReads(page, pets, 4);
+  // **Refused, not aborted.** A 500 is an answer and the read fails on it at
+  // once; an aborted one goes through postgrest's three retries first, which
+  // is seven seconds a side — measured — for a branch that is the same
+  // either way. See `refuseReads`.
+  const supabase = "**/*/v1/**";
+  await refuseReads(page, supabase);
   await page.getByTestId("home-prev-day").click();
-  await first;
   await expect(page.getByTestId("home-log-retry")).toBeVisible();
 
-  const second = failedReads(page, pets, 4);
   await page.getByTestId("home-log-retry").click();
-  await second;
-  await page.waitForTimeout(750);
-
   await expect(page.getByTestId("home-log-error")).toBeVisible();
   await expect(page.getByTestId("home-empty")).toHaveCount(0);
   await page.unroute(supabase);
@@ -123,20 +136,21 @@ test("keeps saying the day could not be loaded when only the log failed and Rein
   await page.goto("/");
   await expect(page.getByTestId("home-goal-control")).toBeEnabled();
 
+  // **Refused, not aborted.** A 500 is an answer and the read fails on it at
+  // once; an aborted one goes through postgrest's three retries first, which
+  // is 7.1s a side — measured — for a branch that is the same either way.
+  // The abort path still has a witness: the first test in this file keeps it.
+
   // First only the log: the pet reads, the day's rows do not.
-  const events = /\/rest\/v1\/pet_events\b/;
-  await page.route(events, (route) => route.abort());
-  const first = failedReads(page, events, 4);
+  const events = "**/rest/v1/pet_events*";
+  await refuseReads(page, events);
   await page.getByTestId("home-prev-day").click();
-  await first;
   await expect(page.getByTestId("home-log-retry")).toBeVisible();
 
   // Then the pet too, as when the signal drops entirely before the retry.
-  const supabase = /\/(rest|auth|storage)\/v1\//;
-  await page.route(supabase, (route) => route.abort());
-  const second = failedReads(page, /\/rest\/v1\/pets\b/, 4);
+  const supabase = "**/*/v1/**";
+  await refuseReads(page, supabase);
   await page.getByTestId("home-log-retry").click();
-  await second;
   await page.waitForTimeout(750);
 
   await expect(page.getByTestId("home-log-error")).toBeVisible();
@@ -449,17 +463,17 @@ test("says the day could not be loaded going back offline too", async ({
   await page.goto("/");
   await expect(page.getByTestId("home-goal-control")).toBeEnabled();
 
-  const supabase = /\/(rest|auth|storage)\/v1\//;
-  const pets = /\/rest\/v1\/pets\b/;
-  await page.route(supabase, (route) => route.abort());
-  const out = failedReads(page, pets, 4);
+  // **Refused, not aborted.** A 500 is an answer and the read fails on it at
+  // once; an aborted one goes through postgrest's three retries first, which
+  // is 7.1s a side — measured — for a branch that is the same either way.
+  // The abort path still has a witness: the first test in this file keeps it.
+
+  const supabase = "**/*/v1/**";
+  await refuseReads(page, supabase);
   await page.getByTestId("home-prev-day").click();
-  await out;
   await expect(page.getByTestId("home-log-error")).toBeVisible();
 
-  const back = failedReads(page, pets, 4);
   await page.getByTestId("home-next-day").click();
-  await back;
   await page.waitForTimeout(750);
 
   await expect(page.getByTestId("home-log-error")).toBeVisible();
@@ -477,18 +491,19 @@ test("says the day could not be loaded going back offline, when the first failur
   await page.goto("/");
   await expect(page.getByTestId("home-goal-control")).toBeEnabled();
 
-  const events = /\/rest\/v1\/pet_events\b/;
-  await page.route(events, (route) => route.abort());
-  const out = failedReads(page, events, 4);
+  // **Refused, not aborted.** A 500 is an answer and the read fails on it at
+  // once; an aborted one goes through postgrest's three retries first, which
+  // is 7.1s a side — measured — for a branch that is the same either way.
+  // The abort path still has a witness: the first test in this file keeps it.
+
+  const events = "**/rest/v1/pet_events*";
+  await refuseReads(page, events);
   await page.getByTestId("home-prev-day").click();
-  await out;
   await expect(page.getByTestId("home-log-retry")).toBeVisible();
 
-  const supabase = /\/(rest|auth|storage)\/v1\//;
-  await page.route(supabase, (route) => route.abort());
-  const back = failedReads(page, /\/rest\/v1\/pets\b/, 4);
+  const supabase = "**/*/v1/**";
+  await refuseReads(page, supabase);
   await page.getByTestId("home-next-day").click();
-  await back;
   await page.waitForTimeout(750);
 
   await expect(page.getByTestId("home-log-error")).toBeVisible();
