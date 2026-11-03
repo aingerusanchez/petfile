@@ -139,6 +139,33 @@ export function signInGuest(): Promise<Guest> {
   return signedIn;
 }
 
+/**
+ * A guest client that has never fetched anything.
+ *
+ * **Deliberately outside the cache above, which is the whole of its
+ * purpose.** `signInGuest()` hands every test in a worker the same client,
+ * and a client that has already downloaded an object can be served that
+ * object again from an HTTP cache without the policy being consulted at all.
+ * Supabase Storage sets `cache-control: max-age=3600` on an upload by
+ * default, so **an assertion about what somebody *can* read is only
+ * load-bearing when the client asking has not asked before.**
+ *
+ * Measured against the live project on 03-11-2026, with a relative's access
+ * granted to expire in eight seconds: a live client downloaded the photo, the
+ * **same** client downloaded it again after the access had lapsed, and a
+ * fresh client was refused with "Object not found". The listing endpoint was
+ * refused in both — `list()` is not served from that cache, which is why only
+ * the download lied.
+ *
+ * One sign-in per call, with no cache of its own: a cached cold client is a
+ * contradiction. That is a handful of extra sign-ins per worker per run,
+ * which is nowhere near the rate limit the cache above exists to stay under —
+ * the failure that introduced it was forty per run.
+ */
+export function coldGuestClient(): Promise<Guest> {
+  return authenticateGuest();
+}
+
 /** The three levels that can be handed out, plus the one that cannot. */
 export type PetRole = "owner" | "tutor" | "sitter" | "relative";
 

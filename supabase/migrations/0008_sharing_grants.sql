@@ -437,11 +437,20 @@ create policy "memberships readable by everyone with access"
 -- **Do not do the same to `pet_role` or `is_pet_owner`.** The next person's
 -- instinct will be that those two are inconsistent with these, and they are
 -- not: both are called from **inside RLS policies**, which evaluate as the
--- querying role. Strip `anon`'s execute and an unauthenticated query against
--- `pets` **raises** instead of returning zero rows — an error where the app
--- expects an empty result. `grant_pet_access` and `revoke_pet_access` are
--- called from no policy at all, and that asymmetry is exactly what makes
+-- querying role, so a role that cannot execute them meets an error where the
+-- app expects an empty result. `grant_pet_access` and `revoke_pet_access`
+-- are called from no policy at all, and that asymmetry is exactly what makes
 -- revoking these two free and those two expensive.
+--
+-- **The hazard is latent, and this comment used to say it was live.** It
+-- claimed that stripping `anon`'s execute makes an unauthenticated query
+-- against `pets` raise instead of returning zero rows. It does not: `0001`
+-- revokes all on `pets` from `anon`, so such a query is refused at the table
+-- grant and never reaches a policy, let alone `pet_role`. The advice stands
+-- — it is a true property of a function called from inside a policy — but
+-- there is no example of it in this schema today, and it would start being
+-- one the moment any role is given select on a pet table. Corrected here and
+-- in `0009_role_aware_policies.sql`, which carried the same sentence.
 
 revoke execute on function
   public.grant_pet_access(uuid, uuid, text, timestamptz)
