@@ -24,6 +24,7 @@ import {
   failedReads,
   movedAtAll,
   pageBackOneMonth,
+  refuseReads,
   seedDayViewPet,
   widthOf,
 } from "./home-helpers";
@@ -38,6 +39,14 @@ test.beforeAll(async () => {
 test.beforeEach(seedDayViewPet);
 
 test.afterAll(clearDayViewPets);
+
+/**
+ * Las dos mitades de la lectura del día, por separado: la ficha del animal y
+ * sus entradas. `pets*` no alcanza a `pet_events`, que es lo que permite
+ * tumbar una sin tocar la otra.
+ */
+const petReads = "**/rest/v1/pets*";
+const eventReads = "**/rest/v1/pet_events*";
 
 test("re-reads the day when the app comes back to the foreground", async ({
   page,
@@ -309,6 +318,101 @@ test("keeps the diary when only the entries fail on the return", async ({
   );
   await expect(page.getByTestId("home-log-error")).toHaveCount(0);
   await page.unroute(events);
+});
+
+/**
+ * **A kept diary must not keep a sentence that is no longer true.**
+ *
+ * Both keeps above hand the previous log straight back, and that object
+ * carries the previous failure's message with it. So a day already saying it
+ * could not read the entries, re-read on the return and failing on the
+ * *file* this time, would go on blaming the entries: a real error over a
+ * false reason, with a Reintentar that works and a tutor told the wrong
+ * thing about what is wrong. `!prev.error` in each branch of the day's
+ * `setLog` is the whole of what stops it.
+ *
+ * **Nothing else in the suite crosses from one failure to another** — every
+ * other offline spec breaks one thing and keeps it broken, or breaks
+ * everything — so these two are the only cover either clause has. Measured
+ * on 03-11-2026: with either clause removed the other 251 stay green, and
+ * the matching test here turns red with the stale sentence on screen.
+ *
+ * This one is the branch where the file is what fails second.
+ */
+test("says the file failed when the entries had failed before", async ({
+  page,
+}) => {
+  test.skip(!ready, "requires 0006_events_weights_treatments.sql");
+
+  await resetE2EPets();
+  const petId = await seedE2EPet({ exercise_goal_minutes: 60 });
+  await seedE2EEvents(petId, [
+    { kind: "meal", occurredAt: new Date(), what: "Pienso de la tarde" },
+  ]);
+
+  await seedSession(page);
+  await page.goto("/");
+  await expect(page.getByTestId("home-log")).toContainText(
+    "Pienso de la tarde",
+  );
+
+  // A read somebody asked for — ‹ is a navigation — so the entries' failure
+  // reaches the screen instead of being kept quiet.
+  await refuseReads(page, eventReads);
+  await page.getByTestId("home-prev-day").click();
+  await expect(page.getByTestId("home-log-note")).toContainText(
+    "al leer el día",
+  );
+
+  // And now the other half fails, with nobody asking: the phone comes out of
+  // a pocket over a day that is already showing an error.
+  await page.unroute(eventReads);
+  await refuseReads(page, petReads);
+  await comeBackToTheApp(page);
+  // A 500 is an answer, so there are no retries to wait out — but the keep
+  // is decided inside a `setLog`, and an assertion on text that did not
+  // change cannot tell "not yet" from "never".
+  await page.waitForTimeout(1500);
+
+  await expect(page.getByTestId("home-log-note")).toContainText(
+    "al leer la ficha",
+  );
+  await page.unroute(petReads);
+});
+
+/** The same, on the other branch: the file fails first and the entries second. */
+test("says the entries failed when the file had failed before", async ({
+  page,
+}) => {
+  test.skip(!ready, "requires 0006_events_weights_treatments.sql");
+
+  await resetE2EPets();
+  const petId = await seedE2EPet({ exercise_goal_minutes: 60 });
+  await seedE2EEvents(petId, [
+    { kind: "meal", occurredAt: new Date(), what: "Pienso de la tarde" },
+  ]);
+
+  await seedSession(page);
+  await page.goto("/");
+  await expect(page.getByTestId("home-log")).toContainText(
+    "Pienso de la tarde",
+  );
+
+  await refuseReads(page, petReads);
+  await page.getByTestId("home-prev-day").click();
+  await expect(page.getByTestId("home-log-note")).toContainText(
+    "al leer la ficha",
+  );
+
+  await page.unroute(petReads);
+  await refuseReads(page, eventReads);
+  await comeBackToTheApp(page);
+  await page.waitForTimeout(1500);
+
+  await expect(page.getByTestId("home-log-note")).toContainText(
+    "al leer el día",
+  );
+  await page.unroute(eventReads);
 });
 
 test("offers the pull-to-refresh on the diary and nowhere else", async ({
