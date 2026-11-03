@@ -55,7 +55,14 @@ una por worker, que ningún worker usa como propia.
   exacto y por la misma razón: es lo único que separa un `.env` mal tecleado
   de los registros de una persona real.
 
-Las tareas 1 y 2 se pueden construir sin ellas. La 3 no.
+**Bloquea de la tarea 2 en adelante.** Las cuatro aserciones de esa tarea
+—el invitado ve la mascota, no se concede nada a sí mismo, no se sube el rol,
+deja de verla al retirarle— necesitan **dos personas firmadas**. Solo una de
+sus reglas se prueba con una cuenta: que quien abrió la ficha no puede
+cambiarse a sí mismo.
+
+**La tarea 1 sí se puede hacer ya**, porque su única verificación es que la
+suite entera siga dando lo mismo.
 
 ---
 
