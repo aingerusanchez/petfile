@@ -10,7 +10,7 @@ import { defaultWorkers } from "../accounts";
  */
 describe("defaultWorkers", () => {
   it("stops at the count the suite is known to survive", () => {
-    // Esta máquina: 4 cuentas y 12 procesadores dan para 4, y cuatro perdían
+    // Cuatro cuentas y 12 procesadores darían para 4, y cuatro perdían
     // una pasada de cada tres. El techo medido manda.
     expect(defaultWorkers(4, 12)).toBe(2);
     expect(defaultWorkers(8, 64)).toBe(2);

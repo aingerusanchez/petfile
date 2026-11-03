@@ -1,10 +1,18 @@
 /**
- * The dedicated throwaway Supabase accounts the suite signs in with, one per
- * Playwright worker, in worker order.
+ * The dedicated throwaway Supabase accounts each Playwright worker signs in
+ * with, one per worker, in worker order.
  *
  * Both halves live here so the config and the workers can never disagree about
  * how many accounts exist: `playwright.config.ts` caps the worker count on this
  * list, and `e2e/auth.ts` picks its own entry out of it.
+ *
+ * **A worker owns its account, which is why the guests below are a separate
+ * list and not two more entries here.** `resetE2EPets()` deletes every pet its
+ * account owns, so an account that one worker uses as the invitee of a sharing
+ * test cannot also be another worker's own — the reset would delete the seed
+ * mid-test, and it would surface as failures in specs that have nothing to do
+ * with sharing. The separation is the whole safety argument; a guest promoted
+ * back into this list by somebody tidying up reintroduces exactly that race.
  *
  * The addresses are an exact allow-list, never a pattern. `resetE2EPets` is an
  * unconditional delete of every pet the credentialed account owns, and this is
@@ -37,22 +45,45 @@ export const E2E_ACCOUNTS = [
       password: process.env.E2E_PASSWORD_2,
     }),
   },
+];
+
+/**
+ * The accounts a sharing test invites, one per worker, in worker order.
+ *
+ * **Everything `compartir la ficha` describes happens between two people**, so
+ * a test that proves a sitter cannot write the health history needs a second
+ * signed-in user. The role is not a property of the account — it lives in the
+ * `pet_owners` row and is chosen per test by `grant_pet_access` — so one guest
+ * per worker covers all four roles, and the same guest can be a sitter in one
+ * test and a relative in the next. That is also what lets a test exercise a
+ * role *change*, which §7 of the spec makes the same operation as extending an
+ * access.
+ *
+ * **These were worker accounts until 03-11-2026** and were moved here rather
+ * than replaced by two new ones. Four workers were measured that day and
+ * rejected — two of six runs failed — so the worker ceiling is two, and four
+ * workers would have needed four guests anyway. Nothing was given up.
+ *
+ * The addresses are the same exact allow-list as above, for the same reason.
+ * A guest's account is reset too.
+ */
+export const E2E_GUEST_ACCOUNTS = [
   {
     expected: "odin@e2e.com",
-    emailVar: "E2E_EMAIL_3",
-    passwordVar: "E2E_PASSWORD_3",
+    emailVar: "E2E_GUEST_EMAIL",
+    passwordVar: "E2E_GUEST_PASSWORD",
     values: () => ({
-      email: process.env.E2E_EMAIL_3,
-      password: process.env.E2E_PASSWORD_3,
+      email: process.env.E2E_GUEST_EMAIL,
+      password: process.env.E2E_GUEST_PASSWORD,
     }),
   },
   {
     expected: "freya@e2e.com",
-    emailVar: "E2E_EMAIL_4",
-    passwordVar: "E2E_PASSWORD_4",
+    emailVar: "E2E_GUEST_EMAIL_2",
+    passwordVar: "E2E_GUEST_PASSWORD_2",
     values: () => ({
-      email: process.env.E2E_EMAIL_4,
-      password: process.env.E2E_PASSWORD_4,
+      email: process.env.E2E_GUEST_EMAIL_2,
+      password: process.env.E2E_GUEST_PASSWORD_2,
     }),
   },
 ];
@@ -63,11 +94,30 @@ export const E2E_ACCOUNTS = [
  * Only names are compared, never values, and nothing from `.env` is printed.
  */
 export function configuredAccounts(): number {
-  const gap = E2E_ACCOUNTS.findIndex((account) => {
+  return filledUpToTheFirstGap(E2E_ACCOUNTS);
+}
+
+/**
+ * How many guests `.env` carries, counted the same way.
+ *
+ * **It deliberately does not cap the worker count.** A checkout with no guests
+ * runs the whole suite but the sharing specs: capping would put it in series
+ * for no reason, and there is nothing a second worker can corrupt that a
+ * missing guest protects. A worker whose guest is absent skips those specs and
+ * says so, which is the `!ready` shape `eventsTableExists()` already uses.
+ */
+export function configuredGuests(): number {
+  return filledUpToTheFirstGap(E2E_GUEST_ACCOUNTS);
+}
+
+type Account = (typeof E2E_ACCOUNTS)[number];
+
+function filledUpToTheFirstGap(accounts: readonly Account[]): number {
+  const gap = accounts.findIndex((account) => {
     const { email, password } = account.values();
     return !email || !password;
   });
-  return gap === -1 ? E2E_ACCOUNTS.length : gap;
+  return gap === -1 ? accounts.length : gap;
 }
 
 /**

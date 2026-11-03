@@ -75,12 +75,25 @@ dedicated password accounts that exist only for testing.
    E2E_PASSWORD=<the password you chose>
    E2E_EMAIL_2=thor@e2e.com
    E2E_PASSWORD_2=<the other password>
+   E2E_GUEST_EMAIL=odin@e2e.com
+   E2E_GUEST_PASSWORD=<a third password>
+   E2E_GUEST_EMAIL_2=freya@e2e.com
+   E2E_GUEST_PASSWORD_2=<a fourth password>
    ```
 
 These accounts are separate from your real Google-backed account, so nothing you record
 in normal use is tied to them.
 
-### Why there are two
+### Why there are two, and then two more
+
+The second pair are **guests**: the account a sharing test invites, one per
+worker. Everything `compartir la ficha` describes happens between two people,
+so proving that a sitter _cannot_ write the health history needs a second
+signed-in user. A guest is never a worker's own account — that worker's reset
+would delete the seed out from under the test — and the role is chosen per
+test by `grant_pet_access` rather than fixed to the account, so one guest
+covers all four roles and can change role mid-test. Leave them empty and the
+whole suite runs except the sharing specs, which skip and say why.
 
 The suite deletes every pet its account owns between tests, and `onboarding.spec.ts`
 needs its account to have no pets at all — both server-side, so no browser-context
