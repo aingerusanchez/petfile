@@ -177,3 +177,26 @@ export function describeFailure(cause: unknown, context: string): string {
     ? `Algo ha ido mal por nuestro lado al ${action}. Vuelve a intentarlo.`
     : "Algo ha ido mal por nuestro lado. Vuelve a intentarlo.";
 }
+
+/**
+ * What the app says when the database answered, and the answer was no.
+ *
+ * **A refusal is not a failure, and the other two sentences would lie about
+ * it.** RLS does not raise on a refused `delete`: the row is filtered out of
+ * the statement, nothing matches, and PostgREST answers success. So neither
+ * "no hay conexión" nor "algo ha ido mal por nuestro lado" is true — the
+ * request arrived, the server understood it, and the rule said no. Both of
+ * those sentences also end in "vuelve a intentarlo", which is the worst
+ * possible advice here: pressing again will be refused again, every time.
+ *
+ * **It names who can, not which policy.** Since `0009_role_aware_policies`
+ * deleting the ficha belongs to the account that opened it, and a second
+ * tutor keeps everything else. §2 of the sharing spec keeps the word
+ * *propietario* off the screen, so the sentence says «quien la abrió», which
+ * is how the rest of the app's Spanish already refers to that account.
+ *
+ * Hiding the button from a tutor altogether is the next phase's job. This
+ * sentence is what makes the button honest until then.
+ */
+export const DELETE_PET_REFUSED =
+  "La ficha sigue aquí: solo quien la abrió puede borrarla.";

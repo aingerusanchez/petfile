@@ -52,13 +52,53 @@ If your project was set up before `0002_harden_update_policies.sql` existed, app
 that file too — it adds the missing `WITH CHECK` clauses to the two UPDATE policies
 and is safe to run against a database that already has `0001` applied.
 
-`0005_pet_photos_bucket.sql` is the one migration that reaches outside the `public`
-schema: it creates a **private** `pet-photos` bucket and four policies on
-`storage.objects`. Nothing else has to be configured in the Storage dashboard — the
-SQL is the whole setup — and the bucket staying private is load-bearing:
+`0005_pet_photos_bucket.sql` is the first of the two migrations that touch Storage.
+(It is not the first to leave the `public` schema: `0001` puts a trigger on
+`auth.users` and `0008` reads that table. Storage is the part that has a dashboard
+somebody might expect to configure.) It creates a **private** `pet-photos` bucket
+and four policies on `storage.objects`. Nothing else has to be configured in the Storage dashboard —
+the SQL is the whole setup — and the bucket staying private is load-bearing:
 `pets.photo_url` holds an object path, and the app signs a short-lived URL to read
 it. If you would rather check it landed, Storage → Buckets should list
-`pet-photos` with "Public" off.
+`pet-photos` with "Public" off. The second is `0009` below, which rewrites those
+same four policies; it needs nothing from that dashboard either.
+
+### `0007`–`0010`: sharing, and why the order is not a formality
+
+The four sharing migrations are written to be applied **one at a time against a
+live project**, and each one's header says what it is allowed to change. The
+property they are built around is that **at no point between them does anybody
+gain a permission over the dog's data that they did not already have**, so a
+half-applied set is safe. There is exactly one loosening in the four, and it is
+declared rather than discovered: `0008` widens the `pet_owners` read policy from
+"your own row" to "every row of a pet you can reach", so a member can list who
+else the ficha is shared with. Knowing who shares the dog is not a privilege;
+handing the dog out is, and that stays with the account that opened it.
+
+- `0007_sharing_roles.sql` — the four roles (`owner`, `tutor`, `sitter`,
+  `relative`), `expires_at`, and `pet_role()`. It rewrites the existing `member`
+  rows to `tutor`. Nothing reads the new column yet.
+- `0008_sharing_grants.sql` — `grant_pet_access` and `revoke_pet_access`. It
+  creates both and then **grants them to nobody**, on purpose: the policies still
+  only ask whether a membership row exists, so a `relative` granted here would be
+  a full tutor until `0009` lands.
+- `0009_role_aware_policies.sql` — the nineteen policies start asking which role,
+  and this is also the file that issues the two `grant execute` lines `0008`
+  withheld. Applying `0008` without `0009` leaves the feature switched off, which
+  is the intended resting place; applying `0009` is what switches it on.
+- `0010_authorship.sql` — three triggers pinning `created_by`, so the author of a
+  diary entry cannot be declared or moved once sharing can hand out write access.
+
+Three of the four (`0007`, `0009`, `0010`) carry a `do $$ … $$` block that reads
+the catalog back and raises if what it finds is not what the file wrote, so a
+paste that did not do what it says tells you rather than looking fine. All four
+are written to be rerun — the headers say where that cost something — and the SQL
+editor sends each paste as one implicit transaction, so there is no half-applied
+file to reason about: a statement that raises takes the ones above it back with
+it. The evidence is the editor's own refusal of `CREATE INDEX CONCURRENTLY`,
+which Postgres cannot run inside a transaction block. This is the project's
+settled position, and the migration headers that used to hedge about it now say
+so too.
 
 ## 5. Create the end-to-end test accounts
 
@@ -75,12 +115,25 @@ dedicated password accounts that exist only for testing.
    E2E_PASSWORD=<the password you chose>
    E2E_EMAIL_2=thor@e2e.com
    E2E_PASSWORD_2=<the other password>
+   E2E_GUEST_EMAIL=odin@e2e.com
+   E2E_GUEST_PASSWORD=<a third password>
+   E2E_GUEST_EMAIL_2=freya@e2e.com
+   E2E_GUEST_PASSWORD_2=<a fourth password>
    ```
 
 These accounts are separate from your real Google-backed account, so nothing you record
 in normal use is tied to them.
 
-### Why there are two
+### Why there are two, and then two more
+
+The second pair are **guests**: the account a sharing test invites, one per
+worker. Everything `compartir la ficha` describes happens between two people,
+so proving that a sitter _cannot_ write the health history needs a second
+signed-in user. A guest is never a worker's own account — that worker's reset
+would delete the seed out from under the test — and the role is chosen per
+test by `grant_pet_access` rather than fixed to the account, so one guest
+covers all four roles and can change role mid-test. Leave them empty and the
+whole suite runs except the sharing specs, which skip and say why.
 
 The suite deletes every pet its account owns between tests, and `onboarding.spec.ts`
 needs its account to have no pets at all — both server-side, so no browser-context

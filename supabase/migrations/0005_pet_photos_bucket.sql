@@ -13,9 +13,21 @@
 -- photo replaces the old one instead of accumulating orphans nobody will ever
 -- look at. `upsert: true` on the client side is what makes that a replace.
 --
--- Both policies read ownership from `pet_owners`, the same join table the
--- `pets` policies use, so sharing a pet with a second tutor in a future
--- version gives them the photo too without touching storage.
+-- All four policies read ownership from `pet_owners`, the same join table the
+-- `pets` policies use, so sharing a pet with a second tutor gives them the
+-- photo too.
+--
+-- **It did not come for free, and that half of this paragraph used to say it
+-- would.** The claim was "without touching storage", and sharing cost four
+-- `alter policy` here, in `0009_role_aware_policies.sql`. The reason is the
+-- `exists` written out four times below: every other membership test in the
+-- schema goes through `is_pet_owner`, so a migration that rewrote that
+-- function's fifteen callers to ask *which role* would have rewritten fifteen
+-- of nineteen and left the photo asking only *whether a row exists* — a
+-- granted `relative` able to replace or delete the dog's picture. Inlining
+-- the test was not wrong in `0001`'s world, where membership was the only
+-- question; it is just invisible to a search for the function's name. Read
+-- `0009` for the four predicates that are in force today.
 
 insert into storage.buckets (id, name, public)
 values ('pet-photos', 'pet-photos', false)

@@ -55,7 +55,14 @@ una por worker, que ningún worker usa como propia.
   exacto y por la misma razón: es lo único que separa un `.env` mal tecleado
   de los registros de una persona real.
 
-Las tareas 1 y 2 se pueden construir sin ellas. La 3 no.
+**Bloquea de la tarea 2 en adelante.** Las cuatro aserciones de esa tarea
+—el invitado ve la mascota, no se concede nada a sí mismo, no se sube el rol,
+deja de verla al retirarle— necesitan **dos personas firmadas**. Solo una de
+sus reglas se prueba con una cuenta: que quien abrió la ficha no puede
+cambiarse a sí mismo.
+
+**La tarea 1 sí se puede hacer ya**, porque su única verificación es que la
+suite entera siga dando lo mismo.
 
 ---
 
@@ -178,9 +185,8 @@ interfaz probaría que el botón no está, que es otra cosa y es la fase 3.
 | -------------------------------------------------- | ---------------------------------------------------------------- |
 | `supabase/migrations/0007_sharing_roles.sql`       | Los cuatro roles, `expires_at`, `pet_role()`, migración de datos |
 | `supabase/migrations/0008_sharing_grants.sql`      | Conceder, cambiar y retirar; y ver la lista                      |
-| `supabase/migrations/0009_role_aware_policies.sql` | Las quince políticas de tablas, reescritas                       |
+| `supabase/migrations/0009_role_aware_policies.sql` | Las diecinueve políticas, tablas y foto, y los dos `grant`       |
 | `supabase/migrations/0010_authorship.sql`          | `created_by` inmutable, en las tres tablas                       |
-| `supabase/migrations/0011_photo_writes.sql`        | Las cuatro de Storage: leer se hereda, escribir se cierra        |
 | `e2e/accounts.ts`                                  | `E2E_GUEST_ACCOUNTS`, con su `expected` exacto                   |
 | `e2e/sharing.ts`                                   | Cliente invitado y azúcar sobre los tres RPC                     |
 | `e2e/sharing-policies.spec.ts`                     | La matriz de permisos, por los dos lados                         |
@@ -425,46 +431,23 @@ git commit -m "feat(db): quién apuntó una entrada deja de ser un dato que se p
 
 ---
 
-### Task 5: La foto se lee compartida y se escribe por tutores
+### Task 5: absorbida por la 3, el 03-11-2026
 
-**Files:**
+**No existe `0011_photo_writes.sql` y no va a existir.** Las cuatro políticas
+de Storage se escribieron dentro de `0009`, no por comodidad sino porque
+dejarlas fuera abría la única ventana que esta fase prometía no abrir: `0005`
+no llama a `is_pet_owner` —se escribe su propio `exists`— así que `0009` no
+las alcanzaba, y en cuanto emitiera los `grant execute` un `relative` habría
+podido borrar la foto del perro.
 
-- Create: `supabase/migrations/0011_photo_writes.sql`
-- Modify: `supabase/migrations/0005_pet_photos_bucket.sql` — **solo su
-  cabecera**, que hoy afirma lo contrario de lo que hace
-- Modify: `e2e/sharing-policies.spec.ts`
+Las tres salidas eran aplazar los permisos hasta `0011` —dejando tres tareas
+sin que sus pruebas corrieran nunca—, confiar en que alguien aplicara las dos
+migraciones juntas, o fusionar. Se fusionó. Las diecinueve políticas viven en
+un fichero y los dos permisos son sus dos últimas sentencias.
 
-- [ ] **Step 1: Escribir las pruebas que fallan**
-
-Un familiar **no** puede subir, reemplazar ni borrar la foto; **sí** puede
-leerla. Un tutor puede las cuatro cosas.
-
-- [ ] **Step 2: Verlas fallar**
-
-Expected: FAIL — hoy las cuatro políticas solo preguntan si existes en
-`pet_owners`, así que un familiar puede borrar la foto del perro.
-
-- [ ] **Step 3: Escribir la migración y corregir el comentario**
-
-Tres `alter policy` —insert, update, delete— a `pet_role(...) in ('owner',
-'tutor')`. La de lectura se reescribe a `pet_role(...) is not null`, que es
-ampliarla a lo mismo que ya vale para la fila del perro.
-
-Y la cabecera de `0005` deja de prometer que compartir «gives them the photo
-too without touching storage». Es verdad a medias y es de donde salió el
-error, así que se reescribe diciendo qué mitad: leer se hereda, escribir no.
-Es un comentario y no cambia comportamiento, que es la única razón por la que
-se puede tocar una migración ya aplicada.
-
-- [ ] **Step 4: Verlas pasar, y pasar la suite**
-
-- [ ] **Step 5: Commit**
-
-```bash
-git commit -m "fix(db): un familiar deja de poder borrar la foto del perro"
-```
-
----
+Lo único que quedaba de esta tarea era corregir la cabecera de `0005`, que
+sigue prometiendo que compartir «gives them the photo too without touching
+storage». Eso pasa a la tarea 6, con el resto de la documentación.
 
 ### Task 6: Documentación y versión
 
