@@ -14,13 +14,23 @@
 -- and a twentieth, `"memberships readable by the member"` on `pet_owners`
 -- itself (`0001`), asks only `user_id = auth.uid()`. 'member' becoming
 -- 'tutor' is therefore invisible to every one of them. `pet_role` is created
--- here with no caller whatsoever: `0009_role_aware_policies.sql` rewrites the
--- fifteen, `0011_photo_writes.sql` the four, and the twentieth is widened by
--- `0008_sharing_grants.sql` rather than by `0009`, because what it needs is
--- for the opener to see the whole list (§3) and not just their own row. That
--- is what lets this phase ship as five migrations applied one at a time
--- against a live project rather than as one nobody can review: at no
+-- here with no caller whatsoever: `0009_role_aware_policies.sql` rewrites all
+-- nineteen — the fifteen and the four of Storage — and the twentieth is
+-- widened by `0008_sharing_grants.sql` rather than by `0009`, because what it
+-- needs is for the opener to see the whole list (§3) and not just their own
+-- row. That is what lets this phase ship as four migrations applied one at a
+-- time against a live project rather than as one nobody can review: at no
 -- intermediate point does anyone gain a permission.
+--
+-- **That sentence used to promise an `0011_photo_writes.sql` for the four,
+-- and there will never be such a file.** Deferring them was the plan until
+-- somebody asked what the gap between `0009` and `0011` would allow: every
+-- grantable role holding replace and delete on the dog's photo, because those
+-- four policies inline the membership test rather than calling
+-- `is_pet_owner`, so rewriting that function's callers does not reach them.
+-- "Apply them in the same sitting" is a sentence, not a guard rail. They were
+-- folded into `0009`, whose header says so. Nothing is missing from this
+-- phase; only the number is.
 --
 -- `member` does not survive. The two values the initial schema allowed were
 -- 'owner' and 'member'; the four that replace them come from §1 of the

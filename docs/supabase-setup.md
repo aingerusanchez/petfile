@@ -52,13 +52,42 @@ If your project was set up before `0002_harden_update_policies.sql` existed, app
 that file too — it adds the missing `WITH CHECK` clauses to the two UPDATE policies
 and is safe to run against a database that already has `0001` applied.
 
-`0005_pet_photos_bucket.sql` is the one migration that reaches outside the `public`
-schema: it creates a **private** `pet-photos` bucket and four policies on
-`storage.objects`. Nothing else has to be configured in the Storage dashboard — the
-SQL is the whole setup — and the bucket staying private is load-bearing:
+`0005_pet_photos_bucket.sql` is the first of the two migrations that reach outside
+the `public` schema: it creates a **private** `pet-photos` bucket and four policies
+on `storage.objects`. Nothing else has to be configured in the Storage dashboard —
+the SQL is the whole setup — and the bucket staying private is load-bearing:
 `pets.photo_url` holds an object path, and the app signs a short-lived URL to read
 it. If you would rather check it landed, Storage → Buckets should list
-`pet-photos` with "Public" off.
+`pet-photos` with "Public" off. The second is `0009` below, which rewrites those
+same four policies; it needs nothing from that dashboard either.
+
+### `0007`–`0010`: sharing, and why the order is not a formality
+
+The four sharing migrations are written to be applied **one at a time against a
+live project**, and each one's header says what it is allowed to change. The
+property they are built around is that **at no point between them does anybody
+gain a permission they did not already have**, so a half-applied set is safe:
+
+- `0007_sharing_roles.sql` — the four roles (`owner`, `tutor`, `sitter`,
+  `relative`), `expires_at`, and `pet_role()`. It rewrites the existing `member`
+  rows to `tutor`. Nothing reads the new column yet.
+- `0008_sharing_grants.sql` — `grant_pet_access` and `revoke_pet_access`. It
+  creates both and then **grants them to nobody**, on purpose: the policies still
+  only ask whether a membership row exists, so a `relative` granted here would be
+  a full tutor until `0009` lands.
+- `0009_role_aware_policies.sql` — the nineteen policies start asking which role,
+  and this is also the file that issues the two `grant execute` lines `0008`
+  withheld. Applying `0008` without `0009` leaves the feature switched off, which
+  is the intended resting place; applying `0009` is what switches it on.
+- `0010_authorship.sql` — three triggers pinning `created_by`, so the author of a
+  diary entry cannot be declared or moved once sharing can hand out write access.
+
+Three of the four (`0007`, `0009`, `0010`) carry a `do $$ … $$` block that reads
+the catalog back and raises if what it finds is not what the file wrote, so a
+paste that did not do what it says tells you rather than looking fine. All four
+are written to be rerun — the headers say where that cost something — and the SQL
+editor sends each paste as one transaction, so there is no half-applied file to
+reason about.
 
 ## 5. Create the end-to-end test accounts
 
