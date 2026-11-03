@@ -703,6 +703,102 @@ const treatmentName = (client: Client, id: string) =>
 const treatmentDue = (client: Client, id: string) =>
   treatmentField(client, id, "next_due_on");
 
+// -------------------------------------------------------------------------
+// La autoría
+// -------------------------------------------------------------------------
+
+/**
+ * Who the database says wrote a row, read by the pet's opener.
+ *
+ * **Through the owner's client and never the writer's**, for the reason the
+ * header of this file gives for every negative assertion: the claim is about
+ * what was stored, and the only account guaranteed to see every row of these
+ * three tables is the one that opened the ficha. It also means the same helper
+ * works for a row the guest can no longer read.
+ */
+async function authorOf(
+  client: Client,
+  table: string,
+  id: string,
+): Promise<string | null> {
+  const row = await client
+    .from(table)
+    .select("created_by")
+    .eq("id", id)
+    .maybeSingle();
+  expect(row.error).toBeNull();
+  return (row.data?.created_by as string | null | undefined) ?? null;
+}
+
+/**
+ * A day for the authorship tests' own weight, kept off the other two.
+ *
+ * `pet_weights` is unique on `(pet_id, measured_on)`, and a collision here
+ * would answer `23505` where the test is asserting a stored author — a
+ * failure that reads as the trigger being wrong.
+ */
+const AUTHOR_WEIGHT_DAY = "2026-10-03";
+
+/**
+ * One row on each of the three tables, each one naming an author the caller
+ * is not.
+ *
+ * All three, because `0010_authorship.sql` is three triggers and a file that
+ * only tested `pet_events` would ship two of them unexercised — which is the
+ * shape of every migration bug this phase has had so far.
+ */
+async function addDeclaringAuthor(
+  client: Client,
+  petId: string,
+  declared: string | null,
+) {
+  const event = await client
+    .from("pet_events")
+    .insert({
+      pet_id: petId,
+      kind: "walk",
+      occurred_at: new Date().toISOString(),
+      duration_minutes: 20,
+      note: "Firmada a mano",
+      created_by: declared,
+    })
+    .select("id")
+    .single();
+  expect(event.error).toBeNull();
+
+  const weight = await client
+    .from("pet_weights")
+    .insert({
+      pet_id: petId,
+      measured_on: AUTHOR_WEIGHT_DAY,
+      grams: 12600,
+      created_by: declared,
+    })
+    .select("id")
+    .single();
+  expect(weight.error).toBeNull();
+
+  const treatment = await client
+    .from("pet_treatments")
+    .insert({
+      pet_id: petId,
+      kind: "deworming",
+      name: "Milbemax",
+      administered_on: "2026-10-15",
+      next_due_on: "2027-01-15",
+      created_by: declared,
+    })
+    .select("id")
+    .single();
+  expect(treatment.error).toBeNull();
+
+  return {
+    eventId: event.data?.id as string,
+    weightId: weight.data?.id as string,
+    treatmentId: treatment.data?.id as string,
+  };
+}
+
 /**
  * How far ahead a lapsing access is granted, and how long the lapse is
  * waited for.
@@ -994,6 +1090,198 @@ test.describe("compartir la ficha — qué puede cada nivel", () => {
 
     await guest.client.from("pet_events").delete().eq("id", ownerEventId);
     expect(await rowCount(owner.client, "pet_events", ownerEventId)).toBe(1);
+  });
+
+  /**
+   * **§8, which is the one rule in this phase that is not a policy.**
+   *
+   * `created_by` has had a default since `0006` and nothing else, so until
+   * `0010_authorship.sql` an insert may name any author and an update may
+   * rewrite one. The three tests below are written so that each of them fails
+   * against a database without those triggers rather than passing vacuously —
+   * which is the trap the matrix above walked into twice: an `update` that
+   * does not name `created_by` leaves it alone whether a trigger exists or
+   * not, so every one of these states the column **in the statement it is
+   * asserting about**.
+   */
+  test("el autor es quien escribe, lo declare quien lo declare", async () => {
+    test.skip(!ready, NEEDS_0006);
+    const { owner, guest, petId } = await stageFor("sitter");
+
+    // **The case the feature creates.** The weekend sitter writes the diary
+    // and signs the entry with the tutor's name — and it is not refused, it
+    // is rewritten: the column stops being something a request can set,
+    // rather than something a request is checked against. (Which is also why
+    // the error is asserted null: a `with check` would have answered 42501
+    // here and broken §10 on the update side to do it.)
+    const signed = await guest.client
+      .from("pet_events")
+      .insert({
+        pet_id: petId,
+        kind: "walk",
+        occurred_at: new Date().toISOString(),
+        duration_minutes: 35,
+        note: "Firmada con el nombre del tutor",
+        created_by: owner.userId,
+      })
+      .select("id")
+      .single();
+    expect(signed.error).toBeNull();
+    expect(
+      await authorOf(owner.client, "pet_events", signed.data?.id as string),
+    ).toBe(guest.userId);
+
+    // And from the other side, on all three tables: the account that opened
+    // the ficha writing entries in the sitter's name.
+    const declared = await addDeclaringAuthor(
+      owner.client,
+      petId,
+      guest.userId,
+    );
+    expect(await authorOf(owner.client, "pet_events", declared.eventId)).toBe(
+      owner.userId,
+    );
+    expect(await authorOf(owner.client, "pet_weights", declared.weightId)).toBe(
+      owner.userId,
+    );
+    expect(
+      await authorOf(owner.client, "pet_treatments", declared.treatmentId),
+    ).toBe(owner.userId);
+
+    // **Declaring nobody is also declaring.** An explicit null overrides the
+    // column default, so "no author" was a writable value too — and an entry
+    // with no author is one no sitter can ever edit, which is a quiet way to
+    // make a row unfixable.
+    const anonymous = await owner.client
+      .from("pet_events")
+      .insert({
+        pet_id: petId,
+        kind: "meal",
+        occurred_at: new Date().toISOString(),
+        note: "Sin firmar",
+        created_by: null,
+      })
+      .select("id")
+      .single();
+    expect(anonymous.error).toBeNull();
+    expect(
+      await authorOf(owner.client, "pet_events", anonymous.data?.id as string),
+    ).toBe(owner.userId);
+  });
+
+  test("un tutor corrige la entrada de un cuidador y la autoría no se mueve", async () => {
+    test.skip(!ready, NEEDS_0006);
+    const { owner, guest, petId, ownerWeightId, ownerTreatmentId } =
+      await stageFor("sitter");
+
+    const theirs = await addEvent(guest.client, petId, "Peseo");
+    expect(theirs.error).toBeNull();
+    const theirsId = theirs.data?.id as string;
+    expect(await authorOf(owner.client, "pet_events", theirsId)).toBe(
+      guest.userId,
+    );
+
+    // **Both halves of the same statement, which is the whole claim.** §10
+    // lets the tutor fix the typo; §8 does not let the fix take the sitter's
+    // name off the entry. The correction lands *and* the author stays.
+    const corrected = await owner.client
+      .from("pet_events")
+      .update({ note: "Paseo", created_by: owner.userId })
+      .eq("id", theirsId);
+    expect(corrected.error).toBeNull();
+    expect(await eventNote(owner.client, theirsId)).toBe("Paseo");
+    expect(await authorOf(owner.client, "pet_events", theirsId)).toBe(
+      guest.userId,
+    );
+
+    // The update branch of the other two triggers. A sitter never writes a
+    // weight or a treatment, so the rows here are the opener's own and the
+    // claim is the same one: an update cannot move the name, not even onto
+    // somebody who really does have access to the pet.
+    const reweighed = await owner.client
+      .from("pet_weights")
+      .update({ grams: 12700, created_by: guest.userId })
+      .eq("id", ownerWeightId);
+    expect(reweighed.error).toBeNull();
+    expect(await weightGrams(owner.client, ownerWeightId)).toBe(12700);
+    expect(await authorOf(owner.client, "pet_weights", ownerWeightId)).toBe(
+      owner.userId,
+    );
+
+    const rescheduled = await owner.client
+      .from("pet_treatments")
+      .update({ next_due_on: "2027-10-01", created_by: guest.userId })
+      .eq("id", ownerTreatmentId);
+    expect(rescheduled.error).toBeNull();
+    expect(await treatmentDue(owner.client, ownerTreatmentId)).toBe(
+      "2027-10-01",
+    );
+    expect(
+      await authorOf(owner.client, "pet_treatments", ownerTreatmentId),
+    ).toBe(owner.userId);
+  });
+
+  test("un cuidador corrige lo suyo y la entrada sigue siendo suya", async () => {
+    test.skip(!ready, NEEDS_0006);
+    const { owner, guest, petId, ownerEventId } = await stageFor("sitter");
+
+    const mine = await addEvent(guest.client, petId, "Peseo");
+    expect(mine.error).toBeNull();
+    const mineId = mine.data?.id as string;
+
+    // §10 as the app performs it — the sheet sends the note and nothing else
+    // — which the trigger must not have broken.
+    await guest.client
+      .from("pet_events")
+      .update({ note: "Paseo" })
+      .eq("id", mineId);
+    expect(await eventNote(owner.client, mineId)).toBe("Paseo");
+    expect(await authorOf(owner.client, "pet_events", mineId)).toBe(
+      guest.userId,
+    );
+
+    // **And the correction that also tries to hand the authorship away**,
+    // which is the half that fails without the triggers. Before them
+    // `0009`'s `with check` refused the whole statement with 42501 and the
+    // note stayed "Paseo"; now the author is pinned back to its old value
+    // before the policy looks, so the correction lands and the name does not
+    // move. Both are asserted, because the author alone would be green
+    // either way.
+    const away = await guest.client
+      .from("pet_events")
+      .update({ note: "Paseo largo", created_by: owner.userId })
+      .eq("id", mineId);
+    expect(away.error).toBeNull();
+    expect(await eventNote(owner.client, mineId)).toBe("Paseo largo");
+    expect(await authorOf(owner.client, "pet_events", mineId)).toBe(
+      guest.userId,
+    );
+
+    // Which is what keeps §10 reachable a second time: an entry whose author
+    // had moved is an entry its writer can no longer edit, and the sitter
+    // would have done it to themselves.
+    await guest.client
+      .from("pet_events")
+      .update({ note: "Paseo muy largo" })
+      .eq("id", mineId);
+    expect(await eventNote(owner.client, mineId)).toBe("Paseo muy largo");
+
+    // **Not the trigger's doing, and said here so nobody reads it as such.**
+    // A sitter claiming the tutor's entry is refused by `0009`'s `using`,
+    // upstream of every trigger: the row is filtered out of the statement
+    // and nothing fires. This assertion is therefore green with or without
+    // `0010`, and it is here because it is the escalation the other two
+    // tests would otherwise leave unsaid.
+    await guest.client
+      .from("pet_events")
+      .update({ created_by: guest.userId, note: "Mía ahora" })
+      .eq("id", ownerEventId);
+    expect(await eventNote(owner.client, ownerEventId)).toBe(
+      "Lo apuntó quien abrió la ficha",
+    );
+    expect(await authorOf(owner.client, "pet_events", ownerEventId)).toBe(
+      owner.userId,
+    );
   });
 
   test("un tutor lo hace todo menos borrar la ficha", async () => {
