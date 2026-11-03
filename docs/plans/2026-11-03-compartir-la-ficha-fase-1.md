@@ -129,7 +129,7 @@ tarea que la prueba:
 
 La spec las deja al constructor; quedan aquí para que no se decidan dos veces.
 
-**Los cuatro valores de `role` son `owner`, `tutor`, `caregiver`,
+**Los cuatro valores de `role` son `owner`, `tutor`, `sitter`,
 `relative`.** `owner` es quien abrió la ficha. Se conserva la palabra pese a
 que la §2 de la spec descarta _propietario_ en pantalla, por tres razones: ya
 existe, `create_pet_with_owner` ya la escribe, y el argumento de la §2 es
@@ -137,6 +137,23 @@ sobre **lo que la app dice**, no sobre lo que la columna guarda. **Ninguna
 cadena de interfaz puede renderizar este valor**: la §3 manda `Tutor` más la
 llave. Si al construir la fase 3 esa distancia molesta, cambiarla es una
 migración de un `check` y un `update`, no un rediseño.
+
+**En el esquema manda la precisión; la palabra amable es cosa de la
+pantalla.** Es la regla del tutor y gobierna los cuatro valores. De ahí
+`sitter` y no `caregiver`: este rol lleva caducidad y al vencer baja a
+familiar, así que **la temporalidad es la mitad de su definición** y
+`caregiver` no la dice — se lee igual para quien cuida un fin de semana que
+para quien cuida siempre. `sitter` es además el término del dominio: en
+inglés quien cuida un animal mientras no está su tutor es un _pet sitter_.
+
+**`babysitter` se consideró y se descartó** por ser esa misma idea en el
+dominio equivocado: es vocabulario de bebés humanos, y en una columna que va a
+durar años se lee como copiada de otro esquema.
+
+**La contrapartida, aceptada:** los valores ya no mapean uno a uno con las
+palabras de la interfaz. Nunca iban a hacerlo —`owner` y `tutor` muestran
+ambos `Tutor`—, así que la fase 3 lleva una tabla de traducción de cuatro
+líneas en cualquier caso.
 
 **`member` no sobrevive.** Hoy lo lleva —o debería— la fila metida a mano, que
 es un tutor.
@@ -179,7 +196,7 @@ interfaz probaría que el botón no está, que es otra cosa y es la fase 3.
 **Interfaces:**
 
 - Produces: `public.pet_role(p_pet_id uuid) returns text` — `owner`, `tutor`,
-  `caregiver`, `relative`, o `null` si quien pregunta no tiene acceso.
+  `sitter`, `relative`, o `null` si quien pregunta no tiene acceso.
   `security definer`, `stable`, `set search_path = public`.
 - Produces: `public.pet_owners.expires_at timestamptz` — nulo significa sin fin.
 - Consumes: nada.
@@ -196,7 +213,7 @@ Cinco bloques, en este orden:
    acabara con dos `owner` o con ninguno, la migración **lanza**, porque
    descubrirlo en producción es exactamente lo que la spec pide evitar.
 3. `alter table public.pet_owners drop constraint`… y volver a crearlo con
-   `check (role in ('owner', 'tutor', 'caregiver', 'relative'))`. El nombre
+   `check (role in ('owner', 'tutor', 'sitter', 'relative'))`. El nombre
    real de la restricción se consulta, no se adivina.
 4. `pet_role(p_pet_id uuid)`, cuyo cuerpo es la regla de la §7 entera:
 
@@ -289,7 +306,7 @@ cerrando un borde que la spec nombra:
 - **Nadie se cambia a sí mismo**: `if p_user_id = auth.uid() then raise`.
   Cubre a la vez que un cuidador se suba y que quien abrió la ficha se retire
   y deje al perro sin nadie que reparta.
-- **`owner` no se reparte**: `p_role` solo admite `tutor`, `caregiver`,
+- **`owner` no se reparte**: `p_role` solo admite `tutor`, `sitter`,
   `relative`. Dárselo a alguien es transferir el perro, que es un no-objetivo
   de la spec.
 - **Prorrogar, cambiar de rol y renombrar son la misma operación**, así que
@@ -333,12 +350,12 @@ git commit -m "feat(db): repartir el acceso es una función, no una política"
 Una prueba por celda que cambia, por los dos lados. La matriz es la §1 de la
 spec y se transcribe aquí porque es lo que la migración tiene que decir:
 
-| Tabla            | SELECT                        | INSERT                | UPDATE                                       | DELETE           |
-| ---------------- | ----------------------------- | --------------------- | -------------------------------------------- | ---------------- |
-| `pets`           | cualquier rol                 | —                     | `owner`, `tutor`                             | `owner`          |
-| `pet_events`     | cualquier rol                 | los tres que escriben | `owner`, `tutor`; `caregiver` solo las suyas | igual que UPDATE |
-| `pet_weights`    | cualquier rol                 | `owner`, `tutor`      | `owner`, `tutor`                             | `owner`, `tutor` |
-| `pet_treatments` | `owner`, `tutor`, `caregiver` | `owner`, `tutor`      | `owner`, `tutor`                             | `owner`, `tutor` |
+| Tabla            | SELECT                     | INSERT                | UPDATE                                    | DELETE           |
+| ---------------- | -------------------------- | --------------------- | ----------------------------------------- | ---------------- |
+| `pets`           | cualquier rol              | —                     | `owner`, `tutor`                          | `owner`          |
+| `pet_events`     | cualquier rol              | los tres que escriben | `owner`, `tutor`; `sitter` solo las suyas | igual que UPDATE |
+| `pet_weights`    | cualquier rol              | `owner`, `tutor`      | `owner`, `tutor`                          | `owner`, `tutor` |
+| `pet_treatments` | `owner`, `tutor`, `sitter` | `owner`, `tutor`      | `owner`, `tutor`                          | `owner`, `tutor` |
 
 Dos celdas merecen su propia prueba por lo fácil que es escribirlas al revés:
 **el familiar no lee `pet_treatments` en absoluto** —es la única tabla que se
