@@ -18,6 +18,34 @@ Las versiones 0.3.0 y 0.4.x se anotan **en retrospectiva**: ese trabajo entró a
 `main` en un solo merge, antes de que este fichero existiera. De 0.5.0 en
 adelante cada entrada corresponde a lo que se construyó bajo ese número.
 
+## [v0.30.1] — 2026-11-03
+
+### Arreglado
+
+- **«Borrar la ficha» podía llevarse la foto del perro y dejar la ficha.** Si
+  pulsabas el botón desde el móvil del segundo tutor, la app borraba primero
+  la foto y pedía después el borrado de la ficha. Lo primero sí lo puede hacer
+  un tutor; lo segundo no, desde que el acceso de la segunda persona de la
+  casa dejó de ser el de copropietaria. Y un permiso denegado no da error: la
+  base de datos simplemente no encuentra la fila, contesta que todo ha ido
+  bien y no borra nada. Así que la pantalla decía «Borrada», se vaciaba, y el
+  perro volvía a aparecer en la siguiente lectura — sin foto, porque esa sí se
+  había ido, del todo y sin vuelta atrás.
+
+  **No lo trajo la versión anterior**, aunque sea donde se cuentan los niveles
+  de acceso: el fallo existe desde el momento en que tu pareja pasó a tutora,
+  que fue un cambio ya aplicado en el servidor. Esta es la primera versión en
+  la que no está.
+
+  Ahora la ficha se borra primero y la foto solo después, cuando ya consta que
+  la ficha se fue; y un borrado que la base de datos rechaza se cuenta como lo
+  que es, con una frase que no te pide volver a intentarlo, porque la
+  respuesta va a ser la misma: **«La ficha sigue aquí: solo quien la abrió
+  puede borrarla.»**
+
+  El botón se sigue viendo. Esconderlo a quien no puede usarlo es de la fase
+  que trae las pantallas de compartir; lo de hoy es que diga la verdad.
+
 ## [v0.30.0] — 2026-11-03
 
 **Esta versión no cambia ni una pantalla, y aun así lleva número.** Lo que
