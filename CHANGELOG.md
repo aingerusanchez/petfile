@@ -18,6 +18,34 @@ Las versiones 0.3.0 y 0.4.x se anotan **en retrospectiva**: ese trabajo entró a
 `main` en un solo merge, antes de que este fichero existiera. De 0.5.0 en
 adelante cada entrada corresponde a lo que se construyó bajo ese número.
 
+## [v0.30.2] — 2026-11-03
+
+### Arreglado
+
+- **Borrar una ficha dejaba su foto encerrada en el servidor para siempre.** La
+  versión anterior puso el borrado en el orden correcto —primero la ficha, y la
+  foto solo después, cuando ya consta que la ficha se fue—, y eso arregló que
+  se destruyera la foto de un perro vivo. Pero tenía un precio que nadie veía:
+  en cuanto la ficha desaparece, también desaparece el vínculo entre tú y ese
+  perro, que es por donde el servidor comprueba quién puede tocar su foto. Sin
+  ese vínculo ya no hay nadie —ni tú, ni la otra persona de la casa, ni nadie—
+  capaz de retirar el fichero. Se quedaba ocupando sitio en una carpeta privada
+  que ya nada podía ni abrir ni enseñar.
+
+  No se notaba y no rompía nada: es espacio que se acumula, un fichero por cada
+  perro que hayas borrado desde entonces. Ahora la foto se va con la ficha, de
+  verdad.
+
+  **Esta versión necesita que apliques `0011_orphaned_photos.sql`** en el editor
+  de SQL de Supabase, como las anteriores. Hasta que lo hagas, la app sigue
+  comportándose como la versión pasada.
+
+  Si has borrado alguna ficha entre una versión y otra, su foto sigue ahí:
+  `docs/supabase-setup.md` trae la consulta que las lista y lo que hay que hacer
+  con ellas. Y dice también lo que _no_ hay que hacer —borrarlas con una
+  sentencia SQL—, que parece lo evidente y es justo lo que las convierte en
+  basura que ya no se puede encontrar.
+
 ## [v0.30.1] — 2026-11-03
 
 ### Arreglado
