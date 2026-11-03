@@ -18,6 +18,22 @@ Las versiones 0.3.0 y 0.4.x se anotan **en retrospectiva**: ese trabajo entró a
 `main` en un solo merge, antes de que este fichero existiera. De 0.5.0 en
 adelante cada entrada corresponde a lo que se construyó bajo ese número.
 
+## [v0.29.1] — 2026-11-03
+
+### Arreglado
+
+- **Lo que estuvieras escribiendo en la ficha podía borrarse solo.** Al abrir
+  Perfil, el móvil tarda una llamada en saber a qué perro está atendiendo:
+  arranca sin respuesta y la tiene un momento después. Esa respuesta volvía a
+  leer la ficha, y la lectura rehacía el formulario con lo que hay guardado,
+  llevándose por delante lo tecleado hasta ese momento. Pasaba solo si
+  empezabas a escribir en los dos primeros segundos, que es justo lo que hace
+  quien abre la pantalla sabiendo a qué va.
+
+  Releer sigue estando bien; rehacer el formulario alrededor no. Ahora solo se
+  rehace cuando cambia el perro de verdad, que es cuando el formulario ya no
+  es del mismo animal.
+
 ## [v0.29.0] — 2026-10-29
 
 Lo que salió de usar v0.28.1 en el móvil durante la tarde. Casi todo son
