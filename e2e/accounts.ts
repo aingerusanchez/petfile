@@ -37,6 +37,24 @@ export const E2E_ACCOUNTS = [
       password: process.env.E2E_PASSWORD_2,
     }),
   },
+  {
+    expected: "odin@e2e.com",
+    emailVar: "E2E_EMAIL_3",
+    passwordVar: "E2E_PASSWORD_3",
+    values: () => ({
+      email: process.env.E2E_EMAIL_3,
+      password: process.env.E2E_PASSWORD_3,
+    }),
+  },
+  {
+    expected: "freya@e2e.com",
+    emailVar: "E2E_EMAIL_4",
+    passwordVar: "E2E_PASSWORD_4",
+    values: () => ({
+      email: process.env.E2E_EMAIL_4,
+      password: process.env.E2E_PASSWORD_4,
+    }),
+  },
 ];
 
 /**

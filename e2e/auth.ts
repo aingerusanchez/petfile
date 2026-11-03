@@ -69,8 +69,18 @@ async function authenticate() {
     password: env.password,
   });
   if (error || !data.session) {
+    // **Which account, and which pair of variables.** With one worker this
+    // message had only one thing it could mean. With four it surfaced as
+    // eleven failures scattered across specs that share nothing — the first
+    // one read `weights › says nothing rather than drawing nothing`, and the
+    // cause was the third account's password. The address here is the
+    // allow-list's own, never the one in `.env`.
     throw new Error(
-      `E2E sign-in failed: ${error?.message ?? "no session returned"}`,
+      `E2E sign-in failed for ${account?.expected ?? emailVar} ` +
+        `(worker ${workerIndex}, ${emailVar} / ${passwordVar}): ` +
+        `${error?.message ?? "no session returned"}. Supabase answers ` +
+        '"Invalid login credentials" both for an account that does not exist ' +
+        "and for a wrong password, so check both. See docs/supabase-setup.md.",
     );
   }
 
