@@ -96,65 +96,85 @@ test("says the day could not be loaded when ‹ is pressed offline, and recovers
 });
 
 /**
- * **A retry that fails again is still a failure, never an empty day.** The
- * empty state says "Ese día no se apuntó nada", which is a claim about the
- * dog: nobody walked him. A network read that failed is not evidence of that.
- * Pressing Reintentar offline used to land on exactly that sentence, because
- * the failed day was remembered as one the log had something to say about, and
- * the second failure was then skipped as if it were a failed action.
+ * **A read somebody asked for, failing over a day that had already failed.**
+ *
+ * One journey through what used to be four tests: ‹ to a day whose entries
+ * will not load, Reintentar over that error with everything down, and › back
+ * to the day that *had* loaded. Two real defects are buried in it, and they
+ * are the reason the absences below are asserted rather than the presences:
+ *
+ * - **Never an empty day.** "Ese día no se apuntó nada" is a claim about the
+ *   dog, not about the network, and a failed read is no evidence for it.
+ *   Reintentar offline used to land on exactly that sentence.
+ * - **Never the skeleton.** Going back to a day that loaded is still a
+ *   navigation, and the log holds the failed day's error rather than this
+ *   day's rows — so the screen sat waiting, with no message and no way out.
+ *
+ * **Why one test and not four.** The four differed only in the trigger —
+ * Reintentar against ‹ against › — and in which half failed first. The code
+ * does not distinguish them: all three move `attempt`, the day or the pet, so
+ * all three are `bumped`, asked, and keep nothing. Measured on 03-11-2026 by
+ * replacing the whole precedence rule with `{ asked: false, keep: true }` and
+ * running the suite: three tests die — `offers Reintentar when a walk was
+ * started and the reload cannot confirm it`, `keeps the unconfirmed write's
+ * error when the app returns mid-reload`, and `home-close`'s `keeps the
+ * measure and the bar agreeing` — and **all four of these passed**. They sat
+ * outside the kill set of the very logic they were written for, because both
+ * branches of it end with an error on screen and none of the four looked at
+ * which one.
+ *
+ * So this one looks. The sentence has to name the read that failed on each
+ * leg, which is the half that was never covered.
  */
-test("keeps saying the day could not be loaded when Reintentar fails too", async ({
+test("keeps a failed day failed across a retry and a step back", async ({
   page,
 }) => {
   test.skip(!ready, "requires 0006_events_weights_treatments.sql");
 
   await seedSession(page);
   await page.goto("/");
+  // The seeded pet has no entries, so today is genuinely empty and loads
+  // cleanly. That is what sharpens both absences below: the empty state is
+  // the one the screen would wrongly fall back to.
+  await expect(page.getByTestId("home-empty")).toBeVisible();
   await expect(page.getByTestId("home-goal-control")).toBeEnabled();
 
   // **Refused, not aborted.** A 500 is an answer and the read fails on it at
   // once; an aborted one goes through postgrest's three retries first, which
   // is seven seconds a side — measured — for a branch that is the same
-  // either way. See `refuseReads`.
-  const supabase = "**/*/v1/**";
-  await refuseReads(page, supabase);
-  await page.getByTestId("home-prev-day").click();
-  await expect(page.getByTestId("home-log-retry")).toBeVisible();
-
-  await page.getByTestId("home-log-retry").click();
-  await expect(page.getByTestId("home-log-error")).toBeVisible();
-  await expect(page.getByTestId("home-empty")).toHaveCount(0);
-  await page.unroute(supabase);
-});
-
-test("keeps saying the day could not be loaded when only the log failed and Reintentar fails too", async ({
-  page,
-}) => {
-  test.skip(!ready, "requires 0006_events_weights_treatments.sql");
-
-  await seedSession(page);
-  await page.goto("/");
-  await expect(page.getByTestId("home-goal-control")).toBeEnabled();
-
-  // **Refused, not aborted.** A 500 is an answer and the read fails on it at
-  // once; an aborted one goes through postgrest's three retries first, which
-  // is 7.1s a side — measured — for a branch that is the same either way.
-  // The abort path still has a witness: the first test in this file keeps it.
-
-  // First only the log: the pet reads, the day's rows do not.
+  // either way. The abort path still has a witness: the first test in this
+  // file keeps it. See `refuseReads`.
   const events = "**/rest/v1/pet_events*";
+  const supabase = "**/*/v1/**";
+
+  // ‹ — only the entries are down, so the file answers and the day does not.
   await refuseReads(page, events);
   await page.getByTestId("home-prev-day").click();
-  await expect(page.getByTestId("home-log-retry")).toBeVisible();
+  await expect(page.getByTestId("home-log-note")).toContainText(
+    "al leer el día",
+  );
+  await expect(page.getByTestId("home-empty")).toHaveCount(0);
+  await expect(page.getByTestId("home-log-skeleton")).toHaveCount(0);
 
-  // Then the pet too, as when the signal drops entirely before the retry.
-  const supabase = "**/*/v1/**";
+  // Reintentar over that error, with everything down this time: the file is
+  // what fails now, and the sentence has to move with it.
   await refuseReads(page, supabase);
   await page.getByTestId("home-log-retry").click();
-  await page.waitForTimeout(750);
-
-  await expect(page.getByTestId("home-log-error")).toBeVisible();
+  await expect(page.getByTestId("home-log-note")).toContainText(
+    "al leer la ficha",
+  );
   await expect(page.getByTestId("home-empty")).toHaveCount(0);
+  await expect(page.getByTestId("home-log-skeleton")).toHaveCount(0);
+
+  // › back to the day that *had* loaded, still offline. Its rows are long
+  // gone from the log, so this is a failed navigation like any other.
+  await page.getByTestId("home-next-day").click();
+  await expect(page.getByTestId("home-title")).toHaveText("Hoy");
+  await expect(page.getByTestId("home-log-error")).toBeVisible();
+  await expect(page.getByTestId("home-log-retry")).toBeVisible();
+  await expect(page.getByTestId("home-log-skeleton")).toHaveCount(0);
+  await expect(page.getByTestId("home-empty")).toHaveCount(0);
+
   await page.unroute(supabase);
   await page.unroute(events);
 });
@@ -444,72 +464,6 @@ test("the screen's Reintentar says it is working, with the message still up", as
   await expect(page.getByTestId("home-goal-control")).toBeVisible();
   await expect(page.getByTestId("home-retry")).toHaveCount(0);
   await page.unroute(pets);
-});
-
-/**
- * **Going back to a day that loaded is still a navigation.** A loaded, ‹ to a
- * day that fails, › back to the day that loaded — all offline. The log then
- * holds the failed day's error, not the loaded day's rows, so the first day is
- * not on screen either, and the screen has to say so. It sat on its skeleton,
- * with no message and no Reintentar, because the guard remembered the first day
- * as loaded and took the failure for a failed action.
- */
-test("says the day could not be loaded going back offline too", async ({
-  page,
-}) => {
-  test.skip(!ready, "requires 0006_events_weights_treatments.sql");
-
-  await seedSession(page);
-  await page.goto("/");
-  await expect(page.getByTestId("home-goal-control")).toBeEnabled();
-
-  // **Refused, not aborted.** A 500 is an answer and the read fails on it at
-  // once; an aborted one goes through postgrest's three retries first, which
-  // is 7.1s a side — measured — for a branch that is the same either way.
-  // The abort path still has a witness: the first test in this file keeps it.
-
-  const supabase = "**/*/v1/**";
-  await refuseReads(page, supabase);
-  await page.getByTestId("home-prev-day").click();
-  await expect(page.getByTestId("home-log-error")).toBeVisible();
-
-  await page.getByTestId("home-next-day").click();
-  await page.waitForTimeout(750);
-
-  await expect(page.getByTestId("home-log-error")).toBeVisible();
-  await expect(page.getByTestId("home-log-retry")).toBeVisible();
-  await expect(page.getByTestId("home-log-skeleton")).toHaveCount(0);
-  await page.unroute(supabase);
-});
-
-test("says the day could not be loaded going back offline, when the first failure was only the log", async ({
-  page,
-}) => {
-  test.skip(!ready, "requires 0006_events_weights_treatments.sql");
-
-  await seedSession(page);
-  await page.goto("/");
-  await expect(page.getByTestId("home-goal-control")).toBeEnabled();
-
-  // **Refused, not aborted.** A 500 is an answer and the read fails on it at
-  // once; an aborted one goes through postgrest's three retries first, which
-  // is 7.1s a side — measured — for a branch that is the same either way.
-  // The abort path still has a witness: the first test in this file keeps it.
-
-  const events = "**/rest/v1/pet_events*";
-  await refuseReads(page, events);
-  await page.getByTestId("home-prev-day").click();
-  await expect(page.getByTestId("home-log-retry")).toBeVisible();
-
-  const supabase = "**/*/v1/**";
-  await refuseReads(page, supabase);
-  await page.getByTestId("home-next-day").click();
-  await page.waitForTimeout(750);
-
-  await expect(page.getByTestId("home-log-error")).toBeVisible();
-  await expect(page.getByTestId("home-log-skeleton")).toHaveCount(0);
-  await page.unroute(supabase);
-  await page.unroute(events);
 });
 
 /**
