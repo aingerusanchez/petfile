@@ -100,6 +100,47 @@ which Postgres cannot run inside a transaction block. This is the project's
 settled position, and the migration headers that used to hedge about it now say
 so too.
 
+### `0011`: the photo of a ficha that was deleted
+
+- `0011_orphaned_photos.sql` — the same branch on the `pet-photos` SELECT and
+  DELETE policies, so that an object whose first path segment is no pet's id
+  can be found and removed, plus the `security definer` function that answers
+  that question from outside RLS. **Both policies are needed**: the Storage API
+  has to find an object before it can delete it, so with the branch on DELETE
+  alone the removal comes back empty and no error is raised anywhere.
+
+It is a consequence of `0009` rather than a fifth part of sharing. Deleting the
+ficha and deleting its photo stopped being the same permission, so the screen
+does the row first and the photo after — and `pet_owners` cascades with the
+row, which left nobody able to remove the object at all. Read the file's header
+before changing any of it; in particular, the inline `not exists` it looks like
+it should have been is a privilege escalation, and the `after delete` trigger on
+`storage.objects` that suggests itself is rejected by Supabase by default and
+would make `delete from pets` fail outright.
+
+**Counting what the gap left behind.** Between the day the order was inverted
+and the day `0011` is applied, every deleted ficha left its photo in the bucket.
+This lists them — it reads only, and the SQL editor bypasses RLS so the answer
+is the whole truth:
+
+```sql
+select o.name, o.created_at, (o.metadata ->> 'size')::bigint as bytes
+from storage.objects o
+where o.bucket_id = 'pet-photos'
+  and not exists (
+    select 1 from public.pets p
+    where p.id::text = (storage.foldername(o.name))[1]
+  )
+order by o.created_at;
+```
+
+**Do not delete them with SQL.** `delete from storage.objects` removes the row
+and leaves the bytes in S3, which is the documented way to turn a findable
+orphan into an unfindable one, and Supabase rejects it by default anyway. With
+`0011` applied those paths are removable through the Storage API by any
+signed-in account, so a short script using `supabase.storage.from('pet-photos')
+.remove([...])` with the names above is the way to collect them.
+
 ## 5. Create the end-to-end test accounts
 
 Playwright cannot drive Google's consent screen, so the test suite signs in with

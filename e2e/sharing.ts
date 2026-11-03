@@ -372,3 +372,99 @@ export async function sharingReady(): Promise<Readiness> {
       `file's tests can be neither run nor honestly skipped: ${lastFailure}`,
   );
 }
+
+/**
+ * Whether `0011_orphaned_photos.sql` is applied.
+ *
+ * It is a consequence of `0009` rather than a fifth sharing migration, and it
+ * lands separately, so the one test that asserts what it does skips until it
+ * is pasted — same shape as `sharingReady` above and `eventsTableExists` in
+ * `auth.ts`, and lighting up on its own when the file lands.
+ *
+ * **The probe is the function answering, not refusing.** `pet_photo_is_orphaned`
+ * has no guard to trip: every input is a legal object name, so unlike `0008`'s
+ * two functions there is no argument that makes a healthy one raise. The
+ * readiness signal is therefore a successful call — and because a bare "it
+ * answered" would also be satisfied by a function that answers wrongly, both
+ * of its ends are asked. A root-level name must be `false` and a uuid with no
+ * row must be `true`; a function that disagrees is a defect in `0011`, not a
+ * reason to skip, so it throws the way `probeOne` throws on a function that
+ * accepts what it should refuse.
+ *
+ * **Checking the function is enough to know about the policy.** They arrive in
+ * one paste, and the SQL editor sends a paste as one implicit transaction, so
+ * there is no half-applied file to reason about — `docs/supabase-setup.md`
+ * says so and the migration headers rely on it.
+ */
+export async function orphanedPhotosReady(): Promise<Readiness> {
+  const NOT_APPLIED_WHY =
+    "supabase/migrations/0011_orphaned_photos.sql is not applied";
+  let lastFailure = "no attempt completed";
+
+  for (const attempt of [1, 2]) {
+    try {
+      const { client } = await e2eOwner();
+
+      const rooted = await client.rpc("pet_photo_is_orphaned", {
+        object_name: "avatar.jpg",
+      });
+
+      if (rooted.error) {
+        if (NOT_APPLIED.has(rooted.error.code)) {
+          return {
+            ready: false,
+            why: `${NOT_APPLIED_WHY} (pet_photo_is_orphaned: ${rooted.error.code})`,
+          };
+        }
+        if (
+          rooted.error.code === "42501" &&
+          /permission denied for function/i.test(rooted.error.message)
+        ) {
+          return {
+            ready: false,
+            why: `pet_photo_is_orphaned exists but is not granted to authenticated; ${NOT_APPLIED_WHY} in full`,
+          };
+        }
+        throw new Error(
+          `pet_photo_is_orphaned answered ${rooted.error.code}: ` +
+            `${rooted.error.message}. That is not one of the codes that mean ` +
+            "the migration is missing, so the test it guards can be neither " +
+            "run nor honestly skipped.",
+        );
+      }
+
+      const abandoned = await client.rpc("pet_photo_is_orphaned", {
+        object_name: `${crypto.randomUUID()}/avatar.jpg`,
+      });
+      if (abandoned.error) {
+        throw new Error(
+          "pet_photo_is_orphaned answered a root-level name and then failed " +
+            `on an abandoned one: ${abandoned.error.code} ` +
+            `${abandoned.error.message}.`,
+        );
+      }
+
+      if (rooted.data !== false || abandoned.data !== true) {
+        throw new Error(
+          "pet_photo_is_orphaned is callable and wrong: it answered " +
+            `${JSON.stringify(rooted.data)} for an object at the bucket root ` +
+            `(must be false) and ${JSON.stringify(abandoned.data)} for a uuid ` +
+            "prefix with no row in pets (must be true). That is a defect in " +
+            "0011_orphaned_photos.sql, not a reason to skip.",
+        );
+      }
+
+      return { ready: true, why: "" };
+    } catch (cause) {
+      lastFailure = cause instanceof Error ? cause.message : String(cause);
+    }
+    if (attempt === 1) {
+      await pause(PROBE_RETRY_PAUSE_MS);
+    }
+  }
+
+  throw new Error(
+    "Could not tell whether 0011_orphaned_photos.sql is applied, so the " +
+      `test it guards can be neither run nor honestly skipped: ${lastFailure}`,
+  );
+}

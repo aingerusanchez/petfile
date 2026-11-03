@@ -347,14 +347,19 @@ export async function updatePet(
  * orphan can outlive it. The photo in storage does not cascade — Postgres has
  * no foreign key into the object store.
  *
- * **The caller removes the photo after this answers yes, and that order costs
- * an object in the bucket.** The membership cascaded with the pet, and the
- * storage policies resolve access through it, so by then nobody can delete
- * the object either — the removal is refused as silently as this delete would
- * have been, and the file stays in a private bucket that nothing can read or
- * sign. That is the trade the order buys, and it is the right way round: the
- * alternative was taking a live dog's photo away because the row turned out
- * not to be the caller's to delete, which is what used to happen.
+ * **The caller removes the photo after this answers yes, and that order used
+ * to cost an object in the bucket.** The membership cascades with the pet and
+ * the storage policies resolve access through it, so by then nobody could
+ * delete the object either — the removal was refused as silently as this
+ * delete would have been, and the file stayed in a private bucket that
+ * nothing could read or sign. The order was still the right way round, the
+ * alternative being to take a live dog's photo away because the row turned
+ * out not to be the caller's to delete; `0011_orphaned_photos.sql` is what
+ * paid for it. The DELETE policy now also permits an object whose first path
+ * segment is no pet's id, so the removal after this line succeeds and the
+ * file really goes. Read that file before moving either call: the removal
+ * belongs to the Storage API, and the trigger it looks like it wants is the
+ * one thing that cannot do this job.
  *
  * **A refused delete is silent, and reading only `error` called it a
  * success.** Since `0009_role_aware_policies.sql` the rule is

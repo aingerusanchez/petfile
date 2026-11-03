@@ -14,6 +14,7 @@ import {
   grantPetAccess,
   guestConfigured,
   guestSkipReason,
+  orphanedPhotosReady,
   type PetRole,
   revokePetAccess,
   sharingReady,
@@ -856,9 +857,13 @@ test.describe("compartir la ficha — qué puede cada nivel", () => {
   /** Whether both RPCs exist and are callable; `0008` plus `0009`. */
   let sharing = { ready: false, why: "probe did not run" };
 
+  /** Whether `0011` is applied; one test below asserts what it does. */
+  let orphans = { ready: false, why: "probe did not run" };
+
   test.beforeAll(async () => {
     ready = await eventsTableExists();
     sharing = await sharingReady();
+    orphans = await orphanedPhotosReady();
   });
 
   test.beforeEach(async () => {
@@ -1623,5 +1628,82 @@ test.describe("compartir la ficha — qué puede cada nivel", () => {
       .remove([photoPath(petId)]);
     expect(removed.error).toBeNull();
     expect(await photoSize(owner.client, petId)).toBeNull();
+  });
+
+  /**
+   * **The two halves of `0011_orphaned_photos.sql`**, which are one policy
+   * branch and the trap inside it.
+   *
+   * `photoSize` cannot witness either of these, and that is not an oversight:
+   * it reads through `list()`, so once the ficha is deleted the membership
+   * has cascaded and the SELECT policy answers empty whether the object is
+   * there or not. The witness is `remove()`'s own `data` instead — the array
+   * of what it actually deleted — which is the same shape `deletePet` leans
+   * on for `pets`: RLS does not raise when it refuses, it filters the row out
+   * and hands back an empty list with `error: null`. **Measured against a
+   * database without `0011`**, which is the only run in which that shape can
+   * be confirmed from the refusing side: `error` null, `data` `[]`.
+   *
+   * **This test is the only thing that found the defect in `0011`'s first
+   * version**, and it is worth knowing why nothing else could. That version
+   * put the orphan branch on the DELETE policy alone, the migration's own
+   * `do $$` block confirmed the catalog said so, and the removal still came
+   * back empty — because the Storage API has to *find* an object before it
+   * can delete it, so SELECT was the binding constraint. That is a fact about
+   * a service, not about the schema, and no query against `pg_policies` can
+   * state it. Hence a test that drives the real Storage API.
+   *
+   * The first of the two is the only test in this file gated on `0011`. The
+   * second is deliberately not — a stranger must fail to delete a live dog's
+   * photo both before and after, so leaving it ungated is what makes it a
+   * guard rather than a feature test.
+   */
+  test("borrada la ficha, su foto se puede sacar del bucket", async () => {
+    test.skip(!orphans.ready, orphans.why);
+
+    const { owner, petId } = await stagePhoto("tutor");
+    expect((await putPhoto(owner.client, petId, FIRST_PHOTO)).error).toBeNull();
+    expect(await photoSize(owner.client, petId)).toBe(FIRST_PHOTO.byteLength);
+
+    const deleted = await owner.client
+      .from("pets")
+      .delete()
+      .eq("id", petId)
+      .select("id");
+    expect(deleted.error).toBeNull();
+    expect(deleted.data ?? []).toHaveLength(1);
+
+    // Past here `pet_owners` has cascaded, so `0009`'s membership branch
+    // denies everybody and this call is the orphan branch or nothing. Before
+    // `0011` it came back empty, and the file stayed in a private bucket that
+    // nothing could read, sign or remove.
+    const removed = await owner.client.storage
+      .from(BUCKET)
+      .remove([photoPath(petId)]);
+    expect(removed.error).toBeNull();
+    expect(removed.data ?? []).toHaveLength(1);
+  });
+
+  test("un extraño no puede quitar la foto de una ficha viva", async () => {
+    const owner = await e2eOwner();
+    const guest = await signInGuest();
+    const petId = await seedE2EPet({ name: "Loki" });
+    expect((await putPhoto(owner.client, petId, FIRST_PHOTO)).error).toBeNull();
+
+    // **This is the test for the trap in `0011`'s header**, and nothing else
+    // in this file covers it: every other guest here holds a level, and this
+    // one holds none. Written the way it reads — a bare `not exists (select 1
+    // from public.pets …)` inside the policy — the subquery would meet
+    // `pets`'s own RLS, this account would see no row for a ficha that very
+    // much exists, and «I cannot see it» would become «it is not there». The
+    // orphan branch would turn true and the removal below would succeed
+    // against a live dog's photo. The `security definer` function is what
+    // makes these two assertions hold.
+    const removed = await guest.client.storage
+      .from(BUCKET)
+      .remove([photoPath(petId)]);
+    expect(removed.error).toBeNull();
+    expect(removed.data ?? []).toHaveLength(0);
+    expect(await photoSize(owner.client, petId)).toBe(FIRST_PHOTO.byteLength);
   });
 });
