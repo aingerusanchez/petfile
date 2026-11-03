@@ -514,12 +514,31 @@ export default function Profile() {
   const confirmDelete = useCallback(async () => {
     if (!pet) return false;
 
-    if (pet.photo_url) await removePetPhoto(pet.photo_url);
+    // **The record goes first, and the order is the whole correctness of
+    // this.** It used to run the other way round, and the two halves are not
+    // the same permission: since `0009_role_aware_policies.sql` removing the
+    // photo is `pet_role(...) in ('owner','tutor')` while deleting the ficha
+    // is `pet_role(id) = 'owner'`, so the household's second tutor exercised
+    // the one they keep before the one they lost. The dog's photo was really
+    // gone, the row was not, and the screen said «Borrada».
+    //
+    // Nothing here asks who the tutor is — the database already answers
+    // that, and a second copy of the rule in a screen is a second place for
+    // it to drift. Hiding the action from a tutor is a later phase's job.
     const { error } = await deletePet(pet.id);
     if (error) {
       toast.show({ variant: "error", message: error });
       return false;
     }
+
+    // Past this line the row is gone, and so is the membership it cascaded
+    // — which means this call is refused too, and the object stays in the
+    // bucket where nothing can read it or sign it. Kept rather than dropped
+    // because it is the line that has to change the day orphans get collected
+    // (a `service_role` sweep, or a trigger), and because an unreadable file
+    // in a private bucket is a smaller wrong than the one this ordering
+    // fixes: a photo destroyed for a deletion that never happened.
+    if (pet.photo_url) await removePetPhoto(pet.photo_url);
 
     setConfirmingDelete(false);
     setEditing(null);

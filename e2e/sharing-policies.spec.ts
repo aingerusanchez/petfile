@@ -1344,7 +1344,21 @@ test.describe("compartir la ficha — qué puede cada nivel", () => {
     // **The one cell a tutor does not have.** §1 gives deleting the ficha to
     // the account that opened it, for the same reason it gives them the
     // handing out of access: it cascades and there is no way back.
-    await guest.client.from("pets").delete().eq("id", petId);
+    //
+    // **And the refusal is asked for the way the app now asks for it.** A
+    // bare `delete()` answers 204 with `error: null`, which `lib/pets.ts`
+    // read as "deleted" until v0.30.1 — the screen said «Borrada» and had
+    // already taken the dog's photo out of the bucket, exercising the one
+    // permission a tutor keeps before the one they lost. With a
+    // representation requested, the empty array is the refusal, and that is
+    // the fact the fix rests on.
+    const refused = await guest.client
+      .from("pets")
+      .delete()
+      .eq("id", petId)
+      .select("id");
+    expect(refused.error).toBeNull();
+    expect(refused.data).toEqual([]);
     expect(await rowCount(owner.client, "pets", petId)).toBe(1);
   });
 

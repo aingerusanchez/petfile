@@ -1,6 +1,6 @@
 import { meansMixedBreed, MIXED_BREED_LABEL } from "./breeds";
 import { parseISO, toApproximateISO } from "./dates";
-import { describeFailure, withTimeout } from "./failures";
+import { DELETE_PET_REFUSED, describeFailure, withTimeout } from "./failures";
 import { supabase } from "./supabase";
 import type { Database } from "./database.types";
 
@@ -345,18 +345,40 @@ export async function updatePet(
  *
  * `pet_owners.pet_id` cascades, so the membership goes with the animal and no
  * orphan can outlive it. The photo in storage does not cascade — Postgres has
- * no foreign key into the object store — so the caller removes it first; a
- * missed one is a file nobody can read, since the storage policies resolve
- * ownership through `pet_owners`, which is already gone.
+ * no foreign key into the object store.
+ *
+ * **The caller removes the photo after this answers yes, and that order costs
+ * an object in the bucket.** The membership cascaded with the pet, and the
+ * storage policies resolve access through it, so by then nobody can delete
+ * the object either — the removal is refused as silently as this delete would
+ * have been, and the file stays in a private bucket that nothing can read or
+ * sign. That is the trade the order buys, and it is the right way round: the
+ * alternative was taking a live dog's photo away because the row turned out
+ * not to be the caller's to delete, which is what used to happen.
+ *
+ * **A refused delete is silent, and reading only `error` called it a
+ * success.** Since `0009_role_aware_policies.sql` the rule is
+ * `pet_role(id) = 'owner'`: the household's second tutor deletes nothing.
+ * RLS does not raise for that — it filters the row out of the statement,
+ * nothing matches, and PostgREST answers 204 with `error: null`. So the
+ * screen said «Borrada» over a ficha that was still there, and the photo it
+ * had already taken out of the bucket was gone for good.
+ *
+ * `.select("id")` is what turns that silence into an answer: with a
+ * representation asked for, a delete that moved nothing comes back as an
+ * empty array, and an empty array is the refusal. It is the same shape
+ * `e2e/sharing-policies.spec.ts` leans on for every negative in the matrix.
  */
 export async function deletePet(
   petId: string,
 ): Promise<{ error: string | null }> {
-  const query = supabase.from("pets").delete().eq("id", petId);
+  const query = supabase.from("pets").delete().eq("id", petId).select("id");
 
   try {
-    const { error } = await withTimeout(query, "deletePet");
-    return { error: error ? describeFailure(error, "deletePet") : null };
+    const { data, error } = await withTimeout(query, "deletePet");
+    if (error) return { error: describeFailure(error, "deletePet") };
+    if (!data || data.length === 0) return { error: DELETE_PET_REFUSED };
+    return { error: null };
   } catch (cause) {
     return { error: describeFailure(cause, "deletePet") };
   }

@@ -112,15 +112,23 @@
 --
 -- **A refused UPDATE or DELETE is silent, and somebody is going to debug
 -- that.** RLS does not raise for either: the row is filtered out of the
--- statement, nothing matches, and PostgREST answers success. `deletePet` in
--- `lib/pets.ts` returns `{ error: null }` on exactly that answer, so after
--- this file the household's second tutor pressing «borrar la ficha» gets no
--- error, no deletion and no explanation; a sitter editing the pet's profile
--- gets the same, and a relative removing the photo gets `{ data: [], error:
--- null }` from Storage with the object still in the bucket. **That is RLS
--- behaving correctly and the app not yet knowing**: §5 of the spec hides the
--- action rather than the screen, and that is phase 3. Until then the silence
--- is the behaviour, and it is not a bug in the call that produced it.
+-- statement, nothing matches, and PostgREST answers success. A sitter
+-- editing the pet's profile therefore gets no error and no change, and a
+-- relative removing the photo gets `{ data: [], error: null }` from Storage
+-- with the object still in the bucket. **That is RLS behaving correctly and
+-- the app not yet knowing**: §5 of the spec hides the action rather than the
+-- screen, and that is phase 3. Until then the silence is the behaviour, and
+-- it is not a bug in the call that produced it.
+--
+-- **`deletePet` is the one place where it was a bug, and v0.30.1 closed
+-- it.** That call read only `error`, so the second tutor pressing «borrar la
+-- ficha» was told the record was deleted — and the screen had already taken
+-- the dog's photo out of the bucket first, exercising the permission a tutor
+-- *keeps* before the one they lost. `lib/pets.ts` now asks for a
+-- representation (`.delete().select("id")`) and reads an empty array as the
+-- refusal it is; the screen removes the photo only after the row is
+-- confirmed gone. Anything else that learns to delete under this file wants
+-- the same two lines.
 --
 -- An INSERT is the loud one — a `with check` violation raises `42501`, which
 -- PostgREST passes through as a 403 — which is why the e2e matrix asserts a
