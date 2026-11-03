@@ -3,7 +3,11 @@ import dotenv from "dotenv";
 
 import os from "node:os";
 
-import { configuredAccounts, defaultWorkers } from "./e2e/accounts";
+import {
+  configuredAccounts,
+  defaultWorkers,
+  ESTABLISHED_WORKERS,
+} from "./e2e/accounts";
 
 dotenv.config();
 
@@ -45,17 +49,23 @@ if (requested !== undefined) {
         "(see docs/supabase-setup.md) or lower E2E_WORKERS.",
     );
   }
-} else {
-  // One line, always, naming both ceilings. The worker count is the first
+} else if (process.env.TEST_WORKER_INDEX === undefined) {
+  // **Once, from the main process.** Playwright re-imports this config in
+  // every worker, so an unguarded log prints workers + 1 times — five lines
+  // for four workers, which is how it first appeared. The variable is set in
+  // a worker and unset here.
+  //
+  // One line, naming both ceilings. The worker count is the first
   // thing to suspect when the suite is slower or flakier than it was, and a
   // number that appears without a reason is one nobody can check — above all
   // on a runner whose processor count is not the one anybody pictured.
   // Counting the accounts never reads a value out of `.env`, only whether a
   // name is filled.
   console.warn(
-    `[e2e] ${workers} worker(s): ${accounts} account(s) configured, ` +
-      `${parallelism} logical processor(s). Set E2E_WORKERS to override; ` +
-      "see docs/supabase-setup.md.",
+    `[e2e] ${workers} worker(s) — the lowest of ${accounts} account(s), ` +
+      `${Math.floor(parallelism / 2)} from ${parallelism} logical ` +
+      `processor(s), and ${ESTABLISHED_WORKERS} measured safe. ` +
+      "Set E2E_WORKERS to override; see docs/supabase-setup.md.",
   );
 }
 

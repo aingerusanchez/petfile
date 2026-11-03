@@ -87,8 +87,11 @@ needs its account to have no pets at all — both server-side, so no browser-con
 isolation reaches them. Running workers in parallel therefore needs one account each,
 and the worker count is capped at the accounts `.env` carries.
 
-**The default is the lower of two ceilings**: one worker per account, and one worker
-per two logical processors. Two workers run the suite in about 9 minutes against 16.5
+**The default is the lowest of three ceilings**: one worker per account, one worker
+per two logical processors, and two — the highest count the suite is known to
+survive. Four workers run it in about 4.5 minutes instead of 7.3, and lost two of
+six runs to different tests each time, so they are asked for by hand
+(`E2E_WORKERS=4`) and never handed out by default. Two workers run the suite in about 9 minutes against 16.5
 on one, so the saving is not left as an opt-in — but a CI runner with four threads
 takes two workers and one with two threads runs in series, without anybody having to
 remember to configure it. Every run prints one line naming the number and both
