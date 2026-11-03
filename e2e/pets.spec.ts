@@ -780,6 +780,17 @@ test("sin mascotas la pestaña vuelve a llamarse Perfil", async ({ page }) => {
       }),
     );
   });
+  // **The ghost's window is made, not waited for.** It lasts exactly as long
+  // as Supabase takes to answer that there are no pets, and that is a race
+  // this test has to win on every machine it runs on. Measured 03-11-2026:
+  // at four workers it lost one run in three — the only failure in the three
+  // runs, and not one of the frame-timing tests everybody watches. Holding
+  // the list read turns the race into an interval, and costs a second.
+  await page.route(/\/rest\/v1\/pets\b/, async (route) => {
+    if (route.request().method() !== "GET") return route.continue();
+    await new Promise((resolve) => setTimeout(resolve, 1_000));
+    await route.continue();
+  });
   await page.goto("/profile");
 
   // **The ghost first, or this test cannot fail for the thing it is named
