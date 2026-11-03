@@ -18,6 +18,45 @@ Las versiones 0.3.0 y 0.4.x se anotan **en retrospectiva**: ese trabajo entró a
 `main` en un solo merge, antes de que este fichero existiera. De 0.5.0 en
 adelante cada entrada corresponde a lo que se construyó bajo ese número.
 
+## [v0.30.0] — 2026-11-03
+
+**Esta versión no cambia ni una pantalla, y aun así lleva número.** Lo que
+cambia es lo que el servidor deja hacer, que es la mitad de compartir la ficha
+que no se ve: los niveles de acceso y la autoría. Dar y retirar acceso desde
+la app —el código de invitación, la lista de quién tiene la ficha— viene
+después, y hasta entonces aquí no hay nada nuevo que tocar.
+
+### Cambiado
+
+- **Tu pareja pasa de copropietaria a tutora.** El acceso de la segunda
+  persona de la casa se dio metiendo una fila a mano en el panel de Supabase,
+  y esa fila la dejaba exactamente igual que a ti: entre otras cosas, podía
+  borrar la ficha del perro entera, y con ella todos los paseos, todos los
+  pesos y todos los tratamientos. No era una decisión de nadie, era lo único
+  que la base de datos sabía decir — o miembro, o nada.
+
+  Ahora hay cuatro niveles. Un tutor hace todo lo que hacías tú salvo una
+  cosa, borrar la ficha, que se queda en quien la abrió; un cuidador escribe
+  el diario y lee la pauta de medicación; un familiar mira. Y un acceso puede
+  tener fecha de fin: cuando pasa, el cuidador del fin de semana baja a
+  familiar solo, sin que nadie se acuerde de retirarlo. El tuyo no caduca
+  nunca, y eso la base de datos ya no te deja escribirlo de otra manera.
+
+### Nuevo
+
+- **Cada cosa apuntada en el diario guarda quién la apuntó, y eso ya no se
+  puede cambiar.** El dato estaba ahí desde que existe el diario, pero solo
+  como valor por defecto, que es lo que pasa cuando nadie dice otra cosa:
+  quien pudiera escribir podía firmar con el nombre de otro, y quien pudiera
+  corregir podía quitarle el nombre a quien lo escribió. Mientras la casa
+  fuerais dos personas que se fían, daba igual. En cuanto se le puede dar
+  acceso a quien cuida al perro un fin de semana, deja de dar igual: saber de
+  quién es cada apunte es justo lo que hace que repartir acceso no dé miedo.
+
+  Ahora el autor se mira al apuntar y se conserva al corregir, así que ni se
+  declara ni se mueve. **No se enseña todavía en ningún sitio** — lo que entra
+  hoy es el dato, guardado bien desde el primer día en que importa.
+
 ## [v0.29.1] — 2026-11-03
 
 ### Arreglado
