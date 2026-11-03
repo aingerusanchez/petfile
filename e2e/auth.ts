@@ -370,8 +370,8 @@ function pause(ms: number): Promise<void> {
  * silently skipped every guarded test of that file in that worker. A green run
  * with forty tests skipped reads as a green run, and the skip message lied
  * about why. Measured 2026-11-03, with no change to the code between the two:
- * `e2e/home.spec.ts` gave 8 skipped / 7 passed and then, run again
- * immediately, 15 passed / 0 skipped.
+ * `e2e/home-return.spec.ts` gave 8 skipped / 7 passed — every one of its
+ * guarded tests — and then, run again immediately, 15 passed / 0 skipped.
  *
  * So anything that is not an answer retries once and then throws, which fails
  * the file loudly instead of hiding it. `beforeAll` runs once per worker per
