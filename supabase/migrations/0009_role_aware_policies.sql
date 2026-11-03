@@ -273,10 +273,11 @@ alter policy "treatments deletable by the pet's owners"
 --
 -- **Reading is inherited by everyone with access; putting, replacing and
 -- removing are the two tutors'.** `0005` gave the photo to every member
--- because at the time every member was a tutor, and its header still says
+-- because at the time every member was a tutor, and its header used to say
 -- sharing "gives them the photo too without touching storage" — half true,
--- and the half that is not is why these four are here. (That comment is
--- `0005`'s to correct and `0005` is applied; task 6 has it.)
+-- and the half that is not is why these four are here. (That comment was
+-- `0005`'s to correct, and this branch corrected it; `0005` itself is
+-- applied and unchanged below the header.)
 --
 -- **These are `alter policy` on `storage.objects`, which is a table this
 -- project does not own**, and the one reason to believe that works is that
@@ -289,16 +290,15 @@ alter policy "treatments deletable by the pet's owners"
 -- the dashboard's storage-policy UI they carry generated suffixes instead,
 -- and all four alters raise "policy does not exist".
 --
--- **What that costs depends on something the author cannot see**, and this
--- file refuses to guess it for the same reason `0007` refused: whether the
--- client ran the script as one transaction or committed each statement. The
--- Supabase SQL Editor is widely held to submit a script as one implicit
--- transaction — it rejects `CREATE INDEX CONCURRENTLY`, which is the usual
--- evidence — in which case a raise here rolls the fifteen above back with
--- it. Statement by statement, they stand and are a tightening. **The
--- conclusion is the same either way, and it is the half that matters: the
--- two grants at the foot of the file never run, so nothing can create a
--- membership and the household stays exactly where `0008` left it.**
+-- **What that costs is a rollback of everything above it.** The Supabase
+-- SQL Editor submits a paste as one implicit transaction — it rejects
+-- `CREATE INDEX CONCURRENTLY`, which is the evidence — so a raise here takes
+-- the fifteen above back with it. That is the project's settled position,
+-- written out in `docs/supabase-setup.md` and no longer hedged in `0007`
+-- either. **And the half that matters does not depend on it: the two grants
+-- at the foot of the file never run, so nothing can create a membership and
+-- the household stays exactly where `0008` left it** — true whether the
+-- fifteen rolled back or stood.
 --
 -- **Not one of these casts the folder name to `uuid`, and that is the whole
 -- of their shape.** The obvious rewrite is
@@ -346,12 +346,28 @@ alter policy "treatments deletable by the pet's owners"
 -- already holds. Revocation looks immediate from the server's side and is not
 -- quite immediate from the other one.
 --
--- It is written here because this is the paragraph somebody will be reading
--- when a withdrawal does not look immediate, and because the two places it
--- could be answered are both elsewhere: a shorter `cacheControl` on upload in
--- `lib/photos.ts`, which trades every avatar render against it, or a screen
--- in phase 3 that stops showing a pet the moment the access ends. Neither is
--- this file's, and neither is this phase's.
+-- **And the cache is the smaller half. The signed URL is the larger one.**
+-- The bucket is private, so `lib/photos.ts` signs a read URL at render time
+-- — for 3600 seconds, `SIGNED_URL_TTL_SECONDS`. That URL is a bearer token:
+-- it carries its own authorisation in the query string, so it works from any
+-- client, with no session at all, until it expires. A revoked relative who
+-- had the profile screen open therefore holds a link anybody can open for up
+-- to an hour, and it can be forwarded. **Nothing in the database closes it**
+-- — these four policies decide who may ask for a *new* signature, which is
+-- the only thing a revoke takes away. Whoever builds the «retirar acceso»
+-- screen should say so there rather than promise an immediacy the storage
+-- layer does not have.
+--
+-- **Do not shorten the TTL on the strength of this paragraph.** It is a
+-- product decision about how many re-signs every avatar render costs, and it
+-- belongs to whoever owns that screen.
+--
+-- Both halves are written here because this is the paragraph somebody will
+-- be reading when a withdrawal does not look immediate, and because the
+-- places they could be answered are all elsewhere: a shorter `cacheControl`
+-- on upload or a shorter signature in `lib/photos.ts`, or a screen in phase
+-- 3 that stops showing a pet the moment the access ends. Neither is this
+-- file's, and neither is this phase's.
 
 alter policy "pet photos readable by their owners"
   on storage.objects

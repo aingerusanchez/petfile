@@ -52,9 +52,11 @@ If your project was set up before `0002_harden_update_policies.sql` existed, app
 that file too — it adds the missing `WITH CHECK` clauses to the two UPDATE policies
 and is safe to run against a database that already has `0001` applied.
 
-`0005_pet_photos_bucket.sql` is the first of the two migrations that reach outside
-the `public` schema: it creates a **private** `pet-photos` bucket and four policies
-on `storage.objects`. Nothing else has to be configured in the Storage dashboard —
+`0005_pet_photos_bucket.sql` is the first of the two migrations that touch Storage.
+(It is not the first to leave the `public` schema: `0001` puts a trigger on
+`auth.users` and `0008` reads that table. Storage is the part that has a dashboard
+somebody might expect to configure.) It creates a **private** `pet-photos` bucket
+and four policies on `storage.objects`. Nothing else has to be configured in the Storage dashboard —
 the SQL is the whole setup — and the bucket staying private is load-bearing:
 `pets.photo_url` holds an object path, and the app signs a short-lived URL to read
 it. If you would rather check it landed, Storage → Buckets should list
@@ -66,7 +68,12 @@ same four policies; it needs nothing from that dashboard either.
 The four sharing migrations are written to be applied **one at a time against a
 live project**, and each one's header says what it is allowed to change. The
 property they are built around is that **at no point between them does anybody
-gain a permission they did not already have**, so a half-applied set is safe:
+gain a permission over the dog's data that they did not already have**, so a
+half-applied set is safe. There is exactly one loosening in the four, and it is
+declared rather than discovered: `0008` widens the `pet_owners` read policy from
+"your own row" to "every row of a pet you can reach", so a member can list who
+else the ficha is shared with. Knowing who shares the dog is not a privilege;
+handing the dog out is, and that stays with the account that opened it.
 
 - `0007_sharing_roles.sql` — the four roles (`owner`, `tutor`, `sitter`,
   `relative`), `expires_at`, and `pet_role()`. It rewrites the existing `member`
@@ -86,8 +93,12 @@ Three of the four (`0007`, `0009`, `0010`) carry a `do $$ … $$` block that rea
 the catalog back and raises if what it finds is not what the file wrote, so a
 paste that did not do what it says tells you rather than looking fine. All four
 are written to be rerun — the headers say where that cost something — and the SQL
-editor sends each paste as one transaction, so there is no half-applied file to
-reason about.
+editor sends each paste as one implicit transaction, so there is no half-applied
+file to reason about: a statement that raises takes the ones above it back with
+it. The evidence is the editor's own refusal of `CREATE INDEX CONCURRENTLY`,
+which Postgres cannot run inside a transaction block. This is the project's
+settled position, and the migration headers that used to hedge about it now say
+so too.
 
 ## 5. Create the end-to-end test accounts
 

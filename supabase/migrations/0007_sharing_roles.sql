@@ -20,7 +20,10 @@
 -- needs is for the opener to see the whole list (§3) and not just their own
 -- row. That is what lets this phase ship as four migrations applied one at a
 -- time against a live project rather than as one nobody can review: at no
--- intermediate point does anyone gain a permission.
+-- intermediate point does anyone gain a permission over the dog's data. The
+-- one exception is the twentieth itself, and it is deliberate: `0008` widens
+-- it so that a member can see who else the ficha is shared with, which §9.2
+-- grants on purpose. Seeing the list is not repartir.
 --
 -- **That sentence used to promise an `0011_photo_writes.sql` for the four,
 -- and there will never be such a file.** Deferring them was the plan until
@@ -46,9 +49,11 @@
 -- ---------------------------------------------------------------------------
 --
 -- Null means no end. A weekend sitter has a timestamp. Nothing writes this
--- column yet — `0008_sharing_grants.sql` brings the three functions that do —
--- so every row is null after this migration and the expiry branch of
--- `pet_role` below is unreachable until then. That is the same "changes
+-- column yet — `0008_sharing_grants.sql` brings the two functions that do,
+-- `grant_pet_access` and `revoke_pet_access`; the third function of this
+-- phase, `pet_role` below, only ever reads it — so every row is null after
+-- this migration and the expiry branch of `pet_role` is unreachable until
+-- then. That is the same "changes
 -- nobody's permissions" promise, stated for the column rather than for the
 -- function.
 --
@@ -74,11 +79,15 @@
 -- column is already there — an earlier version of this migration was applied
 -- and committed — and a rerun is how anything added here afterwards reaches
 -- it. The clause also covers the smaller case it was first written for: the
--- block below can refuse to finish, and whether this statement survived that
--- refusal depends on something the author cannot see, namely whether the
--- client ran the script as one transaction or committed each statement. The
--- existing `grant select on public.pet_owners to authenticated` already
--- covers the new column.
+-- block below can refuse to finish, and this statement goes back with it.
+-- That last half used to hedge — "whether the client ran the script as one
+-- transaction or committed each statement" is something the author cannot
+-- see — and the project has since settled it: the Supabase SQL editor sends
+-- a paste as one implicit transaction, which is why it refuses `CREATE INDEX
+-- CONCURRENTLY`. `docs/supabase-setup.md` says the same, and the two are
+-- meant to agree, because that file is the one somebody reads while a paste
+-- is half-finished. The existing `grant select on public.pet_owners to
+-- authenticated` already covers the new column.
 
 alter table public.pet_owners add column if not exists expires_at timestamptz;
 

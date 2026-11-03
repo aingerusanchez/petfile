@@ -1,7 +1,9 @@
 -- Repartir el acceso es una función, no una política.
 --
--- `0007` gave `pet_owners` a level and an end, and nothing that could write
--- either. This file brings the only two things that can, and the reason they
+-- `0007` gave `pet_owners` a level and an end, and nothing that could hand
+-- either to somebody else — `create_pet_with_owner` writes a level, but only
+-- `owner`, only for the caller, and only alongside the pet it is creating.
+-- This file brings the only two things that can, and the reason they
 -- are functions rather than policies is the whole security argument of the
 -- feature: **an `UPDATE` policy on `pet_owners` would let a sitter raise their
 -- own role, which is the entire hole in one line.** There is no such policy,

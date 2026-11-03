@@ -404,9 +404,11 @@ test.describe("compartir la ficha — quién reparte", () => {
  *
  * Until `0009_role_aware_policies.sql` the fifteen policies asked
  * `is_pet_owner()` — does a membership row exist — so every one of these
- * tests passes vacuously on a database without it: a relative could read the
- * treatments, a sitter could delete the pet. That is why they are here and
- * why they skip rather than fail while the migration is pending.
+ * tests **fails** on a database without it: a relative could read the
+ * treatments, so `expect(treatments.data).toEqual([])` does not hold, and a
+ * sitter could delete the pet. That is why they are here, and why they skip
+ * rather than fail while the migration is pending — a red suite about a
+ * migration nobody has applied yet says nothing about the code.
  *
  * **A refused UPDATE or DELETE does not raise, and that shapes every negative
  * test below.** RLS filters the row out, the statement matches nothing, and
