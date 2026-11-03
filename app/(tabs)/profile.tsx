@@ -2,13 +2,12 @@ import { useRouter } from "expo-router";
 import {
   Mars,
   Pencil,
-  Plus,
-  Power,
-  Settings2,
+  Settings,
+  SquarePen,
   Trash2,
   Venus,
 } from "lucide-react-native";
-import { useCallback, useEffect, useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 import { Pressable, View } from "react-native";
 import {
   Avatar,
@@ -23,19 +22,19 @@ import {
   ErrorNote,
   Group,
   LoadingScreen,
-  MIN_SWITCHABLE_PETS,
+  NavRow,
   PetSwitcher,
   Screen,
   Sheet,
   Text,
   TextField,
   TOUCH_TARGET,
+  type PetChoice,
+  useAvatarFlight,
   useCelebration,
   useToast,
-  type PetChoice,
 } from "../../components/ui";
-import { describeAge } from "../../lib/age";
-import { useAuth } from "../../lib/auth";
+import { describeAge, leadingCase } from "../../lib/age";
 import { useActivePet } from "../../lib/pet";
 import { useSettings } from "../../lib/settings";
 import { birthdayOn, daysUntilBirthday } from "../../lib/dates";
@@ -62,6 +61,7 @@ import {
   cropToSquare,
   pickPetPhoto,
   removePetPhoto,
+  isPhotoUrlStale,
   signedPhotoUrl,
   uploadPetPhoto,
 } from "../../lib/photos";
@@ -162,8 +162,10 @@ function Row({
  * around it is inert, and pulling it into a shared component is a job for
  * `/impeccable extract` rather than something to invent here.
  */
+/** A signed photo URL, what it signs, and when it was minted. */
+type SignedFace = { path: string; url: string; signedAt: number };
+
 export default function Profile() {
-  const { signOut } = useAuth();
   const { settings } = useSettings();
   const router = useRouter();
   const toast = useToast();
@@ -172,7 +174,14 @@ export default function Profile() {
     activePetId,
     loading: activePetLoading,
     setActivePetId,
+    refresh: refreshActivePet,
   } = useActivePet();
+  const { fly, flying } = useAvatarFlight();
+  /**
+   * The portrait a flight lands in, so it can be measured and hidden while
+   * one is on its way. `Avatar` forwards no ref, hence the wrapper below.
+   */
+  const heroRef = useRef<View | null>(null);
 
   /** Every sheet this account can reach, oldest first — the switcher's list. */
   const [pets, setPets] = useState<PetRow[]>([]);
@@ -187,6 +196,19 @@ export default function Profile() {
    * already answers with the initial.
    */
   const [faces, setFaces] = useState<Record<string, string | null>>({});
+  /**
+   * The signatures already obtained, with what they are for and when.
+   *
+   * A ref rather than state: nothing renders from it, and putting it in
+   * state would make the effect that fills it depend on its own output.
+   */
+  const signedFaces = useRef<Record<string, SignedFace>>({});
+  /**
+   * Which dog the form on screen belongs to, so a re-read can tell a
+   * reconciled pointer from a real change of animal. Written from the
+   * effect below, never during a render.
+   */
+  const shownPetId = useRef<string | null>(null);
   const [loadError, setLoadError] = useState<string | null>(null);
   /**
    * Which fields have been submitted, not what is wrong with them.
@@ -251,16 +273,67 @@ export default function Profile() {
       }
       setPets(rows);
       setPet(row);
-      setEdit(petEditFromRow(row));
+      // **The form is rebuilt only when it belongs to a different dog.**
+      //
+      // This effect re-runs whenever `activePetId` moves, and on a phone
+      // with no stored choice that includes a move nobody made: the id
+      // starts `null` and `ActivePetProvider` reconciles it to the real one
+      // a round trip later. Rebuilding on that reconciliation threw away
+      // whatever had been typed since the form opened — silently, only on
+      // the first visit from a device, and only if the tutor was quick.
+      //
+      // It surfaced as `profile-save` going disabled mid-test, in whichever
+      // profile spec happened to be typing when the second read landed: one
+      // run in three, never the same test twice, and never when a test was
+      // run on its own. A re-read is still right; resetting the form around
+      // it is not. A real switch to another dog does move this id, and that
+      // form does belong to the other animal.
+      if (shownPetId.current !== row.id) setEdit(petEditFromRow(row));
+      shownPetId.current = row.id;
       // The column holds an object path, so it has to be signed before an
       // <Image> can read it. A failure here is silent on purpose: the initial
       // is a complete answer.
+      //
+      // **A signature already in hand is reused, and that is not an
+      // optimisation.** `createSignedUrl` mints a new token every call, so
+      // re-signing hands the `<Image>` a URL it has never seen: a cache
+      // miss, a fresh download, and the initial standing in while it
+      // arrives. This effect re-runs on every switch of pet, so every
+      // switch was re-downloading every face — which is what the portrait
+      // in flight made visible as photo, initial, photo. Measured on the
+      // device: after a switch the strip drew "L" for a dog whose picture
+      // had been on screen a moment earlier.
+      //
+      // `isPhotoUrlStale` is the same margin the tab bar refreshes on, and
+      // the path is compared too: a replaced photo upserts to the same
+      // object path, so `savePhoto` and `dropPhoto` drop their entry rather
+      // than relying on the path to have changed.
+      const now = Date.now();
+      const held = signedFaces.current;
+      const fresh: Record<string, SignedFace> = {};
       const signed = await Promise.all(
-        rows.map(
-          async (r) => [r.id, await signedPhotoUrl(r.photo_url)] as const,
-        ),
+        rows.map(async (r) => {
+          const path = r.photo_url;
+          if (!path) return [r.id, null] as const;
+
+          const kept = held[r.id];
+          if (
+            kept &&
+            kept.path === path &&
+            !isPhotoUrlStale(kept.signedAt, now)
+          ) {
+            fresh[r.id] = kept;
+            return [r.id, kept.url] as const;
+          }
+
+          const url = await signedPhotoUrl(path);
+          if (url) fresh[r.id] = { path, url, signedAt: Date.now() };
+          return [r.id, url] as const;
+        }),
       );
-      if (!cancelled) setFaces(Object.fromEntries(signed));
+      if (cancelled) return;
+      signedFaces.current = fresh;
+      setFaces(Object.fromEntries(signed));
     });
 
     return () => {
@@ -342,13 +415,19 @@ export default function Profile() {
     // Re-reading is what makes the CV catch up: `dirty` compares the form
     // against the stored row, so the row has to move.
     setAttempt((n) => n + 1);
+    // **And the provider holds its own copy, which this screen's re-read does
+    // not touch.** The tab bar draws the name and the face from
+    // `useActivePet`, so a rename saved here left the tab saying the old name
+    // until something else happened to re-resolve it. Whoever changed the row
+    // tells it; that is the whole contract of `refresh`.
+    refreshActivePet();
     setEditing(null);
     toast.show({
       variant: "success",
       message: `Guardado. ${edit.name.trim()} está al día.`,
     });
     return true;
-  }, [pet, edit, toast]);
+  }, [pet, edit, refreshActivePet, toast]);
 
   const pickPhoto = useCallback(async () => {
     const { uri, error } = await pickPetPhoto();
@@ -393,11 +472,18 @@ export default function Profile() {
       }
 
       setEditingPhoto(false);
+      // **The held signature is for the picture that was there.** A
+      // replacement upserts to the same object path, so nothing about the
+      // row says the bytes changed; without this the reload would reuse the
+      // URL it already had and show the old photo back.
+      delete signedFaces.current[pet.id];
       setAttempt((n) => n + 1);
+      // The tab bar carries this face too, and signs it nowhere else.
+      refreshActivePet();
       toast.show({ variant: "success", message: "Foto actualizada" });
       return true;
     },
-    [pet, toast],
+    [pet, refreshActivePet, toast],
   );
 
   const dropPhoto = useCallback(async () => {
@@ -413,11 +499,17 @@ export default function Profile() {
       toast.show({ variant: "error", message: columnError });
       return false;
     }
+    // Nothing left to sign, and a signature for a deleted object would
+    // outlive it until the margin expired.
+    delete signedFaces.current[pet.id];
     setFaces((f) => ({ ...f, [pet.id]: null }));
     setEditingPhoto(false);
     setAttempt((n) => n + 1);
+    // Same as the save above: a photo taken away here has to stop being the
+    // tab's face too, and the provider only looks when it is told.
+    refreshActivePet();
     return true;
-  }, [pet, toast]);
+  }, [pet, refreshActivePet, toast]);
 
   const confirmDelete = useCallback(async () => {
     if (!pet) return false;
@@ -431,6 +523,12 @@ export default function Profile() {
 
     setConfirmingDelete(false);
     setEditing(null);
+    // **Before either branch, because both of them leave the provider holding
+    // a dog that no longer exists.** Pointing the id at the survivor below
+    // re-resolves on its own, but the last sheet in the account does not move
+    // the id anywhere — and a tab still wearing the deleted dog's face is the
+    // one thing on screen while onboarding loads.
+    refreshActivePet();
 
     const survivor = pets.find((row) => row.id !== pet.id);
     if (survivor) {
@@ -457,7 +555,17 @@ export default function Profile() {
       // `setAttempt` stays beside it: both land in one render, so the list is
       // re-read once, and the reload no longer depends on the id having
       // moved to do its work.
-      setActivePetId(survivor.id);
+      //
+      // The survivor's summary rides along for the same reason the strip's
+      // does: the provider would otherwise publish nothing until it had
+      // re-listed and re-signed, and the tab would read "Perfil" over a paw
+      // print in the seconds after a deletion — the one moment a tutor is
+      // most entitled to be told which dog is left.
+      setActivePetId(survivor.id, {
+        id: survivor.id,
+        name: survivor.name.trim(),
+        photoUri: faces[survivor.id] ?? null,
+      });
       setAttempt((n) => n + 1);
       return true;
     }
@@ -470,7 +578,7 @@ export default function Profile() {
     // covers the case where the list in hand was a moment out of date.
     router.replace("/onboarding");
     return true;
-  }, [pet, pets, router, setActivePetId, toast]);
+  }, [faces, pet, pets, refreshActivePet, router, setActivePetId, toast]);
 
   if (loadError) {
     return (
@@ -557,51 +665,130 @@ export default function Profile() {
 
   return (
     <Screen scroll edges={["top"]}>
-      {/* **Above the file, because it says whose file this is.** A control
-          that changes everything below it cannot sit under the thing it
-          changes.
+      {/* **The header row: whose file this is, and the one thing on this page
+          that is not about the dog.**
 
-          The gap is here and not inside the switcher because the component
-          renders a fragment and draws nothing below two pets: a wrapper that
-          was always present would leave 24dp of nothing at the top of the
-          single-pet profile, which is the one screen this feature promised
-          not to touch. Hence the same threshold on both sides, from one
-          constant.
+          The switcher is above the file because a control that changes
+          everything below it cannot sit under the thing it changes. The gear
+          is beside it because Ajustes is about the phone and the person, and
+          a full-width button in the footer gave it the same weight as the
+          dog's own data — three equal buttons for three different subjects
+          was the whole complaint.
+
+          The row is unconditional where the switcher block was not: **the
+          gear is drawn for a one-dog household too**, since it is the only
+          route to Ajustes. The switcher still draws nothing below two pets,
+          so with one dog this row is 48dp holding a single control.
+
+          **The `flex-1` wrapper is load-bearing.** `PetSwitcher` measures its
+          container and has no width of its own; hugged against the gear it
+          would measure zero, never learn a width, and draw no face at all —
+          see its docblock.
+
+          **`items-end`, not `items-center`.** Since the strip gained its
+          "Otras mascotas" label it is taller than the gear, and centring put
+          the gear 9.8dp above the faces it sits beside — measured on the
+          device: the gear's box at y 88.0–136.0 against the face's at
+          97.8–145.8. Both controls are 48dp and the faces are the last row
+          of the strip, so aligning the bottoms lands them on the same line.
 
           `activeId` is `pet.id` and never `activePetId`: the stored id can be
           null on a first run or name a sheet deleted from another phone, and
           the row has to mark the pet this screen is actually showing. */}
-      {choices.length >= MIN_SWITCHABLE_PETS ? (
-        <View className="mb-6">
+      <View className="mb-6 flex-row items-end gap-2">
+        <View className="min-w-0 flex-1">
           <PetSwitcher
             pets={choices}
             activeId={pet.id}
-            onSelect={(id) => {
+            onSelect={(id, from) => {
               // The open block belongs to the pet that is leaving. Its draft
               // is about to be replaced by the load, and its submitted fields
               // and goal text would be left describing a dog that is no
               // longer on screen.
               closeSection();
-              setActivePetId(id);
+              const chosen = choices.find((choice) => choice.id === id);
+              // The signature behind that face, handed over with it: the
+              // provider then keeps this URL instead of minting another,
+              // which is what used to make the tab's face blink through its
+              // initial on every switch.
+              const signed = signedFaces.current[id];
+              // The chosen face, handed to the provider with the tap. The
+              // strip was drawn from this very list, so the name and the
+              // signed photo are already here — and without them the tab bar
+              // spends the two round trips of the resolve saying "Perfil"
+              // under a paw print, which §6.1 of the design forbids as
+              // plainly on a switch as on a cold start.
+              const pick = () =>
+                setActivePetId(
+                  id,
+                  chosen,
+                  signed && { path: signed.path, signedAt: signed.signedAt },
+                );
+
+              // **The portrait flies, and the switch waits for the measure.**
+              // Everything on this page changes at once and faster than it
+              // can be read, so a tap answered instantly reads as a tap that
+              // did nothing. The face that was pressed becoming the portrait
+              // is the change explaining itself — see `AvatarFlight`.
+              //
+              // No rect, no hero on screen, or a tutor who asked for less
+              // movement: the switch happens on its own, exactly as before.
+              const hero = heroRef.current;
+              if (!from || !hero) return pick();
+              hero.measureInWindow((x, y, width) => {
+                fly({
+                  from,
+                  to: { x, y, size: width },
+                  uri: chosen?.photoUri ?? null,
+                  name: chosen?.name ?? "",
+                });
+                pick();
+              });
             }}
           />
         </View>
-      ) : null}
+        <Pressable
+          testID="profile-settings"
+          onPress={() => router.push("/settings")}
+          accessibilityRole="button"
+          accessibilityLabel="Ajustes"
+          // A literal square, never `h-12 w-12`: those are 3rem, which native
+          // resolves to 42dp. And a plain object, never a callback — given
+          // both a `className` and a callback `style`, native drops the
+          // callback and the control loses its touch floor silently.
+          style={{ width: TOUCH_TARGET, height: TOUCH_TARGET }}
+          className="items-center justify-center active:opacity-70"
+        >
+          {/* Frost Grey, matching the pencil below — see the note there for
+              why neither of these two takes the accent. */}
+          <Settings size={22} color={colors.textSecondary} />
+        </Pressable>
+      </View>
 
       {/* The file's cover: who this is, at a glance, before any control. */}
       <View className="mb-8 flex-row items-center gap-5">
-        <Avatar
-          testID="profile-avatar"
-          uri={photoUri}
-          name={name}
-          onPress={() => setEditingPhoto(true)}
-          accessibilityLabel={
-            pet.photo_url
-              ? `Cambiar la foto de ${name}`
-              : `Añadir una foto de ${name}`
-          }
-        />
-        <View className="flex-1">
+        {/* **Hidden while a portrait is in the air, and measured through
+            this wrapper.** `Avatar` forwards no ref, and the copy has to
+            land exactly here — so the frame it lands in cannot also be
+            showing the dog that just arrived, or the flight would end with
+            two of them a pixel apart. */}
+        <View ref={heroRef} style={{ opacity: flying ? 0 : 1 }}>
+          <Avatar
+            testID="profile-avatar"
+            uri={photoUri}
+            name={name}
+            onPress={() => setEditingPhoto(true)}
+            accessibilityLabel={
+              pet.photo_url
+                ? `Cambiar la foto de ${name}`
+                : `Añadir una foto de ${name}`
+            }
+          />
+        </View>
+        {/* `min-w-0` beside `flex-1`: a flex child's floor is its content, so
+            without it a long name would push the pencil off the row instead
+            of ellipsising. */}
+        <View className="min-w-0 flex-1">
           <View className="mb-1 flex-row items-center gap-2">
             <Text
               testID="profile-title"
@@ -670,10 +857,16 @@ export default function Profile() {
               ) : null}
               <Text
                 testID="profile-age"
+                // **`leadingCase` only where the age starts the line.** The
+                // approximate ages are fragments in lower case, because the
+                // birthday branch puts them mid-sentence ("Hoy cumple un
+                // año"); standing alone they need the capital a line starts
+                // with. The exact ones begin with a digit and come back
+                // untouched.
                 accessibilityLabel={
                   isBirthday
                     ? `Hoy cumple ${age.text}, ${age.stageLabel}`
-                    : `${age.text}, ${age.stageLabel}`
+                    : `${leadingCase(age.text)}, ${age.stageLabel}`
                 }
                 numberOfLines={1}
                 className={`shrink text-sm ${
@@ -682,7 +875,7 @@ export default function Profile() {
               >
                 {isBirthday
                   ? `Hoy cumple ${age.text} · ${age.stageLabel}`
-                  : `${age.text} · ${age.stageLabel}`}
+                  : `${leadingCase(age.text)} · ${age.stageLabel}`}
               </Text>
             </View>
           ) : null}
@@ -716,8 +909,52 @@ export default function Profile() {
             />
           ) : null}
         </View>
+        {/* **The edit door, on the thing it edits.** It was a full-width
+            «Editar datos de Loki» below the header — one of three outlined
+            buttons of equal weight for three unrelated subjects. A pencil
+            beside the portrait says the same thing about the block it is
+            attached to and takes no row of its own.
+
+            **With the form open it closes it.** Hiding it would take away the
+            control the tutor just pressed, and leaving it inert would be a
+            button that answers nothing; Cancelar stays where it is for
+            whoever is already down in the form.
+
+            **And it says which of the two it is doing.** `Button` settled
+            this for the whole app: a control that keeps announcing what it no
+            longer does describes a control that is no longer there. The glyph
+            tells a sighted tutor nothing either way — it is the same pencil —
+            so the name is the only thing that can. */}
+        <Pressable
+          testID="profile-edit-main"
+          onPress={() =>
+            editing === "main" ? closeSection() : openSection("main")
+          }
+          accessibilityRole="button"
+          accessibilityLabel={
+            editing === "main"
+              ? `Dejar de editar la ficha de ${name}`
+              : `Editar la ficha de ${name}`
+          }
+          style={{ width: TOUCH_TARGET, height: TOUCH_TARGET }}
+          className="items-center justify-center active:opacity-70"
+        >
+          {/* **Frost Grey, the same as the gear.** It was Aqua Glaciar, on
+              the reading that DESIGN.md gives that hue to everything
+              interactive — which left the two controls in this header
+              arguing about which one the screen invites. They do not differ
+              in importance, they differ in subject: the pencil acts on the
+              dog whose file this is, the gear leaves for the phone and the
+              person. Neither of those is "the" action, so neither takes the
+              colour that would claim to be. */}
+          <SquarePen size={21} color={colors.textSecondary} />
+        </Pressable>
       </View>
 
+      {/* Open or absent, with nothing in between: no read-only frame for the
+          identity block, because the header above already presents the name,
+          the sex, the breed and the age, and a section holding one date and a
+          button was a box around a door. The door is the pencil up there. */}
       {editing === "main" ? (
         <Group testID="profile-group-main">
           <TextField
@@ -834,16 +1071,7 @@ export default function Profile() {
             />
           </View>
         </Group>
-      ) : (
-        // No read-only frame for the identity block: the header above already
-        // presents the name, the sex, the breed and the age, and a section
-        // holding one date and a button was a box around a door.
-        <EditButton
-          testID="profile-edit-main"
-          label={`Editar datos de ${name}`}
-          onPress={() => openSection("main")}
-        />
-      )}
+      ) : null}
 
       <Group testID="profile-group-health" title="Salud y actividad">
         {editing === "health" ? (
@@ -954,39 +1182,30 @@ export default function Profile() {
         )}
       </Group>
 
-      {/* Ajustes is about the person, not the animal, so it sits with the
-          other thing on this page that is: below the file, above the exit. */}
-      <EditButton
-        testID="profile-settings"
-        label="Ajustes"
-        icon={Settings2}
-        onPress={() => router.push("/settings")}
-      />
-
       {/* **Always here, even with one pet** — with a single dog it is the only
           way a second one can ever exist, and hiding it until there are two
           would be a door that opens once you are already through it.
 
-          A link rather than a door like Ajustes: adding a pet is rare, and an
-          outlined full-width button here would read as the third equal action
-          on a page whose subject is this dog. `another=1` is what tells
-          onboarding that this visit was asked for rather than stumbled into. */}
-      <Button
-        testID="profile-add-pet"
-        variant="link"
-        icon={Plus}
-        label="Añadir otra mascota"
-        onPress={() => router.push("/onboarding?another=1")}
-      />
+          A row rather than a button: adding a pet navigates instead of
+          acting, and a full-width button here would read as the third equal
+          action on a page whose subject is this dog. `another=1` is what tells
+          onboarding that this visit was asked for rather than stumbled into.
 
-      {/* Signing out is routine and reversible, so it keeps its place on the
-          page — and it is now the only exit that does, which is the point. */}
-      <View className="mt-6 border-t border-border-default pt-8">
-        <Button
-          testID="profile-signout"
-          icon={Power}
-          label="Cerrar sesión"
-          onPress={signOut}
+          **The margin is the wrapper's, because the row has none.** The
+          button it replaced carried `py-3` and sat in the rhythm the other
+          controls keep; a `NavRow` is 48dp of touch target and nothing else,
+          so without this it begins the moment the health group's own `mb-5`
+          ends and finishes flush against the end of the page. `mt-3` on top
+          of that `mb-5` is 32dp — the same separation the header takes from
+          the file below it, which is the right size for a change of subject
+          from the dog to what is not the dog. (28dp on the device, where the
+          native compiler resolves 1rem as 14: both halves scale together, so
+          the two gaps still agree.) */}
+      <View className="mt-3 mb-5">
+        <NavRow
+          testID="profile-add-pet"
+          label="Añadir otra mascota"
+          onPress={() => router.push("/onboarding?another=1")}
         />
       </View>
 
@@ -1068,18 +1287,20 @@ export default function Profile() {
 }
 
 /**
- * A door: into a block, or out to another screen. Outlined, so it reads as
- * available rather than urgent.
+ * A door into a block. Outlined, so it reads as available rather than urgent.
+ *
+ * It used to take an icon, for the one caller that was a door out to Ajustes
+ * rather than into a section. That caller is the gear in the header now, and
+ * the identity block's door is the pencil, so this is down to one use and
+ * one glyph.
  */
 function EditButton({
   testID,
   label,
-  icon = Pencil,
   onPress,
 }: {
   testID: string;
   label: string;
-  icon?: typeof Pencil;
   onPress: () => void;
 }) {
   return (
@@ -1087,7 +1308,7 @@ function EditButton({
       <Button
         testID={testID}
         variant="outlined"
-        icon={icon}
+        icon={Pencil}
         label={label}
         onPress={onPress}
       />

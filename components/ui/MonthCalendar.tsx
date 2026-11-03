@@ -546,7 +546,7 @@ export function MonthCalendar({
                     watermark centred on the number and its base line ends
                     about 3dp above where this strip begins; this is a 16×4
                     bar at full strength below that. Different shape, different
-                    weight, different place — and `e2e/home.spec.ts` pins that
+                    weight, different place — and `e2e/home-calendar.spec.ts` pins that
                     the cake's box ends where the bar's begins. */}
                 <View
                   style={{ marginTop: BAR_GAP, height: BAR }}

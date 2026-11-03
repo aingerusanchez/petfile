@@ -69,8 +69,18 @@ async function authenticate() {
     password: env.password,
   });
   if (error || !data.session) {
+    // **Which account, and which pair of variables.** With one worker this
+    // message had only one thing it could mean. With four it surfaced as
+    // eleven failures scattered across specs that share nothing — the first
+    // one read `weights › says nothing rather than drawing nothing`, and the
+    // cause was the third account's password. The address here is the
+    // allow-list's own, never the one in `.env`.
     throw new Error(
-      `E2E sign-in failed: ${error?.message ?? "no session returned"}`,
+      `E2E sign-in failed for ${account?.expected ?? emailVar} ` +
+        `(worker ${workerIndex}, ${emailVar} / ${passwordVar}): ` +
+        `${error?.message ?? "no session returned"}. Supabase answers ` +
+        '"Invalid login credentials" both for an account that does not exist ' +
+        "and for a wrong password, so check both. See docs/supabase-setup.md.",
     );
   }
 
@@ -92,8 +102,36 @@ async function authenticate() {
 let signedIn: Promise<SignedIn> | null = null;
 
 function signInE2EUser(): Promise<SignedIn> {
-  signedIn ??= authenticate();
+  signedIn ??= authenticate().catch((cause: unknown) => {
+    // A rejected promise left in the cache turns one blip into a dead worker:
+    // every later caller awaits the same failure, and no retry anywhere can
+    // reach past it. Clearing it costs nothing on the happy path and lets the
+    // next caller — the probe below among them — sign in again.
+    signedIn = null;
+    throw cause;
+  });
   return signedIn;
+}
+
+/**
+ * Throws the cached session away, so the next helper call signs in again.
+ *
+ * **There is exactly one spec that needs this, and it is the one that signs
+ * out.** `seedSession` plants *this* session in the browser, so a sign-out
+ * driven through the UI revokes the very session every other spec in the run
+ * is about to reuse — and `supabase.auth.signOut()` defaults to `global`
+ * scope, which revokes the account's refresh tokens outright. Nothing fails
+ * immediately, because an access token keeps verifying until it expires;
+ * what fails is whatever call happens to be the first one after `supabase-js`
+ * decides to refresh, and it fails as an empty result rather than as an
+ * error, in a spec that has nothing to do with signing out. That is almost
+ * certainly why the sign-out case never existed.
+ *
+ * One extra sign-in per run is the whole cost, which is far from the rate
+ * limit the single cache was introduced to stay under.
+ */
+export function forgetE2ESession(): void {
+  signedIn = null;
 }
 
 export async function seedSession(page: Page): Promise<void> {
@@ -312,14 +350,69 @@ export async function seedE2EPet(
 }
 
 /**
+ * What a query says when the table is not there at all.
+ *
+ * `PGRST205` is what this project's Supabase answers — measured 2026-11-03
+ * against a deliberately absent table: "Could not find the table
+ * 'public.no_such_table_zzz' in the schema cache". `42P01` is Postgres's own
+ * code for the same thing, and is kept because it is what arrives whenever the
+ * error comes from the database rather than from PostgREST's schema cache.
+ */
+const MISSING_TABLE_CODES = new Set(["42P01", "PGRST205"]);
+
+/** One retry, far enough apart to outlast a blip and short enough to not stall. */
+const PROBE_RETRY_PAUSE_MS = 750;
+
+function pause(ms: number): Promise<void> {
+  return new Promise((resolve) => setTimeout(resolve, ms));
+}
+
+/**
  * Whether `0006_events_weights_treatments.sql` has been applied.
  *
  * Probed rather than assumed, so the day-view specs skip with a message that
  * names the migration instead of failing for a reason that has nothing to do
  * with the app — and start running by themselves once it lands.
+ *
+ * **Only a table that is genuinely absent returns `false`.** This used to be
+ * `return !error`, so *any* failure — a blip in the network, a rate limit on
+ * the sign-in that precedes it — read as "the migration is missing" and
+ * silently skipped every guarded test of that file in that worker. A green run
+ * with forty tests skipped reads as a green run, and the skip message lied
+ * about why. Measured 2026-11-03, with no change to the code between the two:
+ * `e2e/home-return.spec.ts` gave 8 skipped / 7 passed — every one of its
+ * guarded tests — and then, run again immediately, 15 passed / 0 skipped.
+ *
+ * So anything that is not an answer retries once and then throws, which fails
+ * the file loudly instead of hiding it. `beforeAll` runs once per worker per
+ * file, which is also why the old failure was so quiet: a probe that failed in
+ * one worker took only that worker's share of one file with it.
  */
 export async function eventsTableExists(): Promise<boolean> {
-  const { client } = await signInE2EUser();
-  const { error } = await client.from("pet_events").select("id").limit(1);
-  return !error;
+  let lastFailure = "no attempt completed";
+
+  for (const attempt of [1, 2]) {
+    try {
+      const { client } = await signInE2EUser();
+      const { error } = await client.from("pet_events").select("id").limit(1);
+      if (!error) {
+        return true;
+      }
+      if (MISSING_TABLE_CODES.has(error.code)) {
+        return false;
+      }
+      lastFailure = `${error.code} ${error.message}`;
+    } catch (cause) {
+      lastFailure = cause instanceof Error ? cause.message : String(cause);
+    }
+    if (attempt === 1) {
+      await pause(PROBE_RETRY_PAUSE_MS);
+    }
+  }
+
+  throw new Error(
+    "Could not tell whether pet_events exists, so this file's tests can be " +
+      `neither run nor honestly skipped: ${lastFailure}. This is not the ` +
+      "migration missing — an absent table answers with PGRST205 or 42P01.",
+  );
 }

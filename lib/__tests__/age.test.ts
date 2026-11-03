@@ -2,6 +2,7 @@ import {
   ageInMonths,
   describeAge,
   formatAge,
+  leadingCase,
   LIFE_STAGE_LABELS,
   lifeStage,
 } from "../age";
@@ -90,9 +91,9 @@ describe("formatAge", () => {
   it("drops the months from an approximate first year", () => {
     // The day is unknown, so the age is right to within a month — which is
     // exactly the precision "1 año y 1 mes" claims to have.
-    expect(formatAge(12, true)).toBe("alrededor de un año");
-    expect(formatAge(13, true)).toBe("alrededor de un año");
-    expect(formatAge(23, true)).toBe("alrededor de un año");
+    expect(formatAge(12, true)).toBe("un año");
+    expect(formatAge(13, true)).toBe("un año");
+    expect(formatAge(23, true)).toBe("un año");
   });
 
   it("does not round a newborn up to a month", () => {
@@ -123,5 +124,15 @@ describe("describeAge", () => {
 
   it("is null when there is no birth date to read", () => {
     expect(describeAge(null)).toBeNull();
+  });
+});
+
+describe("leadingCase", () => {
+  it("raises a word and leaves a digit alone", () => {
+    expect(leadingCase("un año")).toBe("Un año");
+    expect(leadingCase("unos 5 meses")).toBe("Unos 5 meses");
+    // The exact ages start with a digit, which is why they never needed it.
+    expect(leadingCase("1 año y 1 mes")).toBe("1 año y 1 mes");
+    expect(leadingCase("")).toBe("");
   });
 });

@@ -1,14 +1,17 @@
-import { useRouter } from "expo-router";
-import { Info, X } from "lucide-react-native";
+import { Redirect, useRouter } from "expo-router";
+import { Info, Power, X } from "lucide-react-native";
 import { useState } from "react";
 import { Pressable, View } from "react-native";
 import {
   APP_CHANGELOG,
+  Avatar,
+  Button,
   Changelog,
   Chip,
   ChipGroup,
   colors,
   Group,
+  LoadingScreen,
   Screen,
   ScreenHeader,
   Sheet,
@@ -16,6 +19,7 @@ import {
   TOUCH_TARGET,
   Version,
 } from "../components/ui";
+import { accountFromSession, useAuth } from "../lib/auth";
 import { formatDuration } from "../lib/duration";
 import { formatTimeOfDay } from "../lib/events";
 import {
@@ -45,17 +49,39 @@ const SAMPLE_MINUTES = 90;
  * **The preference changes how the app writes, never what it stores.** Times
  * are still instants and durations are still minutes. The moment a setting
  * would change the data it belongs in the schema, not here.
+ *
+ * **It guards the session itself, because it is a Stack route.** The way out
+ * of the account lives here now (§7 of the Perfil spec moved it off Perfil),
+ * and the redirect that used to follow it is in `app/(tabs)/_layout.tsx`,
+ * which this screen is outside of — so `signOut()` cleared the session and
+ * left the tutor looking at an empty "Tu cuenta". A guard rather than a
+ * `router.replace` after the call: the same line also covers a session that
+ * expires while Ajustes is open, which a navigation bolted onto one button
+ * never would.
  */
 export default function SettingsScreen() {
   const router = useRouter();
   const { settings, update } = useSettings();
+  const { session, loading: authLoading, signOut } = useAuth();
+
+  const [showChangelog, setShowChangelog] = useState(false);
+
+  // **After every hook and not one line earlier** — the trap
+  // `app/(tabs)/_layout.tsx` documents, where an early return above a hook is
+  // a `rules-of-hooks` error in this repo rather than a warning. `loading`
+  // comes first for the same reason it does there: while the stored session
+  // is still being read there is no session *yet*, and sending a reload of
+  // /settings to the login screen would be an answer given before the
+  // question was asked.
+  if (authLoading) return <LoadingScreen />;
+  if (!session) return <Redirect href="/login" />;
+
+  const account = accountFromSession(session);
 
   const times: { value: TimeFormat; label: string }[] = [
     { value: "24h", label: formatTimeOfDay(SAMPLE, "24h") },
     { value: "12h", label: formatTimeOfDay(SAMPLE, "12h") },
   ];
-
-  const [showChangelog, setShowChangelog] = useState(false);
 
   const durations: { value: DurationFormat; label: string }[] = [
     { value: "hours", label: formatDuration(SAMPLE_MINUTES, "hours") },
@@ -85,15 +111,18 @@ export default function SettingsScreen() {
         onBack={() => router.back()}
         className="mb-1"
       />
-      {/* One line, and only the part the options cannot show: that this is
-          per device. The reassurance about stored data went — nothing on this
-          screen suggests otherwise. */}
+      {/* Two things live here, and both are about the person holding the
+          phone rather than about the dog: how the app reads, and whose account
+          it is. The per-device caveat moved down into Formatos, next to the
+          options it is about. */}
       <Text className="mb-8 text-text-tertiary">
-        Ajustes personalizados para formatos de hora, unidades, accesibilidad.
-        Estos ajustes se aplican a este dispositivo, no a tu cuenta.
+        Cómo se lee la app en este teléfono, y la cuenta con la que has entrado.
       </Text>
 
       <Group testID="settings-formats" title="Formatos">
+        <Text className="mb-5 text-text-tertiary">
+          Estos ajustes se aplican a este dispositivo, no a tu cuenta.
+        </Text>
         <ChipGroup label="Hora">
           {times.map(({ value, label }) => (
             <Chip
@@ -166,6 +195,56 @@ export default function SettingsScreen() {
           Silenciar avisos, idioma, y voltear la app para zurdos — que llevaría
           el botón de añadir al pulgar hábil.
         </Text>
+      </Group>
+
+      {/* **Whose account this is.** The app is built entirely around the active
+          pet and nowhere said who was signed in — which matters the moment a
+          phone is shared or a second Google account exists. Ajustes is the one
+          screen about the person, so it is the one place that answer can live;
+          signing out sits under it because that is the account's own action,
+          and it left Perfil for that reason.
+
+          Read from the session, not the database: `profiles` is readable by
+          its owner only and Google already put the name and picture in
+          `user_metadata`. Either may be missing, so each line appears only
+          when there is something to say. */}
+      <Group testID="settings-account" title="Tu cuenta">
+        <View className="mb-5 flex-row items-center gap-3">
+          <Avatar
+            testID="settings-account-avatar"
+            uri={account.avatarUrl}
+            name={account.name ?? account.email ?? ""}
+            size={36}
+          />
+          <View className="min-w-0 flex-1">
+            {account.name ? (
+              <Text
+                testID="settings-account-name"
+                numberOfLines={1}
+                className="text-text-primary"
+              >
+                {account.name}
+              </Text>
+            ) : null}
+            {account.email ? (
+              <Text
+                testID="settings-account-email"
+                numberOfLines={1}
+                className="text-text-tertiary"
+              >
+                {account.email}
+              </Text>
+            ) : null}
+          </View>
+        </View>
+        <View className="mb-5">
+          <Button
+            testID="profile-signout"
+            icon={Power}
+            label="Cerrar sesión"
+            onPress={signOut}
+          />
+        </View>
       </Group>
 
       {/* Five taps on the version. The sheet is the ordinary one, with the

@@ -173,6 +173,43 @@ export async function signedPhotoUrl(
   }
 }
 
+/**
+ * How long before a signed URL dies the app stops trusting it.
+ *
+ * **Derived from the TTL on the other side of the comparison, not a second
+ * clock of its own.** A URL checked at 59m59s is valid when the check says so
+ * and dead by the time the `<Image>` has asked for it, so the check has to
+ * fire a little early. Five minutes covers a slow radio and the round trip to
+ * sign again with room to spare, and it is small enough that the hour stays an
+ * hour: a margin that ate half the TTL would sign twice as often for nothing.
+ *
+ * **The fix for an expiring photo is this margin, never a longer
+ * `SIGNED_URL_TTL_SECONDS`.** The short lifetime is what lets the bucket stay
+ * private — a link that leaks is worth an hour, not a month — and stretching
+ * it to spare a listener would spend the security posture on a lifecycle
+ * problem.
+ */
+export const PHOTO_URL_REFRESH_MARGIN_MS = 5 * 60 * 1000;
+
+/**
+ * Whether a URL signed at `signedAtMs` should be signed again at `nowMs`.
+ *
+ * **A clock that went backwards counts as stale.** `nowMs` earlier than the
+ * moment of signing means the time was changed, or was never right, and then
+ * the age is a number that cannot be trusted. Reading it as "brand new" would
+ * keep a dead URL for as long as the clock stays behind; reading it as stale
+ * costs one extra signing, which is nothing. For the same reason a signature
+ * that failed is recorded as `0`, which is always long ago, so the next
+ * foreground tries again instead of leaving the avatar as an initial.
+ */
+export function isPhotoUrlStale(signedAtMs: number, nowMs: number): boolean {
+  const ageMs = nowMs - signedAtMs;
+  return (
+    ageMs < 0 ||
+    ageMs > SIGNED_URL_TTL_SECONDS * 1000 - PHOTO_URL_REFRESH_MARGIN_MS
+  );
+}
+
 /** Removes the stored object. The column is cleared by the caller's update. */
 export async function removePetPhoto(
   path: string,

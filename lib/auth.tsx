@@ -49,6 +49,41 @@ async function sessionFromCallbackUrl(
   return { error: error?.message ?? null };
 }
 
+/** Whose account this is, as Google described it. Every field may be absent. */
+export type Account = {
+  name: string | null;
+  email: string | null;
+  avatarUrl: string | null;
+};
+
+/** A string with something in it; blank is as good as absent. */
+const asString = (value: unknown): string | null =>
+  typeof value === "string" && value.trim() !== "" ? value : null;
+
+/**
+ * Lee el `user_metadata` de Google sin `any` y sin creerse lo que no es.
+ *
+ * `user_metadata` is whatever the identity provider put there, so the type
+ * system knows nothing about it and a cast would only move the surprise to
+ * render time. Each field is checked for being a string, and a metadata that
+ * is not even an object yields nulls rather than a crash. Google sends the
+ * name as `full_name` and `name` depending on the path; either is the name.
+ * Nothing is read from the database: `profiles` is readable by its owner only
+ * and the session already carries everything the screen needs.
+ */
+export function accountFromSession(session: Session | null): Account {
+  const meta: unknown = session?.user.user_metadata;
+  const fields: Record<string, unknown> =
+    typeof meta === "object" && meta !== null
+      ? (meta as Record<string, unknown>)
+      : {};
+  return {
+    name: asString(fields.full_name) ?? asString(fields.name),
+    email: asString(session?.user.email),
+    avatarUrl: asString(fields.avatar_url),
+  };
+}
+
 type AuthValue = {
   session: Session | null;
   loading: boolean;

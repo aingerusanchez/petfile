@@ -1,13 +1,30 @@
 import { Camera } from "lucide-react-native";
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import { Image, Pressable, View } from "react-native";
 import { colors } from "./tokens";
 import { Text } from "./Text";
 
+/**
+ * How long a photo may take before the initial stands in for it.
+ *
+ * A cached picture paints well inside this; a download does not. Short
+ * enough that a genuine wait is still covered early, long enough that the
+ * frame or two a fresh `<Image>` needs never costs a flash.
+ */
+const SLOW_PHOTO_MS = 150;
+
 type AvatarProps = {
-  /** A signed URL from `lib/photos.ts`, or null while there is no photo. */
+  /**
+   * The picture's URL, or null while there is none: a signed URL from
+   * `lib/photos.ts` for a pet, or the Google picture the session carries for
+   * the person in Ajustes. Either may fail to load, and either falls back to
+   * the initial.
+   */
   uri: string | null;
-  /** The pet's name, for the initial that stands in for a missing photo. */
+  /**
+   * Whose picture this is — the pet's name, or the person's name or email in
+   * Ajustes — for the initial that stands in for a missing photo.
+   */
   name: string;
   /** Side length in dp. The profile uses the default. */
   size?: number;
@@ -76,30 +93,84 @@ export function Avatar({
   // loads perfectly well.
   const [brokenUri, setBrokenUri] = useState<string | null>(null);
   const shown = uri && uri !== brokenUri ? uri : null;
+  /** The URL that has reported pixels. A new photo goes back to waiting. */
+  const [paintedUri, setPaintedUri] = useState<string | null>(null);
+  /** The URL that has been waiting long enough to deserve the letter. */
+  const [slowUri, setSlowUri] = useState<string | null>(null);
+  const waiting = shown !== null && paintedUri !== shown;
+
+  /**
+   * **The letter is for a wait, so it does not appear until there is one.**
+   *
+   * Two failures sit either side of this, and both were shipped before this
+   * timer existed. Draw the letter only once a photo has failed and a cold
+   * start shows an empty circle for about 700ms while the name beside it is
+   * already right — measured on the device, and it reads as a bug. Draw it
+   * always and a *cached* photo flashes it on the way in, because a freshly
+   * mounted `<Image>` paints nothing for a frame or two even when the
+   * device has the bytes in hand: with the portrait flying from the strip
+   * to the header that became photo, initial, photo, three times over in a
+   * quarter of a second. The tutor caught that one on the phone; neither
+   * the browser nor the suite shows it.
+   *
+   * So: nothing for the first 150ms, which a cached photo beats comfortably
+   * and a real download does not. Below that the frame simply stays empty,
+   * which at a tenth of a second is a repaint rather than a state.
+   *
+   * It is deliberately not a spinner, a silhouette or a skeleton. The
+   * initial is already the answer for a pet without a photo, it needs no
+   * vocabulary of its own, and it is never retracted — the photo refines it
+   * rather than replacing a claim that turned out to be wrong.
+   */
+  useEffect(() => {
+    if (!waiting) return;
+    const timer = setTimeout(() => setSlowUri(shown), SLOW_PHOTO_MS);
+    return () => clearTimeout(timer);
+  }, [waiting, shown]);
+
+  // Derived, never reset: a new photo is a different URL, so the moment
+  // `shown` moves this is false again without anybody clearing it.
+  const letter = shown === null || slowUri === shown;
 
   const portrait = (
     <>
-      {shown ? (
-        <Image
-          testID={testID ? `${testID}-image` : undefined}
-          source={{ uri: shown }}
-          onError={() => setBrokenUri(uri)}
-          style={{ width: size, height: size }}
-          resizeMode="cover"
-          // The photo is the pet, and the screen already names it: announcing
-          // "foto de Loki" next to the heading "Loki" says it twice.
-          accessible={false}
-        />
-      ) : (
+      {letter ? (
         <Text
           testID={testID ? `${testID}-initial` : undefined}
-          accessibilityLabel={onPress ? undefined : `${name}, sin foto`}
+          // Only a frame that has settled on the initial says so. Under a
+          // photo the letter is scenery, and announcing "sin foto" over one
+          // would be false.
+          accessibilityLabel={
+            onPress || shown !== null ? undefined : `${name}, sin foto`
+          }
+          accessible={shown === null && !onPress}
           style={{ fontSize: size / 2.5, lineHeight: size / 2 }}
           className="font-bold text-text-primary"
         >
           {initial}
         </Text>
-      )}
+      ) : null}
+      {shown ? (
+        <Image
+          testID={testID ? `${testID}-image` : undefined}
+          source={{ uri: shown }}
+          onError={() => setBrokenUri(uri)}
+          onLoad={() => setPaintedUri(shown)}
+          style={{
+            // Absolute so the letter underneath keeps the frame centred: in
+            // flow these two would stack and the circle would grow.
+            position: "absolute",
+            top: 0,
+            left: 0,
+            width: size,
+            height: size,
+          }}
+          resizeMode="cover"
+          // The photo is the pet, and the screen already names it: announcing
+          // "foto de Loki" next to the heading "Loki" says it twice.
+          accessible={false}
+        />
+      ) : null}
     </>
   );
 

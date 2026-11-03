@@ -1,3 +1,5 @@
+export { AvatarFlight, type FlightRect } from "./AvatarFlight";
+export { AvatarFlightProvider, useAvatarFlight } from "./AvatarFlightProvider";
 export { Avatar } from "./Avatar";
 export { AvatarEditor } from "./AvatarEditor";
 export { BreedField } from "./BreedField";
@@ -18,11 +20,8 @@ export { LoadingScreen } from "./LoadingScreen";
 export { MonthCalendar, type CalendarMark } from "./MonthCalendar";
 export { Inline, Markdown } from "./Markdown";
 export { MarkdownHelp } from "./MarkdownHelp";
-export {
-  MIN_SWITCHABLE_PETS,
-  PetSwitcher,
-  type PetChoice,
-} from "./PetSwitcher";
+export { NavRow } from "./NavRow";
+export { PetSwitcher, type PetChoice } from "./PetSwitcher";
 export { Screen } from "./Screen";
 export { Segmented } from "./Segmented";
 export { ScreenHeader } from "./ScreenHeader";

@@ -2,6 +2,14 @@
 
 **Estado:** acordado con el tutor el 26 de octubre de 2026. Sin construir.
 
+**Enmendado el 29 de octubre** por
+[`2026-10-29-perfil-del-perro-design.md`](2026-10-29-perfil-del-perro-design.md),
+que sitúa la lista de accesos, la nombra, le añade el alias de la invitación
+—con el que la política de `profiles` ya no hace falta ampliar— y sustituye la
+forma del selector de la §12. Las siete enmiendas están en su **§11** —su §9
+es «Amigos de Loki», que es una de las cosas que enmiendan—; **léelas antes
+de construir este documento.**
+
 **Por qué ahora:** `PRODUCT.md` lleva desde el 13 de septiembre diciendo que
 ésta es la ruta a la 1.0 — «the household is two tutors with a phone each and
 the app currently serves one account; sharing is the feature that makes it

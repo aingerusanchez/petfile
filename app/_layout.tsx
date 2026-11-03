@@ -11,7 +11,12 @@ import * as SplashScreen from "expo-splash-screen";
 import { StatusBar } from "expo-status-bar";
 import { useEffect } from "react";
 import { SafeAreaProvider } from "react-native-safe-area-context";
-import { CelebrationProvider, ToastProvider, colors } from "../components/ui";
+import {
+  AvatarFlightProvider,
+  CelebrationProvider,
+  ToastProvider,
+  colors,
+} from "../components/ui";
 import { AuthProvider } from "../lib/auth";
 import { ActivePetProvider } from "../lib/pet";
 import { SettingsProvider } from "../lib/settings";
@@ -51,13 +56,20 @@ export default function RootLayout() {
               unmounted by its own success navigation. */}
             <ToastProvider>
               <CelebrationProvider>
-                <StatusBar style="light" />
-                <Stack
-                  screenOptions={{
-                    headerShown: false,
-                    contentStyle: { backgroundColor: colors.base },
-                  }}
-                />
+                {/* Innermost of the three layers, so the portrait in flight
+                    draws under a toast and under the confetti: a message and
+                    a celebration are both about something that just
+                    happened, and the flight is about something still
+                    happening. */}
+                <AvatarFlightProvider>
+                  <StatusBar style="light" />
+                  <Stack
+                    screenOptions={{
+                      headerShown: false,
+                      contentStyle: { backgroundColor: colors.base },
+                    }}
+                  />
+                </AvatarFlightProvider>
               </CelebrationProvider>
             </ToastProvider>
           </ActivePetProvider>

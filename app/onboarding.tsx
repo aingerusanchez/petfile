@@ -1,7 +1,7 @@
 import { Redirect, useLocalSearchParams, useRouter } from "expo-router";
-import { Mars, Plus, Venus } from "lucide-react-native";
+import { Mars, Plus, Venus, X } from "lucide-react-native";
 import { useCallback, useEffect, useRef, useState } from "react";
-import { View, type ScrollView } from "react-native";
+import { Pressable, View, type ScrollView } from "react-native";
 import {
   BreedField,
   Button,
@@ -13,12 +13,15 @@ import {
   Group,
   LoadingScreen,
   Screen,
+  Sheet,
   spacing,
   Text,
   TextField,
+  TOUCH_TARGET,
   useCelebration,
   useToast,
 } from "../components/ui";
+import { colors } from "../components/ui/tokens";
 import { useAuth } from "../lib/auth";
 import { useActivePet } from "../lib/pet";
 import {
@@ -32,6 +35,27 @@ import {
 } from "../lib/pets";
 
 type ActivityLevel = NonNullable<PetDraft["activityLevel"]>;
+
+/**
+ * What a visit starts with — and, compared against, what tells an untouched
+ * form from one somebody has begun filling in.
+ *
+ * Module-level rather than inline so the comparison cannot drift from the
+ * initial state when a field is added to either one.
+ */
+const EMPTY_DRAFT: PetDraft = {
+  name: "",
+  sex: null,
+  breedPrimary: null,
+  breedSecondary: null,
+  isMixed: false,
+  birthDate: null,
+  birthDateApproximate: false,
+  spayedNeutered: null,
+  // Null, not "moderate": a pre-selected default is indistinguishable from
+  // an answer, and this feeds weight and nutrition later.
+  activityLevel: null,
+};
 
 /**
  * Each level carries a line the tutor can hold against their own dog.
@@ -100,24 +124,30 @@ export default function Onboarding() {
    */
   const { another } = useLocalSearchParams<{ another?: string }>();
   const deliberate = another === "1";
-  const [draft, setDraft] = useState<PetDraft>({
-    name: "",
-    sex: null,
-    breedPrimary: null,
-    breedSecondary: null,
-    isMixed: false,
-    birthDate: null,
-    birthDateApproximate: false,
-    spayedNeutered: null,
-    // Null, not "moderate": a pre-selected default is indistinguishable from
-    // an answer, and this feeds weight and nutrition later.
-    activityLevel: null,
-  });
+  const [draft, setDraft] = useState<PetDraft>(EMPTY_DRAFT);
   // spayedNeutered is a true boolean | null tri-state where null is itself a
   // legitimate answer ("no lo sé"), so the draft's initial null can't double
   // as "untouched" — this flag is what keeps no chip pre-selected until the
   // user actually picks one.
   const [neuteredTouched, setNeuteredTouched] = useState(false);
+  /** Whether the confirmation before abandoning a started form is up. */
+  const [leaving, setLeaving] = useState(false);
+  /**
+   * **Where the X goes — declared up here with the other hooks.**
+   *
+   * An early `return` sits between this and the screen that uses it, and a
+   * hook below one is a `rules-of-hooks` error in this repo rather than a
+   * warning.
+   *
+   * `canGoBack` is the whole of it: `Añadir otra mascota` pushes this route,
+   * so there is a screen behind it — but a reload of the URL on the web
+   * leaves the stack empty, and `back()` there does nothing at all. The tabs
+   * are where a tutor with a pet belongs either way.
+   */
+  const leave = useCallback(() => {
+    if (router.canGoBack()) router.back();
+    else router.replace("/(tabs)");
+  }, [router]);
   // The optional tier stays collapsed by default. Its fields exist to feed
   // weight tracking and future nutrition guidance, and the intended path is to
   // ask for each one when a flow that needs it starts — not at signup.
@@ -321,7 +351,7 @@ export default function Onboarding() {
           error:
             err instanceof Error
               ? err.message
-              : "No hemos podido encontrar a tu perro",
+              : "No hemos podido encontrar a tu compi",
         });
       });
 
@@ -408,7 +438,11 @@ export default function Onboarding() {
          * path to understand here rather than two. A branch that is not needed
          * is a branch somebody will break.
          */
-        setActivePetId(petId);
+        // **With the name, so the bar never says "Perfil" over the dog that
+        // was just registered.** A sheet created a moment ago has no photo,
+        // so `photoUri` is null and the avatar falls to the initial — which
+        // is what the tab would show anyway once the row arrived.
+        setActivePetId(petId, { id: petId, name: petName, photoUri: null });
         // The toast host lives above the Stack, so this survives the
         // navigation that immediately unmounts this screen — which is the
         // whole reason the flow no longer has to stall to be understood.
@@ -476,6 +510,22 @@ export default function Onboarding() {
     petName && petName.length <= CALLABLE_NAME_LENGTH
       ? `¡Vamos, ${petName}!`
       : "Añadir mascota";
+  /**
+   * Whether anything has been typed, which is what decides if leaving asks.
+   *
+   * **Entering by mistake is the case the X is for, and that case has an
+   * empty form** — putting a question in front of it would charge a toll to
+   * exactly the person who already said they were going. Ten filled fields
+   * thrown away without a word is the other failure, so the question appears
+   * only once there is something to lose.
+   *
+   * `neuteredTouched` is part of it because `spayedNeutered` is a tri-state
+   * where `null` is a real answer: the draft alone cannot tell "no lo sé"
+   * from "not asked yet".
+   */
+  const started =
+    neuteredTouched || JSON.stringify(draft) !== JSON.stringify(EMPTY_DRAFT);
+
   const chosenActivity = ACTIVITY.find((a) => a.value === draft.activityLevel);
 
   return (
@@ -497,19 +547,49 @@ export default function Onboarding() {
           system emoji font, which is a different thing from The No-Glyph Rule
           — that bans text glyphs expected to match Outfit, like the ♂/♀ the
           sex chips used to carry. */}
-      <Text
-        accessibilityRole="header"
-        // No emoji in an accessible name: a screen reader reads 🐶 out as
-        // "cara de perro", which turns the screen's title into a description
-        // of its own decoration.
-        accessibilityLabel="Preséntame a tu compi"
-        className="mb-8 font-bold text-3xl text-text-primary"
-      >
-        {/* The space before the emoji is a non-breaking one (U+00A0). With an
-            ordinary space the headline wrapped between "compi" and the emoji,
-            leaving it orphaned on a line of its own. */}
-        {"Preséntame a tu compi\u00A0🐶"}
-      </Text>
+      <View className="mb-8 flex-row items-start justify-between gap-2">
+        <Text
+          accessibilityRole="header"
+          // No emoji in an accessible name: a screen reader reads 🐶 out as
+          // "cara de perro", which turns the screen's title into a description
+          // of its own decoration.
+          accessibilityLabel="Preséntame a tu compi"
+          // `flex-1` so a long headline wraps instead of pushing the X off
+          // the row — the same lesson the danger button learnt with a long
+          // name: in React Native a label does not shrink by default.
+          className="flex-1 font-bold text-3xl text-text-primary"
+        >
+          {/* The space before the emoji is a non-breaking one (U+00A0). With an
+              ordinary space the headline wrapped between "compi" and the emoji,
+              leaving it orphaned on a line of its own. */}
+          {"Preséntame a tu compi\u00A0🐶"}
+        </Text>
+        {/* **Only on a visit that was asked for.** At first run there is
+            nowhere to go: the gate in `app/index.tsx` would see an account
+            with no pet and send the tutor straight back here, so an X would
+            be a door onto the room you are already in.
+
+            Android's Back already works on both paths, because the row in
+            Perfil pushes rather than replaces. This is that same exit made
+            visible — for the web, where there is no gesture, and for anyone
+            who does not think to use it. */}
+        {deliberate ? (
+          <Pressable
+            testID="onboarding-cancel"
+            onPress={() => (started ? setLeaving(true) : leave())}
+            accessibilityRole="button"
+            accessibilityLabel="Salir sin añadir una mascota"
+            // A literal square, and **no negative margin**: the optical
+            // alignment the sheet headers reach for cost those two Xs their
+            // touch target, because the pixels it pushes past the content box
+            // get clipped and a clipped pixel takes no touch.
+            style={{ width: TOUCH_TARGET, height: TOUCH_TARGET }}
+            className="items-center justify-center rounded-xl active:opacity-70"
+          >
+            <X size={20} color={colors.textTertiary} />
+          </Pressable>
+        ) : null}
+      </View>
 
       {/* Everything visible at start lives in one group on purpose: the tutor
           should read these as one set of facts about their animal, of equal
@@ -688,6 +768,48 @@ export default function Onboarding() {
           onPress={submit}
         />
       </View>
+
+      {/* The ordinary sheet, with the ordinary four ways out — the scrim,
+          Android's Back, and the two buttons. There is no X in its header
+          because `Seguir aquí` is that X said in words, and two of them
+          would be two ways to do nothing. */}
+      {leaving ? (
+        <Sheet
+          onClose={() => setLeaving(false)}
+          testID="onboarding-leave"
+          scrimTestID="onboarding-leave-scrim"
+        >
+          <>
+            <Text
+              accessibilityRole="header"
+              className="mb-2 font-bold text-xl text-text-primary"
+            >
+              ¿Lo dejas aquí?
+            </Text>
+            {/* What is lost, not what was done. "Se perderán los cambios"
+                describes a mechanism; this says the thing the tutor would
+                have to do again. */}
+            <Text className="mb-5 text-text-secondary">
+              Tendrás que volver a escribir lo que llevas.
+            </Text>
+            <Button
+              testID="onboarding-leave-confirm"
+              variant="primary"
+              tone="danger"
+              label="Salir"
+              onPress={leave}
+            />
+            <View className="mt-2">
+              <Button
+                testID="onboarding-leave-cancel"
+                variant="secondary"
+                label="Seguir aquí"
+                onPress={() => setLeaving(false)}
+              />
+            </View>
+          </>
+        </Sheet>
+      ) : null}
     </Screen>
   );
 }

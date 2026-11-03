@@ -20,8 +20,8 @@ import {
  * were checked by putting the defect back and watching the test go red,
  * because an assertion of absence nobody has seen fail proves nothing.
  *
- * **Nothing here types a fixed clock time onto today.** `e2e/home.spec.ts`
- * paid for that lesson: the entry sheet refuses a time in the future, so
+ * **Nothing here types a fixed clock time onto today.** The day view's specs
+ * paid for that lesson — the rule is written up in `e2e/home-helpers.ts`: the entry sheet refuses a time in the future, so
  * 10:45 is a failing test until a quarter to eleven. The two walk cases use
  * the goal block's own start and stop, which take their instant from the
  * app, and the day case moves with ‹ rather than with the clock.
@@ -51,6 +51,27 @@ test.afterAll(async () => {
 });
 
 /**
+ * Which name each seeded id carries, so `switchTo` can say what the profile
+ * tab must be called once it has switched.
+ *
+ * **Module-level and filled at seeding rather than passed to `switchTo`**,
+ * which has eight callers that only know the id. Ids are fresh uuids and the
+ * suite runs one worker, so nothing here needs clearing between tests. A pet
+ * seeded with plain `seedE2EPet` is invisible to it, and `switchTo` says so
+ * rather than guessing.
+ */
+const petNames = new Map<string, string>();
+
+/** `seedE2EPet`, remembering the name for `switchTo`. */
+async function seedPet(
+  fields: { name: string } & Record<string, unknown>,
+): Promise<string> {
+  const id = await seedE2EPet(fields);
+  petNames.set(id, fields.name);
+  return id;
+}
+
+/**
  * The two sheets these specs switch between, oldest first.
  *
  * Order matters: `pickActivePet` falls back to the oldest, and a fresh
@@ -58,11 +79,11 @@ test.afterAll(async () => {
  * the one every test starts on.
  */
 async function seedTwoPets(): Promise<{ loki: string; nala: string }> {
-  const loki = await seedE2EPet({
+  const loki = await seedPet({
     name: "Loki",
     exercise_goal_minutes: 60,
   });
-  const nala = await seedE2EPet({
+  const nala = await seedPet({
     name: "Nala",
     sex: "female",
     breed_primary: "Border Collie",
@@ -72,19 +93,35 @@ async function seedTwoPets(): Promise<{ loki: string; nala: string }> {
 }
 
 /**
- * Picks a pet the way a tutor does: from Perfil, through the sheet.
+ * Picks a pet the way a tutor does: from Perfil, by its face in the strip.
  *
- * The switcher lives on one screen, so every switch in this file is three
- * taps and a tab. Driven rather than planted in storage on purpose — the
+ * The switcher lives on one screen, so every switch in this file is a tab and
+ * a tap. Driven rather than planted in storage on purpose — the
  * stored id is `lib/pet.tsx`'s business and the point of these specs is that
  * the screens follow it.
  */
 async function switchTo(page: Page, petId: string) {
-  await page.getByRole("tab", { name: /Perfil/ }).click();
-  await visible(page, "pet-switcher").click();
-  await expect(visible(page, "pet-switcher-sheet")).toBeVisible();
-  await visible(page, `pet-choice-${petId}`).click();
-  await expect(page.getByTestId("pet-switcher-sheet")).toHaveCount(0);
+  const target = petNames.get(petId);
+  if (target === undefined) {
+    throw new Error(
+      `switchTo: pet ${petId} was not seeded through seedPet, so its name is unknown`,
+    );
+  }
+
+  // Found by what every pet's tab ends with, not by whose name it carries:
+  // the helper does not know which dog is active when it starts, and this
+  // survives a third one arriving. It also auto-waits through the moment the
+  // provider has no pet yet and the tab still says "Perfil".
+  await page.getByRole("tab", { name: /su ficha$/ }).click();
+  await visible(page, `pet-face-${petId}`).click();
+
+  // **The exact name, not a pattern.** The tab is the one thing on every screen
+  // that says which dog this is, and an alternation of the two names would
+  // pass with the wrong one in it — the defect this assertion is here for. It
+  // is the only place the tab is watched across a switch, in both directions.
+  await expect(
+    page.getByRole("tab", { name: /su ficha$/ }),
+  ).toHaveAccessibleName(`${target}, su ficha`);
 }
 
 /**
@@ -179,44 +216,187 @@ test("lists both dogs and marks the one on screen", async ({ page }) => {
   await seedSession(page);
   await page.goto("/profile");
 
-  // The row says what pressing it would change, not just whose file this is.
-  const row = page.getByTestId("pet-switcher");
-  await expect(row).toBeVisible();
-  await expect(row).toHaveAttribute(
+  // The strip is the faces themselves: no row to open, so no sheet either.
+  const strip = page.getByTestId("pet-switcher");
+  await expect(strip).toBeVisible();
+  await expect(page.getByTestId("pet-switcher-sheet")).toHaveCount(0);
+
+  // **The dog on screen is not in the strip.** His portrait is 200dp below
+  // and his face is in the tab bar; a third copy of it, ringed to say it was
+  // the one already showing, is the redundancy this strip exists to remove.
+  await expect(page.getByTestId(`pet-face-${loki}`)).toHaveCount(0);
+  await expect(strip.getByText("Otras mascotas")).toBeVisible();
+
+  // Nothing in the strip is selected any more, so these are buttons rather
+  // than radios — the sheet keeps that dialect, because it does list
+  // everyone. Scoped to the strip, not to the page: Perfil's own chips are
+  // radios too, and they are only absent today because every edit section is
+  // closed.
+  await expect(strip.getByRole("radio")).toHaveCount(0);
+  await expect(page.getByTestId(`pet-face-${nala}`)).toHaveAttribute(
     "aria-label",
-    "Cambiar de mascota. Ahora: Loki",
+    "Cambiar a Nala",
   );
 
-  await row.click();
+  // Pressing the other face is the whole switch: one tap, no sheet. And the
+  // group recomposes, which is not a glitch but what "otras" means — the
+  // dog that was on screen takes the slot of the one that just left it.
+  await page.getByTestId(`pet-face-${nala}`).click();
+  await expect(page.getByTestId("profile-title")).toHaveText("Nala");
+  await expect(page.getByTestId(`pet-face-${nala}`)).toHaveCount(0);
+  await expect(page.getByTestId(`pet-face-${loki}`)).toHaveAttribute(
+    "aria-label",
+    "Cambiar a Loki",
+  );
+  await expect(page.getByTestId("pet-switcher-sheet")).toHaveCount(0);
+});
+
+/**
+ * **The strip shares its row with the gear, and that is where it can go
+ * blank.** It has no width of its own: it measures its container and draws
+ * nothing until it has a number. Beside the gear without a `flex-1` wrapper
+ * it shrinks to its content and measures zero — which is refused as a
+ * measure, so no width is ever learnt, no face is ever drawn, and the strip
+ * is simply not there. Nothing throws and nothing stacks; the household just
+ * stops being on screen. Hence a case that asserts the faces and the gear are
+ * both in the row, and that a tap on one of the faces still switches.
+ */
+test("keeps the faces beside the gear, and a tap still switches", async ({
+  page,
+}) => {
+  const { nala } = await seedTwoPets();
+  await seedSession(page);
+  await page.goto("/profile");
+
+  await expect(page.getByTestId("profile-settings")).toBeVisible();
+  // One face, not two: the other dog is the one the page is about.
+  await expect(page.locator('[data-testid^="pet-face-"]')).toHaveCount(1);
+  await expect(page.getByTestId("pet-strip-stack")).toHaveCount(0);
+
+  await page.getByTestId(`pet-face-${nala}`).click();
+  await expect(page.getByTestId("profile-title")).toHaveText("Nala");
+  await expect(page.getByTestId("pet-switcher-sheet")).toHaveCount(0);
+});
+
+test("stacks the faces when they cannot fit, and the stack opens the sheet", async ({
+  page,
+}) => {
+  // Five faces — the sixth dog is the one on screen, which the strip no
+  // longer draws — need 248dp: five 40dp portraits and four 12dp gaps. A
+  // 320dp phone leaves 272 once the gutters are taken, and the strip shares
+  // that row with the gear: 272 less the 48dp control and the 8dp gap is
+  // 216, less the 8dp a touch target overhangs its portrait. All of them
+  // stack, none are left loose.
+  const ids = [await seedPet({ name: "Loki" })];
+  for (const name of ["Nala", "Kira", "Toby", "Luna", "Max"]) {
+    ids.push(await seedPet({ name, sex: "female" }));
+  }
+  await page.setViewportSize({ width: 320, height: 800 });
+  await seedSession(page);
+  await page.goto("/profile");
+
+  const stack = page.getByTestId("pet-strip-stack");
+  await expect(stack).toBeVisible();
+  await expect(stack).toHaveAttribute(
+    "aria-label",
+    "Cambiar de mascota. 6 en casa, ahora Loki",
+  );
+  // All or none: a strip that kept three loose would read as a household of
+  // three.
+  await expect(page.locator('[data-testid^="pet-face-"]')).toHaveCount(0);
+
+  await stack.click();
   await expect(page.getByTestId("pet-switcher-sheet")).toBeVisible();
+  await expect(
+    page.getByTestId("pet-switcher-sheet").getByRole("radio"),
+  ).toHaveCount(6);
 
-  // An exclusive single-select, in the dialect the chips already speak: a
-  // radiogroup of radios, with the state on `aria-checked` because
-  // react-native-web renders the role and drops `accessibilityState`.
-  // Scoped to the sheet, not to the page: Perfil's own chips are radios too,
-  // and they are only absent today because every edit section is closed.
-  const options = page.getByTestId("pet-switcher-sheet").getByRole("radio");
-  await expect(options).toHaveCount(2);
-  await expect(page.getByTestId(`pet-choice-${loki}`)).toHaveAttribute(
-    "aria-checked",
-    "true",
-  );
-  await expect(page.getByTestId(`pet-choice-${nala}`)).toHaveAttribute(
-    "aria-checked",
-    "false",
-  );
-  await expect(page.getByTestId(`pet-choice-${nala}`)).toContainText("Nala");
+  // The sheet is now the only place a pet's name is on screen.
+  await expect(page.getByTestId(`pet-choice-${ids[1]}`)).toContainText("Nala");
 
   // Closing without choosing leaves the file where it was.
   await page.getByTestId("pet-switcher-close").click();
   await expect(page.getByTestId("pet-switcher-sheet")).toBeHidden();
   await expect(page.getByTestId("profile-title")).toHaveText("Loki");
+
+  // And picking from it still changes the file.
+  await stack.click();
+  await expect(page.getByTestId("pet-switcher-sheet")).toBeVisible();
+  await page.getByTestId(`pet-choice-${ids[1]}`).click();
+  await expect(page.getByTestId("pet-switcher-sheet")).toHaveCount(0);
+  await expect(page.getByTestId("profile-title")).toHaveText("Nala");
+});
+
+/**
+ * **The alta reached on purpose has a way out; the one at first run does not.**
+ *
+ * `Añadir otra mascota` opened this screen to a second way of arriving at it,
+ * and the screen had exactly one exit: registering an animal. The X is
+ * governed by the same `another=1` that already told onboarding this visit
+ * was asked for — see the first-run half of this in `onboarding.spec.ts`.
+ */
+/**
+ * **The flight is an explanation, so a tutor who declined explanations by
+ * movement gets the switch without it.**
+ *
+ * Only the negative half is asserted here. The portrait crosses in 260ms and
+ * catching a node that exists for a quarter of a second is a race the suite
+ * would lose on a loaded machine — and the browser is the wrong judge of
+ * motion anyway, which is why this repo verifies animation by recording the
+ * device. What this pins is the promise that cannot be checked by watching:
+ * that the preference turns it off, and that the switch still works when it
+ * does.
+ */
+test("switches without a flight for a tutor who asked for no animation", async ({
+  page,
+}) => {
+  await page.emulateMedia({ reducedMotion: "reduce" });
+  const { nala } = await seedTwoPets();
+  await seedSession(page);
+  await page.goto("/profile");
+
+  await page.getByTestId(`pet-face-${nala}`).click();
+  await expect(page.getByTestId("profile-title")).toHaveText("Nala");
+  await expect(page.getByTestId("avatar-flight")).toHaveCount(0);
+});
+
+test("lets a deliberate alta be abandoned, and asks only once there is something to lose", async ({
+  page,
+}) => {
+  await seedPet({ name: "Loki" });
+  await seedSession(page);
+  await page.goto("/profile");
+
+  // Nothing typed: the X is the whole exit. Putting a question in front of a
+  // tutor who entered by mistake would charge a toll to the one person who
+  // has already said they are leaving.
+  await page.getByTestId("profile-add-pet").click();
+  await expect(page.getByTestId("onboarding-name")).toBeVisible();
+  await page.getByTestId("onboarding-cancel").click();
+  await expect(page.getByTestId("profile-title")).toHaveText("Loki");
+  await expect(page.getByTestId("onboarding-leave")).toHaveCount(0);
+
+  // With a name in the field it asks, and `Seguir aquí` keeps the form and
+  // what was typed into it.
+  await page.getByTestId("profile-add-pet").click();
+  await page.getByTestId("onboarding-name").fill("Nala");
+  await page.getByTestId("onboarding-cancel").click();
+  await expect(page.getByTestId("onboarding-leave")).toBeVisible();
+  await page.getByTestId("onboarding-leave-cancel").click();
+  await expect(page.getByTestId("onboarding-leave")).toHaveCount(0);
+  await expect(page.getByTestId("onboarding-name")).toHaveValue("Nala");
+
+  // And `Salir` leaves, with no pet created.
+  await page.getByTestId("onboarding-cancel").click();
+  await page.getByTestId("onboarding-leave-confirm").click();
+  await expect(page.getByTestId("profile-title")).toHaveText("Loki");
+  await expect(page.locator('[data-testid^="pet-face-"]')).toHaveCount(0);
 });
 
 test("lands on the dog just registered, and the sheet goes back to the other", async ({
   page,
 }) => {
-  const loki = await seedE2EPet({ name: "Loki" });
+  const loki = await seedPet({ name: "Loki" });
   await seedSession(page);
   await page.goto("/");
 
@@ -230,7 +410,7 @@ test("lands on the dog just registered, and the sheet goes back to the other", a
   // when it speaks.
   await expect(page.getByTestId("home-empty")).toContainText("Loki");
 
-  await page.getByRole("tab", { name: /Perfil/ }).click();
+  await page.getByRole("tab", { name: /Loki/ }).click();
   await page.getByTestId("profile-add-pet").click();
   await expect(page.getByTestId("onboarding-name")).toBeVisible();
 
@@ -345,7 +525,7 @@ test("falls back to the remaining dog when the one on screen is deleted", async 
   await expect(page.getByTestId("home-empty")).toContainText("Nala", {
     timeout: 15_000,
   });
-  await page.getByRole("tab", { name: /Perfil/ }).click();
+  await page.getByRole("tab", { name: /Nala/ }).click();
 
   await page.getByTestId("profile-edit-main").click();
   await page.getByTestId("profile-delete").click();
@@ -538,4 +718,98 @@ test("does not replay a close over the other dog's bar", async ({ page }) => {
     "his bar landed after the watch had closed, so a quiet watch here would mean nobody was looking",
   ).toBeLessThan(WATCH_DEADLINE_MS);
   expect(await again).toBe("quiet");
+});
+
+/**
+ * **The third tab is the one place every screen can say whose file this is.**
+ * The bar is on the diary, on Salud and on Perfil, so the dog's name there
+ * answers "which dog am I looking at" without costing a pixel of any of them.
+ *
+ * The seeded pet has no photo, which is how this suite creates all of them —
+ * so the first case also covers the fall to the initial in a 24 dp circle.
+ */
+test("la pestaña del perfil se llama como la mascota activa", async ({
+  page,
+}) => {
+  await seedE2EPet({ name: "Loki" });
+  await seedSession(page);
+  await page.goto("/");
+
+  await expect(page.getByRole("tab", { name: /Loki/ })).toBeVisible({
+    timeout: 15_000,
+  });
+  await expect(page.getByRole("tab", { name: /^Perfil$/ })).toHaveCount(0);
+});
+
+/**
+ * **The ghost is a cache, not an empty bar.** The provider shows the name it
+ * cached on disk before the network answers, so a dog deleted from the other
+ * phone (or a household whose pets are gone) would still be named in the tab
+ * for as long as that cache is believed. Here the cache is planted for the
+ * signed-in tutor — the one case the account check lets through, which is the
+ * dangerous one — and the account has no pets at all.
+ *
+ * **It lands on `/profile`, not `/`.** An empty account sent to `/` goes
+ * straight to onboarding, where the tab bar is not mounted and there would be
+ * nothing to read. Asking for the tab route mounts the bar; Perfil shows its
+ * loading screen for want of a pet, which is irrelevant here.
+ *
+ * The blob is `{ id, name, uid }`, the shape `serializeActivePet` writes in
+ * `lib/pet.tsx` — hand-written here because that module pulls in React
+ * Native, which a Playwright spec cannot import. If the shape drifts the
+ * planted blob stops being read, the ghost never appears and this test passes
+ * for the wrong reason; the unit tests on `parseActivePet` are what pin it.
+ * The uid is taken from the session `seedSession` has just planted.
+ */
+test("sin mascotas la pestaña vuelve a llamarse Perfil", async ({ page }) => {
+  await seedSession(page);
+  await page.addInitScript(() => {
+    const key = Object.keys(window.localStorage).find((k) =>
+      /^sb-.*-auth-token$/.test(k),
+    );
+    const raw = key ? window.localStorage.getItem(key) : null;
+    const uid = raw
+      ? (JSON.parse(raw) as { user: { id: string } }).user.id
+      : null;
+    window.localStorage.setItem(
+      "petfile.pet.v1",
+      JSON.stringify({
+        id: "00000000-0000-4000-8000-000000000000",
+        name: "Loki",
+        uid,
+      }),
+    );
+  });
+  // **The ghost's window is made, not waited for.** It lasts exactly as long
+  // as Supabase takes to answer that there are no pets, and that is a race
+  // this test has to win on every machine it runs on. Measured 03-11-2026:
+  // at four workers it lost one run in three — the only failure in the three
+  // runs, and not one of the frame-timing tests everybody watches. Holding
+  // the list read turns the race into an interval, and costs a second.
+  await page.route(/\/rest\/v1\/pets\b/, async (route) => {
+    if (route.request().method() !== "GET") return route.continue();
+    await new Promise((resolve) => setTimeout(resolve, 1_000));
+    await route.continue();
+  });
+  await page.goto("/profile");
+
+  // **The ghost first, or this test cannot fail for the thing it is named
+  // for.** Both assertions below are negative and both describe the bar
+  // *before* the planted blob is ever read — so on their own they pass with
+  // the whole name cache deleted, and pass again if the hand-written blob
+  // stops parsing, which is precisely the drift the docblock above worries
+  // about. Seeing "Loki" appear is what proves the cache was believed, and
+  // only then does its disappearance mean anything.
+  //
+  // The window is the list request: the disk is read first and the resolve
+  // effect waits for it, so the ghost is always painted — but it lasts only
+  // as long as Supabase takes to answer that there are no pets.
+  await expect(page.getByRole("tab", { name: /Loki/ })).toBeVisible({
+    timeout: 15_000,
+  });
+
+  await expect(page.getByRole("tab", { name: /^Perfil$/ })).toBeVisible({
+    timeout: 15_000,
+  });
+  await expect(page.getByRole("tab", { name: /Loki/ })).toHaveCount(0);
 });

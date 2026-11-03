@@ -47,6 +47,145 @@ test("presents the file rather than a form", async ({ page }) => {
   await expect(page.getByTestId("profile-edit-health")).toBeVisible();
 });
 
+test("the gear is the way to Ajustes", async ({ page }) => {
+  await seedSession(page);
+  await page.goto("/profile");
+
+  // The phone's settings are not the dog's, so they left the file as a
+  // full-width button and became a gear in the header row. It is the only
+  // route there, which is why it is drawn for a one-dog household too.
+  await page.getByTestId("profile-settings").click();
+  await expect(page.getByTestId("settings-title")).toBeVisible();
+});
+
+test("the foot is a row across the page, with one control named Ajustes", async ({
+  page,
+}) => {
+  await seedSession(page);
+  await page.goto("/profile");
+
+  // The shape is what separates a row from the link it replaced: the link was
+  // `self-start` and hugged its label (a couple of hundred px), a row spans the
+  // content width. 80% of the viewport is far above the one and below the
+  // other whatever the gutters are, so it does not restate PAGE_GUTTER.
+  const add = await page.getByTestId("profile-add-pet").boundingBox();
+  expect(add, "profile-add-pet should be visible").not.toBeNull();
+  expect(add!.width).toBeGreaterThan(page.viewportSize()!.width * 0.8);
+
+  // The gear is the only control named Ajustes: the full-width button became
+  // it, and a resurrected one, whatever its caption, makes the count two. The
+  // name is asserted rather than the text because the gear carries the word as
+  // a label, which `getByText` never sees.
+  await expect(
+    page.getByRole("button", { name: "Ajustes", exact: true }),
+  ).toHaveCount(1);
+  await expect(page.getByTestId("profile-settings")).toHaveAccessibleName(
+    "Ajustes",
+  );
+
+  // Deleting stays behind the pencil.
+  await expect(page.getByTestId("profile-delete")).toHaveCount(0);
+  await page.getByTestId("profile-edit-main").click();
+  await expect(page.getByTestId("profile-delete")).toBeVisible();
+});
+
+test("the pencil opens the form and closes it again", async ({ page }) => {
+  await seedSession(page);
+  await page.goto("/profile");
+
+  await page.getByTestId("profile-edit-main").click();
+  await expect(page.getByTestId("profile-name")).toBeVisible();
+
+  // The door stays a door with the form open: it closes the block rather than
+  // disappearing or going inert, both of which take away the control the
+  // tutor just used and leave them hunting for Cancelar.
+  await page.getByTestId("profile-edit-main").click();
+  await expect(page.getByTestId("profile-name")).toHaveCount(0);
+});
+
+/**
+ * **An open form survives the active pet settling underneath it.**
+ *
+ * `ActivePetProvider` starts with no stored choice on a phone that has never
+ * made one and reconciles its `null` to the real id a round trip later. This
+ * screen's read hangs off that id, so the reconciliation re-runs it and the
+ * row comes back while the tutor may be typing into the form built from it.
+ *
+ * **This is a pin, not a regression test, and the difference is worth
+ * stating.** It was written chasing `renaming the dog renames its tab`,
+ * which fails roughly one full-suite run in three with `profile-save` going
+ * disabled — the shape of a form that reset itself. The mechanism above was
+ * the suspect. It is not the culprit: this case passes with and without the
+ * guard that was written against it, including with the second read held
+ * back two seconds to force the order. **So that flake is still
+ * undiagnosed**, and what stays here is only the invariant, now pinned.
+ *
+ * **The tab is the clock.** It reads "Perfil" until the provider has
+ * resolved a row and the dog's name afterwards.
+ */
+test("keeps what is being typed when the active pet settles underneath", async ({
+  page,
+}) => {
+  await seedSession(page);
+
+  // **The race is held open, and then given time to lose.** Three earlier
+  // versions of this test guessed at the ordering and all three passed with
+  // the defect in place, which is the worst thing a regression test can do.
+  // Instrumented, the reason was plain: every read of `pets` lands inside
+  // two seconds of opening the page, and a test needs about 2.3s to get the
+  // form open — so nothing is ever in flight when it types. The suite only
+  // ever failed on a loaded machine, where that order inverts.
+  //
+  // So the reads are stopped rather than delayed, released on the line that
+  // says so, and then given room to do their damage before anything is
+  // asserted. The wait is for an absence, which is the one thing a fixed
+  // one is right for.
+  let release: () => void = () => {};
+  const held = new Promise<void>((resolve) => {
+    release = resolve;
+  });
+  let reads = 0;
+  await page.route(/\/rest\/v1\/pets\b/, async (route) => {
+    if (++reads > 1) await held;
+    await route.continue();
+  });
+
+  await page.goto("/profile");
+
+  await page.getByTestId("profile-edit-main").click();
+  await page.getByTestId("profile-name").fill("Lokita");
+
+  release();
+  await page.waitForTimeout(2500);
+
+  await expect(page.getByTestId("profile-name")).toHaveValue("Lokita");
+  // And the save it would have disabled is still pressable — which is the
+  // shape the defect took in the suite: `profile-save` enabled, then not.
+  await expect(page.getByTestId("profile-save")).toBeEnabled();
+});
+
+test("renaming the dog renames its tab", async ({ page }) => {
+  await seedSession(page);
+  await page.goto("/profile");
+
+  await page.getByTestId("profile-edit-main").click();
+  await page.getByTestId("profile-name").fill("Lokita");
+  await page.getByTestId("profile-save").click();
+
+  // The tab is drawn from `useActivePet`, which knows nothing about a write
+  // made on this screen: without the `refresh()` that follows the save it
+  // keeps saying "Loki" under a file that says "Lokita".
+  //
+  // The same 15 s its two siblings in `e2e/pets.spec.ts` wait, and for the
+  // same reason: this waits on `refresh()` → `listMyPets` → signing the
+  // photo, two round trips Supabase does not always make inside Playwright's
+  // default five seconds. The shorter deadline here was an oversight, not a
+  // statement about this assertion being cheaper.
+  await expect(page.getByRole("tab", { name: /Lokita/ })).toBeVisible({
+    timeout: 15_000,
+  });
+});
+
 test("invites the tutor only while something is missing", async ({ page }) => {
   await seedSession(page);
   await page.goto("/profile");
@@ -178,8 +317,15 @@ test("takes the photo away again", async ({ page }) => {
   await page.getByTestId("avatar-editor-remove").click();
 
   // Back to the initial, which is a complete answer rather than a gap.
+  //
+  // **The photo's absence is the half that carries the assertion.** The
+  // letter is drawn under every portrait now, cached photo or none, so
+  // asking only whether it is there would pass with the picture still on
+  // top of it.
+  await expect(page.getByTestId("profile-avatar-image")).toHaveCount(0);
   await expect(page.getByTestId("profile-avatar-initial")).toBeVisible();
   await page.reload();
+  await expect(page.getByTestId("profile-avatar-image")).toHaveCount(0);
   await expect(page.getByTestId("profile-avatar-initial")).toBeVisible();
 });
 
@@ -458,7 +604,8 @@ test("keeps every control on the 48dp floor here too", async ({ page }) => {
     // The door to a second sheet, at the foot of the screen. It arrived with
     // the switcher and was the one control on this screen nothing measured.
     "profile-add-pet",
-    "profile-signout",
+    // The gear in the header row, which nothing measured when it arrived.
+    "profile-settings",
   ]);
 
   await page.getByTestId("profile-edit-main").click();

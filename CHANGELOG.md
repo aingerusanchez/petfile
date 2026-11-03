@@ -18,6 +18,174 @@ Las versiones 0.3.0 y 0.4.x se anotan **en retrospectiva**: ese trabajo entró a
 `main` en un solo merge, antes de que este fichero existiera. De 0.5.0 en
 adelante cada entrada corresponde a lo que se construyó bajo ese número.
 
+## [v0.29.1] — 2026-11-03
+
+### Arreglado
+
+- **Lo que estuvieras escribiendo en la ficha podía borrarse solo.** Al abrir
+  Perfil, el móvil tarda una llamada en saber a qué perro está atendiendo:
+  arranca sin respuesta y la tiene un momento después. Esa respuesta volvía a
+  leer la ficha, y la lectura rehacía el formulario con lo que hay guardado,
+  llevándose por delante lo tecleado hasta ese momento. Pasaba solo si
+  empezabas a escribir en los dos primeros segundos, que es justo lo que hace
+  quien abre la pantalla sabiendo a qué va.
+
+  Releer sigue estando bien; rehacer el formulario alrededor no. Ahora solo se
+  rehace cuando cambia el perro de verdad, que es cuando el formulario ya no
+  es del mismo animal.
+
+## [v0.29.0] — 2026-10-29
+
+Lo que salió de usar v0.28.1 en el móvil durante la tarde. Casi todo son
+cosas que el navegador no enseña.
+
+### Nuevo
+
+- **La cara que tocas vuela hasta el retrato.** Cambiar de perro mueve todos
+  los valores de la página a la vez y más rápido de lo que se pueden leer, así
+  que un toque contestado al instante se leía como un toque que no hizo nada.
+  Ahora la cara pulsada se convierte en el retrato, a la vista, en 260 ms.
+
+  **No se añade ni un milisegundo de espera**: los datos ya estaban ahí, lo
+  único que faltaba era que el cambio se explicara. La alternativa —un
+  esqueleto con una pausa simulada— contesta «¿ha cambiado algo?» con
+  «espera», que es justo lo que esta pantalla no pide. Quien tenga activado
+  «menos movimiento» no ve vuelo: ve el cambio como antes.
+
+### Arreglado
+
+- **Las fotos dejaban de estar en caché cada vez que cambiabas de perro.** La
+  app volvía a firmar todas las fotos en cada recarga, y una URL firmada nueva
+  es, para el teléfono, una imagen que no ha visto nunca: la descargaba otra
+  vez y mientras tanto enseñaba la inicial. Se veía como un parpadeo foto →
+  inicial → foto en la franja, en el retrato y en la pestaña. Pasaba en los
+  dos sitios que firman, y los dos reutilizan ahora la firma que ya tienen
+  mientras siga siendo válida. De paso, cada cambio de mascota se ahorra una
+  llamada al servidor por cada cara.
+
+- **El engranaje había quedado 9,8 dp por encima de las caras.** La franja
+  creció al ganar su rótulo en v0.28.1 y el engranaje se seguía centrando
+  contra el bloque entero. Medido en el teléfono: ahora los dos comparten
+  exactamente la misma línea.
+
+- **Una edad aproximada ya no se come la etapa.** «alrededor de un año ·
+  Adoles…» se quedaba sin sitio. Ahora dice «Un año»: el número en letra ya
+  decía que el mes es una suposición, y «alrededor de» lo repetía por trece
+  caracteres. Y empieza en mayúscula, que es lo que faltaba al lado de las
+  edades exactas, que empiezan por una cifra.
+
+### Cambiado
+
+- **El lápiz de editar pasa a gris.** Estaba en el color de acento y discutía
+  con el engranaje sobre cuál de los dos es la acción de la pantalla. No se
+  diferencian en importancia sino en sujeto: el lápiz actúa sobre el perro
+  cuya ficha estás leyendo, el engranaje te lleva a los ajustes del teléfono.
+  Ninguno de los dos es _la_ acción, así que ninguno se queda el color que lo
+  afirmaría.
+
+## [v0.28.1] — 2026-10-29
+
+Cuatro cosas vistas usando v0.28.0 el mismo día que salió, tres de ellas en
+el teléfono y una al leer la pantalla de alta.
+
+### Arreglado
+
+- **La foto tardaba en aparecer y dejaba un círculo vacío.** Una imagen que
+  todavía se está descargando no dibuja nada, así que el hueco quedaba en
+  blanco — que no es ninguna de las dos respuestas que un avatar da. Medido en
+  un arranque en frío: unos 700 ms con la cara de la pestaña vacía mientras el
+  nombre de al lado ya era correcto, porque el enlace firmado había llegado y
+  sus bytes no. Ahora la inicial se queda debajo hasta que la foto llega.
+  Afecta a los cuatro sitios donde hay un avatar.
+
+- **La app daba por supuesto que tu compi es un perro.** «No hemos podido
+  encontrar a tu perro» era la única frase que afirmaba la especie, y lo hacía
+  en un mensaje de error, que es el peor sitio para suponer nada.
+
+### Cambiado
+
+- **La franja de arriba enseña solo a las _otras_ mascotas.** Con el perro
+  activo dentro, su cara salía tres veces en la misma pantalla: en la franja
+  con su aro, en el retrato justo debajo y en la pestaña. El retrato y la
+  pestaña ya dicen de quién es la ficha, más grandes y desde cualquier sitio.
+  Ahora la franja lleva un rótulo, «Otras mascotas», y las caras de los demás:
+  una cara suelta sin nada que la nombre no se lee como un conmutador, y el
+  rótulo convierte lo único raro —que el grupo cambie al tocar una cara— en lo
+  que la palabra «otras» ya promete.
+
+### Nuevo
+
+- **El alta de una mascota tiene salida.** Desde que se llega a ella por
+  «Añadir otra mascota» y no solo al empezar, se podía entrar sin querer y la
+  única forma de salir era registrar un animal. Ahora hay una X arriba a la
+  derecha, y solo cuando has entrado a propósito: en el primer alta no hay a
+  dónde ir. Pregunta únicamente si has escrito algo — entrar por error es el
+  caso para el que existe, y ese caso tiene el formulario vacío.
+
+## [v0.28.0] — 2026-10-29
+
+Perfil estaba construido para una casa con un perro y se le habían ido
+colgando controles encima. Esta versión lo reordena para la casa que hay:
+las fichas se ven, la edición se recoge detrás de un lápiz, y lo que era de
+la app y no del animal se va a Ajustes.
+
+### Nuevo
+
+- **La casa se ve en caras.** Arriba de Perfil estaban la foto del perro y,
+  justo debajo, una fila con _esa misma foto_ y un chevrón para cambiar de
+  ficha: el mismo avatar dos veces en 200 dp de pantalla. Ahora hay una
+  franja con la cara de cada animal de la casa, la que estás mirando
+  marcada, y se cambia tocando la que quieras. Son caras de 40 dp con 12 de
+  separación, en un área de toque de 48 — cuatro entran en una pantalla de
+  320 dp y cinco en una de 390. **Cuando no caben, las que sobran se apilan**
+  en un montón que abre la hoja de selección de siempre, así que la franja no
+  crece con el número de perros ni esconde a ninguno.
+
+- **La pestaña de Perfil lleva al perro.** En su sitio había una silueta
+  genérica y la palabra «Perfil», que con dos animales no dice a cuál vas.
+  Ahora lleva su cara en 24 dp, con un aro Aqua cuando es la pestaña activa,
+  y su nombre debajo. Para quien usa el lector de pantalla, la pestaña se
+  anuncia como «Loki, su ficha».
+
+- **Tu cuenta, en Ajustes.** Al final de Ajustes aparece con qué cuenta de
+  Google entraste. La app habla todo el rato del animal y en ninguna parte
+  decía quién eres tú, que es justo lo que quieres comprobar antes de
+  compartir una ficha o cuando el teléfono lo coge el otro tutor.
+
+### Cambiado
+
+- **Editar la ficha es un lápiz, no un botón.** «Editar datos de Loki» ocupaba
+  una línea entera debajo de la raza y la edad, que no llenan el ancho de la
+  pantalla. El lápiz se va al lado del nombre, donde sobraba sitio, y dice en
+  voz alta cuál de las dos cosas hace según esté la ficha abierta o cerrada.
+  **«Borrar esta ficha» no se mueve**: sigue detrás de la puerta de edición,
+  que es donde debe estar lo que no tiene vuelta atrás.
+
+- **El pie de Perfil deja de hablar en acento.** «Añadir otra mascota» y las
+  demás salidas eran enlaces del color de la acción primaria, compitiendo por
+  la mirada con lo único que la mayoría va a pulsar ahí. Ahora son filas de
+  navegación, con la forma que ya tiene el resto de la app para «esto lleva a
+  otro sitio».
+
+- **«Cerrar sesión» se ha ido a Ajustes.** Estaba al pie de la ficha del
+  perro, que es el último lugar donde buscarlo y un sitio incómodo donde
+  encontrarlo por accidente.
+
+### Arreglado
+
+- **La foto dejaba de verse al volver a la app.** El enlace con el que se
+  descarga está firmado y caduca a la hora, así que un teléfono que se queda
+  con Petfile abierto en segundo plano toda la mañana volvía con el hueco de
+  la foto vacío hasta recargar la pantalla. Ahora la firma se renueva al
+  volver al primer plano, sin alargar la caducidad: el enlace sigue durando lo
+  mismo, simplemente se pide otro cuando hace falta.
+
+- **Un perro borrado desde el otro móvil dejaba la pantalla en blanco.** El
+  teléfono guarda cuál es la ficha que estás mirando; si esa ficha ya no
+  existe porque la borró el otro tutor, el identificador guardado no
+  correspondía a nada y Perfil no sabía qué enseñar. Ahora se reconcilia con
+  las que quedan.
+
 ## [v0.27.1] — 2026-10-28
 
 Cuatro cosas que se vieron usando v0.27.0 el primer día, más una quinta que
