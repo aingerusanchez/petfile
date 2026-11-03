@@ -1,0 +1,347 @@
+import { createClient, type SupabaseClient } from "@supabase/supabase-js";
+
+import { E2E_GUEST_ACCOUNTS } from "./accounts";
+import { e2eOwner } from "./auth";
+
+/**
+ * The other person.
+ *
+ * Everything `compartir la ficha` describes happens between two accounts, so
+ * proving that a sitter *cannot* do something needs a second signed-in user
+ * rather than a second browser context: the rule lives in a policy, and a
+ * policy only answers a request that carries somebody's token. This module is
+ * that second token, plus the two RPCs that are the only way a `pet_owners`
+ * row is ever written.
+ *
+ * **It mirrors `e2e/auth.ts` deliberately, line for line where it can.** Same
+ * `TEST_PARALLEL_INDEX` lookup, same one-sign-in-per-worker cache, same exact
+ * allow-list refusal before anything is written. The guests are a separate
+ * list in `e2e/accounts.ts` and not two more worker accounts, because
+ * `resetE2EPets()` deletes every pet its account owns: a guest that were also
+ * somebody's worker account would have its seed deleted mid-test, and it
+ * would surface as failures in specs that have nothing to do with sharing.
+ *
+ * **Nothing here throws on a refused call.** The wrappers hand back
+ * PostgREST's `{ data, error }` untouched, because half of what this suite
+ * asserts is that a call *fails* — a helper that threw would turn the
+ * interesting half of the matrix into try/catch noise.
+ */
+
+const url = process.env.EXPO_PUBLIC_SUPABASE_URL;
+const anonKey = process.env.EXPO_PUBLIC_SUPABASE_KEY;
+
+/**
+ * Which guest this process invites.
+ *
+ * `TEST_PARALLEL_INDEX` and not `TEST_WORKER_INDEX`, for the reason
+ * `e2e/auth.ts` records: the latter keeps counting when a worker is replaced
+ * after a crash, so a long run walks off the end of the list — or lands on an
+ * account another worker is still using.
+ */
+const workerIndex = Number(process.env.TEST_PARALLEL_INDEX ?? 0);
+const guest = E2E_GUEST_ACCOUNTS.at(workerIndex);
+const emailVar = guest?.emailVar ?? "E2E_GUEST_EMAIL";
+const passwordVar = guest?.passwordVar ?? "E2E_GUEST_PASSWORD";
+const { email, password } = guest?.values() ?? {};
+
+/**
+ * Whether this worker has a guest to invite.
+ *
+ * A checkout without guests runs the whole suite but the sharing specs, which
+ * skip and say why — the `!ready` shape `eventsTableExists()` already uses.
+ * Only names are read, never values, and nothing from `.env` is printed.
+ */
+export function guestConfigured(): boolean {
+  return Boolean(url && anonKey && guest && email && password);
+}
+
+/** Why they skipped, named precisely enough to act on. */
+export function guestSkipReason(): string {
+  return (
+    `Worker ${workerIndex} has no guest account: set ${emailVar} / ` +
+    `${passwordVar} in .env (see docs/supabase-setup.md). The sharing specs ` +
+    "need two signed-in people, so they cannot run with one."
+  );
+}
+
+/**
+ * Refuse to touch anything but this worker's own throwaway guest.
+ *
+ * The same exact allow-list as `e2e/auth.ts`, never a prefix or a pattern, and
+ * for the same reason: a guest's account is written to — it is handed access
+ * to a pet, it writes an entry, it has that access withdrawn — so a mistyped
+ * `.env` here plants rows in a real person's records and then takes them away
+ * again.
+ */
+function requireGuestAccount(what: string): void {
+  if (guest === undefined) {
+    throw new Error(
+      `Refusing to ${what}: worker ${workerIndex} has no guest in the ` +
+        `allow-list, which names ${E2E_GUEST_ACCOUNTS.length}. Lower ` +
+        "E2E_WORKERS, or add the account in e2e/accounts.ts and in .env.",
+    );
+  }
+  if (email !== guest.expected) {
+    throw new Error(
+      `Refusing to ${what}: ${emailVar} is not this worker's dedicated guest ` +
+        `account (${guest.expected}). The sharing specs grant it access to a ` +
+        "pet and write entries as it — check your .env.",
+    );
+  }
+}
+
+type Guest = { client: SupabaseClient; userId: string };
+
+async function authenticateGuest(): Promise<Guest> {
+  requireGuestAccount("sign a guest in");
+  if (!url || !anonKey || !email || !password) {
+    throw new Error(
+      `Missing EXPO_PUBLIC_SUPABASE_URL, EXPO_PUBLIC_SUPABASE_KEY, ` +
+        `${emailVar} or ${passwordVar} (worker ${workerIndex}'s guest). ` +
+        "See docs/supabase-setup.md.",
+    );
+  }
+
+  const client = createClient(url, anonKey);
+  const { data, error } = await client.auth.signInWithPassword({
+    email,
+    password,
+  });
+  if (error || !data.session) {
+    throw new Error(
+      `E2E guest sign-in failed for ${guest?.expected ?? emailVar} ` +
+        `(worker ${workerIndex}, ${emailVar} / ${passwordVar}): ` +
+        `${error?.message ?? "no session returned"}. Supabase answers ` +
+        '"Invalid login credentials" both for an account that does not exist ' +
+        "and for a wrong password, so check both.",
+    );
+  }
+
+  return { client, userId: data.session.user.id };
+}
+
+/**
+ * One guest sign-in per worker, reused by every test.
+ *
+ * Same cache and same reason as `e2e/auth.ts`: a worker is one process, and
+ * authenticating per test is what trips Supabase's auth rate limit and fails
+ * the suite for something that has nothing to do with the app. A rejected
+ * promise is cleared rather than left in the cache, so one blip does not kill
+ * the worker.
+ */
+let signedIn: Promise<Guest> | null = null;
+
+export function signInGuest(): Promise<Guest> {
+  signedIn ??= authenticateGuest().catch((cause: unknown) => {
+    signedIn = null;
+    throw cause;
+  });
+  return signedIn;
+}
+
+/** The three levels that can be handed out, plus the one that cannot. */
+export type PetRole = "owner" | "tutor" | "sitter" | "relative";
+
+/**
+ * Hand an account access to a pet, or change the access it already has.
+ *
+ * One function for all three, because §7 of the spec makes extending an
+ * access, changing a role and correcting it the same operation: the RPC is an
+ * upsert and there is no separate "edit".
+ *
+ * `owner` is in `PetRole` on purpose. It is not grantable, and a test has to
+ * be able to say so.
+ */
+export function grantPetAccess(
+  client: SupabaseClient,
+  args: {
+    petId: string;
+    userId: string;
+    role: PetRole;
+    expiresAt?: string | null;
+  },
+) {
+  return client.rpc("grant_pet_access", {
+    p_pet_id: args.petId,
+    p_user_id: args.userId,
+    p_role: args.role,
+    p_expires_at: args.expiresAt ?? null,
+  });
+}
+
+/** Take the access away. The entries that account wrote stay (§9). */
+export function revokePetAccess(
+  client: SupabaseClient,
+  args: { petId: string; userId: string },
+) {
+  return client.rpc("revoke_pet_access", {
+    p_pet_id: args.petId,
+    p_user_id: args.userId,
+  });
+}
+
+// ---------------------------------------------------------------------------
+// Whether the database has the sharing migrations yet
+// ---------------------------------------------------------------------------
+
+/**
+ * `0008` creates both functions and grants them to nobody; `0009` issues the
+ * two `grant execute` lines along with the role-aware policies. Between the
+ * two, and before either, `e2e/sharing-policies.spec.ts` cannot run — so it
+ * skips and says which half is missing, the way the day view's specs skip on
+ * `eventsTableExists()`, and lights up by itself when `0009` lands without
+ * anybody editing a spec.
+ *
+ * **The probe is a call that must be refused.** Every argument is null, so a
+ * function that is present and callable reaches its `p_pet_id is null` guard
+ * and answers `22023`. Nothing is written and nothing is read; the call is
+ * side-effect-free by construction rather than by care.
+ */
+type Readiness = { ready: boolean; why: string };
+
+/**
+ * The only answer that means "applied, granted, and running its own body".
+ *
+ * **It couples to the order of the guards in `0008`**, and both functions
+ * carry a comment saying so: no refusal that raises `42501` may be inserted
+ * above the `p_pet_id is null` check, or a working function reads here as an
+ * ungranted one and five specs skip in silence.
+ */
+const READY = "22023";
+
+/**
+ * The codes that mean "the migrations are not in this database yet", and
+ * nothing else is on the list.
+ *
+ *   * `PGRST202` — PostgREST looked for the function in its schema cache and
+ *     did not find it. This is what an unapplied `0008` answers, measured.
+ *   * `42883` — Postgres's own `undefined_function`. PostgREST normally
+ *     answers for itself before the statement reaches the database, so this
+ *     arrives only when the cache is stale in the other direction: the
+ *     function is listed and no longer exists. It means the same thing and it
+ *     comes from the database rather than from the cache, which is exactly
+ *     why `eventsTableExists` carries `42P01` beside `PGRST205`.
+ *
+ * `42501` is handled separately below and deliberately not here, because it
+ * is the one code that can arrive for two opposite reasons.
+ */
+const NOT_APPLIED = new Set(["PGRST202", "42883"]);
+
+/** One retry, far enough apart to outlast a blip and short enough to not stall. */
+const PROBE_RETRY_PAUSE_MS = 750;
+
+function pause(ms: number): Promise<void> {
+  return new Promise((resolve) => setTimeout(resolve, ms));
+}
+
+async function probeOne(
+  client: SupabaseClient,
+  name: string,
+  args: Record<string, null>,
+): Promise<Readiness> {
+  const { error } = await client.rpc(name, args);
+
+  if (!error) {
+    throw new Error(
+      `${name} accepted a call with every argument null instead of refusing ` +
+        "it. The readiness probe depends on that refusal, and a function " +
+        "that does not refuse it is a defect in 0008, not a reason to skip.",
+    );
+  }
+
+  if (error.code === READY) return { ready: true, why: "" };
+
+  if (NOT_APPLIED.has(error.code)) {
+    return {
+      ready: false,
+      why: `supabase/migrations/0008_sharing_grants.sql is not applied (${name}: ${error.code})`,
+    };
+  }
+
+  // **`42501` means two opposite things, so the message decides which.**
+  // Postgres raises it for a missing EXECUTE privilege — which is precisely
+  // the `0008`-applied-`0009`-pending state this probe exists to recognise —
+  // and `0008`'s own guards raise it for "you may not". The wording matched
+  // here is Postgres's and not this project's, and it is used only to make
+  // the skip narrow: a `42501` that is not a privilege failure falls through
+  // to the throw below rather than being read as a missing migration. If that
+  // wording ever changes, this fails loudly, which is the right direction.
+  if (
+    error.code === "42501" &&
+    /permission denied for function/i.test(error.message)
+  ) {
+    return {
+      ready: false,
+      why: `${name} exists but is not granted to authenticated yet; supabase/migrations/0009_role_aware_policies.sql issues that grant`,
+    };
+  }
+
+  throw new Error(
+    `${name} answered ${error.code}: ${error.message}. That is neither a ` +
+      "refusal from its own body nor one of the codes that mean the " +
+      "migration is missing, so this file's tests can be neither run nor " +
+      "honestly skipped.",
+  );
+}
+
+/**
+ * Whether `e2e/sharing-policies.spec.ts` can run.
+ *
+ * **It does not swallow a real failure, and that is not a precaution but a
+ * defect this repository has already paid for.** `eventsTableExists` used to
+ * be `return !error`, so a network blip or an auth rate limit read as "the
+ * migration is missing" and silently skipped every guarded test in its file —
+ * measured the same day, eight skipped and then fifteen passed with no change
+ * to the code in between. A green run with tests missing from it reads as a
+ * green run. So only the codes listed above mean "not applied", anything else
+ * retries once and then **throws**, and a half-applied pair — one function
+ * callable and the other not — throws too rather than guessing.
+ *
+ * Returns the reason as well as the answer, which is where it departs from
+ * `eventsTableExists`'s plain boolean: there are two ways to be not-ready
+ * here, they are fixed by pasting two different files, and the skip line is
+ * where the next person finds out which.
+ */
+export async function sharingReady(): Promise<Readiness> {
+  let lastFailure = "no attempt completed";
+
+  for (const attempt of [1, 2]) {
+    try {
+      const { client } = await e2eOwner();
+      const grant = await probeOne(client, "grant_pet_access", {
+        p_pet_id: null,
+        p_user_id: null,
+        p_role: null,
+        p_expires_at: null,
+      });
+      const revoke = await probeOne(client, "revoke_pet_access", {
+        p_pet_id: null,
+        p_user_id: null,
+      });
+
+      // Both arrive in one migration and are granted by two adjacent lines,
+      // so disagreement is somebody having applied half of something. Said
+      // out loud rather than resolved by taking the pessimistic one, because
+      // the pessimistic one is a skip and a skip is how this goes quiet.
+      if (grant.ready !== revoke.ready) {
+        throw new Error(
+          "grant_pet_access and revoke_pet_access disagree about whether " +
+            `they are callable (${grant.why || "ready"} / ` +
+            `${revoke.why || "ready"}).`,
+        );
+      }
+
+      return grant;
+    } catch (cause) {
+      lastFailure = cause instanceof Error ? cause.message : String(cause);
+    }
+    if (attempt === 1) {
+      await pause(PROBE_RETRY_PAUSE_MS);
+    }
+  }
+
+  throw new Error(
+    "Could not tell whether the sharing migrations are applied, so this " +
+      `file's tests can be neither run nor honestly skipped: ${lastFailure}`,
+  );
+}

@@ -134,6 +134,25 @@ export function forgetE2ESession(): void {
   signedIn = null;
 }
 
+/**
+ * This worker's own account, signed in, for a helper that lives elsewhere.
+ *
+ * `e2e/sharing.ts` needs both halves: a client to call `grant_pet_access` with
+ * — the pet's opener is the only account that may — and the opener's own
+ * `user_id`, which is the one value the "nobody changes themselves" rule can
+ * be tested against. It goes through the cache above rather than signing in
+ * again, for the reason the cache exists: a second session per worker is a
+ * second sign-in per worker, and the rate limit is what made this module stop
+ * authenticating per test.
+ */
+export async function e2eOwner(): Promise<{
+  client: SignedIn["client"];
+  userId: string;
+}> {
+  const { client, session } = await signInE2EUser();
+  return { client, userId: session.user.id };
+}
+
 export async function seedSession(page: Page): Promise<void> {
   const { session, url: supabaseUrl } = await signInE2EUser();
 
@@ -147,36 +166,61 @@ export async function seedSession(page: Page): Promise<void> {
 }
 
 /**
- * Deletes every pet owned by the e2e account, so onboarding tests start from
- * a clean slate on every run instead of accumulating duplicate rows.
+ * Deletes every pet this worker's account **opened**, so onboarding tests
+ * start from a clean slate on every run instead of accumulating duplicate
+ * rows.
  *
- * Uses the ordinary publishable key (never the privileged admin key). The
- * "pets deletable by their owners" RLS policy (Task 3's migration) means
- * this can only ever touch rows owned by the signed-in e2e account.
- * `pet_owners` rows cascade from `pets` on delete, so no orphaned
- * membership rows are left behind. Storage does **not** cascade, so the
- * pets' photo objects are removed here first.
+ * Uses the ordinary publishable key (never the privileged admin key).
+ * `pet_owners` rows cascade from `pets` on delete, so no orphaned membership
+ * rows are left behind. Storage does **not** cascade, so the pets' photo
+ * objects are removed here first.
+ *
+ * **"Opened", not "can see", and that distinction arrives with
+ * `0008_sharing_grants.sql`.** This used to delete every pet the account
+ * could reach and call that "owned", which was the same set only because
+ * nothing could create a membership on somebody else's pet. The sharing
+ * functions are exactly the thing that can, and the delete policy on `pets`
+ * still asks `is_pet_owner()` — row existence — until `0009` rewrites it. So
+ * the day a spec grants this worker's account access to a guest's pet to
+ * assert something about it, the unscoped version would delete that pet
+ * between tests. It is the same hazard `E2E_GUEST_ACCOUNTS` was split out of
+ * `E2E_ACCOUNTS` to avoid, reappearing from the other side, and it would
+ * surface as a missing element in a spec with nothing to do with sharing.
+ *
+ * Scoped by reading this account's own `owner` memberships, which `0008`'s
+ * widened read policy does not change: the filter names `user_id` explicitly
+ * rather than relying on what the policy happens to hide.
  */
 export async function resetE2EPets(): Promise<void> {
   // Defence in depth: this is an unconditional delete of every pet the
-  // credentialed account can see. RLS scopes it to that account, so a
+  // credentialed account opened. RLS scopes it to that account on top, so a
   // misconfigured `.env` pointing this worker's address at a real user would
   // silently destroy that user's real pet records.
   requireTestAccount("reset pets");
 
-  const { client } = await signInE2EUser();
+  const { client, session } = await signInE2EUser();
+
+  const { data: memberships, error: membershipError } = await client
+    .from("pet_owners")
+    .select("pet_id")
+    .eq("user_id", session.user.id)
+    .eq("role", "owner");
+  if (membershipError) {
+    throw new Error(
+      `Failed to list e2e pets to reset: ${membershipError.message}`,
+    );
+  }
+  const petIds = (memberships ?? []).map((row) => row.pet_id as string);
+  if (petIds.length === 0) return;
 
   // Storage first, because the paths are derived from the pet ids and those
   // are about to be gone. A photo the suite uploaded is data the suite
   // created, and deleting the row would leave the object behind as litter in
   // a bucket nothing else cleans. The folder is listed rather than read from
   // `photo_url`, so a half-finished upload is collected too.
-  const { data: pets } = await client.from("pets").select("id");
-  for (const pet of pets ?? []) {
-    const { data: files } = await client.storage
-      .from("pet-photos")
-      .list(pet.id);
-    const paths = (files ?? []).map((file) => `${pet.id}/${file.name}`);
+  for (const petId of petIds) {
+    const { data: files } = await client.storage.from("pet-photos").list(petId);
+    const paths = (files ?? []).map((file) => `${petId}/${file.name}`);
     if (paths.length > 0) {
       const { error: storageError } = await client.storage
         .from("pet-photos")
@@ -189,7 +233,7 @@ export async function resetE2EPets(): Promise<void> {
     }
   }
 
-  const { error } = await client.from("pets").delete().not("id", "is", null);
+  const { error } = await client.from("pets").delete().in("id", petIds);
   if (error) {
     throw new Error(`Failed to reset e2e pets: ${error.message}`);
   }
