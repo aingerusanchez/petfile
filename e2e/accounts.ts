@@ -51,3 +51,29 @@ export function configuredAccounts(): number {
   });
   return gap === -1 ? E2E_ACCOUNTS.length : gap;
 }
+
+/**
+ * How many workers to run when nobody asked for a number.
+ *
+ * **Two ceilings, and the lower one wins.** The accounts are the correctness
+ * ceiling: `resetE2EPets()` deletes every pet its account owns, so two workers
+ * sharing one would corrupt each other. The machine is the honesty ceiling —
+ * 17 of the day view's tests measure animation frames and durations, and a
+ * worker that is not getting real CPU reports a frame that moved because the
+ * box was busy, not because the code changed. That failure is intermittent,
+ * which is the kind that gets rerun instead of read.
+ *
+ * **One worker per two logical processors**, which also leaves room for the
+ * Metro server every worker shares and for the OS. A 2-core runner therefore
+ * runs in series and passes, rather than thrashing and reporting it as flaky
+ * tests somewhere unrelated — the same reasoning as the accounts clamp above,
+ * applied to the other resource.
+ *
+ * It is a floor on surprise rather than a guarantee: a container with a CPU
+ * quota can still report the host's processors, depending on the runtime. An
+ * explicit `E2E_WORKERS` is the answer wherever the runner knows better than
+ * Node does, and it is honoured or refused, never quietly lowered.
+ */
+export function defaultWorkers(accounts: number, parallelism: number): number {
+  return Math.max(1, Math.min(accounts, Math.floor(parallelism / 2)));
+}

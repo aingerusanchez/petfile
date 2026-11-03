@@ -74,7 +74,7 @@
     "preset": "jest-expo",
     "testPathIgnorePatterns": [
       "/node_modules/",
-      "/e2e/",
+      "<rootDir>/e2e/.*\\.spec\\.ts$",
       "<rootDir>/.claude/"
     ],
     "setupFilesAfterEnv": [

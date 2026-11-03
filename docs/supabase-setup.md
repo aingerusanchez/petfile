@@ -87,9 +87,13 @@ needs its account to have no pets at all — both server-side, so no browser-con
 isolation reaches them. Running workers in parallel therefore needs one account each,
 and the worker count is capped at the accounts `.env` carries.
 
-**Two workers is the default**, because it runs the suite in about 9 minutes against
-16.5 on one. Only the first account filled in is fine: the run drops to one worker and
-prints a line saying why. What is refused outright is an explicit `E2E_WORKERS` higher
+**The default is the lower of two ceilings**: one worker per account, and one worker
+per two logical processors. Two workers run the suite in about 9 minutes against 16.5
+on one, so the saving is not left as an opt-in — but a CI runner with four threads
+takes two workers and one with two threads runs in series, without anybody having to
+remember to configure it. Every run prints one line naming the number and both
+ceilings. Only the first account filled in is fine: the run drops to one worker and
+says so in that same line. What is refused outright is an explicit `E2E_WORKERS` higher
 than the number of accounts — that number was chosen rather than defaulted to, and two
 workers sharing one account would race the delete in silence.
 

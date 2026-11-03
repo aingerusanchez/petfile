@@ -1,7 +1,9 @@
 import { defineConfig, devices } from "@playwright/test";
 import dotenv from "dotenv";
 
-import { configuredAccounts } from "./e2e/accounts";
+import os from "node:os";
+
+import { configuredAccounts, defaultWorkers } from "./e2e/accounts";
 
 dotenv.config();
 
@@ -21,16 +23,14 @@ dotenv.config();
  *
  * Measured 2026-10-29: 16.5 min on one worker against a mean 9.1 on two. A
  * saving that has to be remembered is a saving half the runs don't get, which
- * is why 2 is the default rather than an opt-in.
+ * is why the default is as high as the box allows rather than an opt-in — and
+ * why the box, not a constant, is what sets it. See `defaultWorkers`.
  */
-const DEFAULT_WORKERS = 2;
-
 const accounts = configuredAccounts();
+const parallelism = os.availableParallelism();
+const allowed = defaultWorkers(accounts, parallelism);
 const requested = process.env.E2E_WORKERS;
-const workers =
-  requested === undefined
-    ? Math.max(1, Math.min(DEFAULT_WORKERS, accounts))
-    : Number(requested);
+const workers = requested === undefined ? allowed : Number(requested);
 
 if (requested !== undefined) {
   if (!Number.isInteger(workers) || workers < 1) {
@@ -41,20 +41,33 @@ if (requested !== undefined) {
   if (workers > accounts) {
     throw new Error(
       `E2E_WORKERS=${workers} but .env configures ${accounts} e2e account(s). ` +
-        "Add E2E_EMAIL_2 / E2E_PASSWORD_2 (see docs/supabase-setup.md) or lower E2E_WORKERS.",
+        `Add E2E_EMAIL_${accounts + 1} / E2E_PASSWORD_${accounts + 1} ` +
+        "(see docs/supabase-setup.md) or lower E2E_WORKERS.",
     );
   }
-} else if (workers < DEFAULT_WORKERS) {
-  // Says it once, and only where the default could not be met. Counting the
-  // accounts never reads a value out of `.env`, only whether a name is filled.
+} else {
+  // One line, always, naming both ceilings. The worker count is the first
+  // thing to suspect when the suite is slower or flakier than it was, and a
+  // number that appears without a reason is one nobody can check — above all
+  // on a runner whose processor count is not the one anybody pictured.
+  // Counting the accounts never reads a value out of `.env`, only whether a
+  // name is filled.
   console.warn(
-    `[e2e] ${accounts} account(s) configured, so running on ${workers} worker(s) ` +
-      `instead of ${DEFAULT_WORKERS}. See docs/supabase-setup.md to add another.`,
+    `[e2e] ${workers} worker(s): ${accounts} account(s) configured, ` +
+      `${parallelism} logical processor(s). Set E2E_WORKERS to override; ` +
+      "see docs/supabase-setup.md.",
   );
 }
 
 export default defineConfig({
   testDir: "./e2e",
+  // **Only the Playwright specs**, which is the other half of Jest's ignore
+  // list in `package.json`. Playwright's own default also takes `*.test.ts`,
+  // so the unit test of `defaultWorkers` under `e2e/__tests__/` was collected
+  // here and died on `describe is not defined` — taking the whole collection
+  // with it: `Total: 0 tests in 0 files`. The two runners share a directory
+  // now, so each one has to say which half is its own.
+  testMatch: "**/*.spec.ts",
   timeout: 60_000,
   workers,
   // Splitting files across workers alone bought almost nothing while
