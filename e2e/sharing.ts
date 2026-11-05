@@ -372,3 +372,180 @@ export async function sharingReady(): Promise<Readiness> {
       `file's tests can be neither run nor honestly skipped: ${lastFailure}`,
   );
 }
+
+/**
+ * Whether `0012_private_orphan_check.sql` is applied.
+ *
+ * It is a consequence of `0009` rather than a fifth sharing migration, and it
+ * lands separately, so the tests that assert what it does skip until it is
+ * pasted — same shape as `sharingReady` above and `eventsTableExists` in
+ * `auth.ts`, and lighting up on its own when the file lands.
+ *
+ * **The probe takes no argument, and that is the whole point of it.** It used
+ * to call `pet_photo_is_orphaned` over RPC and ask it about a uuid, which
+ * worked and was the exact door `0012` closes: a function in `public` granted
+ * to `authenticated` is published by PostgREST, so that call was also
+ * available to anybody holding a pet id as an existence oracle. The function
+ * is in `private` now, where the policies reach it and the API does not, so
+ * there is nothing left for a probe to call — hence
+ * `orphaned_photos_installed()`, which answers the same thing to every caller
+ * about the deployment rather than about anybody's dog.
+ *
+ * **`false` means not applied, and it is allowed to mean that** because
+ * `0012`'s verification block refuses to finish unless the function answers
+ * `true`. So a database where it answers `false` is one where that block
+ * never ran. The function returns `false` rather than raising when the
+ * private schema or function is missing, which is why the `PGRST202` branch
+ * below only catches the case where `0012` was never pasted at all.
+ *
+ * **Checking the probe is enough to know about the policies.** They arrive in
+ * one paste, and the SQL editor sends a paste as one implicit transaction, so
+ * there is no half-applied file to reason about — `docs/supabase-setup.md`
+ * says so and the migration headers rely on it.
+ *
+ * What none of this can see is the project's Exposed schemas setting, which
+ * would undo `0012` without touching a single object in the catalog. That is
+ * asserted from outside in `sharing-policies.spec.ts`, by calling the private
+ * function over RPC and requiring the API to refuse.
+ */
+export async function orphanedPhotosReady(): Promise<Readiness> {
+  const NOT_APPLIED_WHY =
+    "supabase/migrations/0012_private_orphan_check.sql is not applied";
+  let lastFailure = "no attempt completed";
+
+  for (const attempt of [1, 2]) {
+    try {
+      const { client } = await e2eOwner();
+
+      const installed = await client.rpc("orphaned_photos_installed");
+
+      if (installed.error) {
+        if (NOT_APPLIED.has(installed.error.code)) {
+          return {
+            ready: false,
+            why: `${NOT_APPLIED_WHY} (orphaned_photos_installed: ${installed.error.code})`,
+          };
+        }
+        if (
+          installed.error.code === "42501" &&
+          /permission denied for function/i.test(installed.error.message)
+        ) {
+          return {
+            ready: false,
+            why: `orphaned_photos_installed exists but is not granted to authenticated; ${NOT_APPLIED_WHY} in full`,
+          };
+        }
+        throw new Error(
+          `orphaned_photos_installed answered ${installed.error.code}: ` +
+            `${installed.error.message}. That is not one of the codes that ` +
+            "mean the migration is missing, so the tests it guards can be " +
+            "neither run nor honestly skipped.",
+        );
+      }
+
+      if (installed.data === false) {
+        return {
+          ready: false,
+          why:
+            `${NOT_APPLIED_WHY} (orphaned_photos_installed answered false, ` +
+            "so private.pet_photo_is_orphaned is missing or not reachable)",
+        };
+      }
+
+      if (installed.data !== true) {
+        throw new Error(
+          "orphaned_photos_installed is callable and returned " +
+            `${JSON.stringify(installed.data)}, which is neither true nor ` +
+            "false. It is declared `returns boolean` and has no path that " +
+            "returns null, so this is a defect in " +
+            "0012_private_orphan_check.sql, not a reason to skip.",
+        );
+      }
+
+      return { ready: true, why: "" };
+    } catch (cause) {
+      lastFailure = cause instanceof Error ? cause.message : String(cause);
+    }
+    if (attempt === 1) {
+      await pause(PROBE_RETRY_PAUSE_MS);
+    }
+  }
+
+  throw new Error(
+    "Could not tell whether 0012_private_orphan_check.sql is applied, so " +
+      "the tests it guards can be neither run nor honestly skipped: " +
+      lastFailure,
+  );
+}
+
+/**
+ * Whether `0013_photo_collectors.sql` is applied.
+ *
+ * **It reads the table rather than calling a probe function**, which is the
+ * difference from `orphanedPhotosReady` above and is not a shortcut. `0012`
+ * needed a function because what it had to establish — that
+ * `private.pet_photo_is_orphaned` exists, is reachable, and answers
+ * correctly at both ends — is not a thing a table read can see. Here the
+ * table *is* the migration's subject: the two policies it rewrites consult
+ * it, so a project where it exists and is readable is a project where those
+ * policies can answer, and one where it does not is a project where the
+ * tests have nothing to assert against.
+ *
+ * **What it deliberately does not check is the trigger**, because a missing
+ * trigger is not a missing migration. It is a migration that half applied,
+ * and the tests this gates are exactly what should go red for it rather
+ * than quietly skip — the `do $$` block in `0013` raises on it too.
+ *
+ * `select` of one column with no rows wanted: side-effect-free, and it
+ * returns the account's own claims only, which under the table's RLS is
+ * almost always none.
+ */
+export async function photoCollectorsReady(): Promise<Readiness> {
+  const NOT_APPLIED_WHY =
+    "supabase/migrations/0013_photo_collectors.sql is not applied";
+  let lastFailure = "no attempt completed";
+
+  for (const attempt of [1, 2]) {
+    try {
+      const { client } = await e2eOwner();
+
+      const { error } = await client
+        .from("pet_photo_collectors")
+        .select("pet_id")
+        .limit(1);
+
+      if (!error) {
+        return { ready: true, why: "" };
+      }
+
+      if (error.code === "PGRST205" || error.code === "42P01") {
+        return { ready: false, why: `${NOT_APPLIED_WHY} (${error.code})` };
+      }
+
+      if (error.code === "42501") {
+        return {
+          ready: false,
+          why: `pet_photo_collectors exists but authenticated cannot select it; ${NOT_APPLIED_WHY} in full`,
+        };
+      }
+
+      throw new Error(
+        `Reading pet_photo_collectors answered ${error.code}: ` +
+          `${error.message}. That is not one of the codes that mean the ` +
+          "migration is missing, so the tests it guards can be neither run " +
+          "nor honestly skipped.",
+      );
+    } catch (cause) {
+      lastFailure = cause instanceof Error ? cause.message : String(cause);
+    }
+    if (attempt === 1) {
+      await pause(PROBE_RETRY_PAUSE_MS);
+    }
+  }
+
+  throw new Error(
+    "Could not tell whether 0013_photo_collectors.sql is applied, so the " +
+      "tests it guards can be neither run nor honestly skipped: " +
+      lastFailure,
+  );
+}

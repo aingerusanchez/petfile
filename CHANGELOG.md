@@ -18,6 +18,95 @@ Las versiones 0.3.0 y 0.4.x se anotan **en retrospectiva**: ese trabajo entró a
 `main` en un solo merge, antes de que este fichero existiera. De 0.5.0 en
 adelante cada entrada corresponde a lo que se construyó bajo ese número.
 
+## [v0.30.4] — 2026-11-05
+
+### Interno
+
+- **Una foto que se quedó suelta ya no la alcanza cualquiera con cuenta.**
+  Borrar una ficha se lleva su foto, y desde v0.30.2 la app puede retirarla de
+  verdad en lugar de abandonarla en el almacén. Para que pudiera, hubo que
+  permitir que una foto sin ficha detrás se pudiera encontrar — y eso se
+  permitió a cualquier cuenta con sesión, que es más de lo que hacía falta:
+  bastaba con las personas que estaban en esa casa.
+
+  La nota de aquella versión decía que para llegar a una de esas fotos había
+  que conocer de antes la ficha. Se midió, y era falso: el almacén llegaba a
+  listar las fichas borradas, así que el que preguntara no necesitaba haber
+  tenido nada que ver con ellas. Ahora, al borrar una ficha, se apunta quién
+  estaba en esa casa en ese momento, y solo esas personas pueden recoger lo
+  que quede. **No cambia nada de lo que ves**, y en esta cuenta tampoco cambió
+  nada en la práctica: nunca hubo más cuentas que las vuestras y las de
+  pruebas.
+
+  Una foto que ya estuviera suelta **antes** de este cambio no se puede
+  recoger: no hay a quién apuntar, porque esa casa dejó de existir cuando se
+  borró la ficha. No había ninguna.
+
+## [v0.30.3] — 2026-11-05
+
+### Interno
+
+- **Una pregunta que el servidor contestaba a cualquiera.** La versión anterior
+  añadió una función que decide si una foto suelta pertenece a una ficha que ya
+  no existe. Es lo que permite recoger esas fotos, y está bien. Lo que estaba
+  mal es dónde vivía: en la zona del servidor que se publica automáticamente
+  como API, así que cualquiera con una cuenta podía preguntarle por el
+  identificador de una ficha cualquiera y deducir de la respuesta si esa ficha
+  existe. No entrega el nombre, ni la foto, ni nada del diario —solo el sí o el
+  no—, y para preguntar hay que tener ya el identificador, que son 122 bits de
+  azar y no se adivinan. Nadie podía llegar a ella sin haber tenido antes esa
+  ficha delante.
+
+  **Eso vale para la pregunta, no para la foto abandonada.** Mientras una foto
+  suelta no se recoge, cualquier cuenta con sesión la puede listar, descargar y
+  retirar sin haber tenido nunca nada que ver con esa ficha: el bucket enseña
+  el identificador de la ficha borrada, así que ahí tampoco hace falta
+  adivinarlo. Está medido y escrito en la cabecera de la `0011`, que es donde
+  se decidió abrir esa rama para poder recoger las fotos; esta versión no lo
+  cambia ni lo empeora.
+
+  Aun así era una pregunta que no hacía falta contestar desde
+  fuera, así que ya no se contesta: la función se ha movido a una zona que la
+  API no sirve, donde las reglas de acceso la siguen usando igual y nadie más
+  la alcanza.
+
+  Nada cambia en la app. La foto de un perro vivo estaba protegida antes y lo
+  está igual ahora, y recoger las fotos abandonadas sigue funcionando como en
+  la versión anterior.
+
+  **Esta versión necesita que apliques `0012_private_orphan_check.sql`** en el
+  editor de SQL de Supabase. Si alguna vez vuelves a pegar la `0011`, pega la
+  `0012` después: la `0011` devuelve la función a su sitio antiguo, y la nota
+  que lleva ahora en la cabecera lo advierte.
+
+## [v0.30.2] — 2026-11-03
+
+### Arreglado
+
+- **Borrar una ficha dejaba su foto encerrada en el servidor para siempre.** La
+  versión anterior puso el borrado en el orden correcto —primero la ficha, y la
+  foto solo después, cuando ya consta que la ficha se fue—, y eso arregló que
+  se destruyera la foto de un perro vivo. Pero tenía un precio que nadie veía:
+  en cuanto la ficha desaparece, también desaparece el vínculo entre tú y ese
+  perro, que es por donde el servidor comprueba quién puede tocar su foto. Sin
+  ese vínculo ya no hay nadie —ni tú, ni la otra persona de la casa, ni nadie—
+  capaz de retirar el fichero. Se quedaba ocupando sitio en una carpeta privada
+  que ya nada podía ni abrir ni enseñar.
+
+  No se notaba y no rompía nada: es espacio que se acumula, un fichero por cada
+  perro que hayas borrado desde entonces. Ahora la foto se va con la ficha, de
+  verdad.
+
+  **Esta versión necesita que apliques `0011_orphaned_photos.sql`** en el editor
+  de SQL de Supabase, como las anteriores. Hasta que lo hagas, la app sigue
+  comportándose como la versión pasada.
+
+  Si has borrado alguna ficha entre una versión y otra, su foto sigue ahí:
+  `docs/supabase-setup.md` trae la consulta que las lista y lo que hay que hacer
+  con ellas. Y dice también lo que _no_ hay que hacer —borrarlas con una
+  sentencia SQL—, que parece lo evidente y es justo lo que las convierte en
+  basura que ya no se puede encontrar.
+
 ## [v0.30.1] — 2026-11-03
 
 ### Arreglado

@@ -1,3 +1,13 @@
+-- AVISO: si vuelves a pegar este fichero, pega 0012 después.
+--
+-- The four Storage policies below are rewritten whole, membership-only, so
+-- re-pasting this file silently reverts `0011_orphaned_photos.sql` and
+-- `0012_private_orphan_check.sql` with it — and nothing says so: the `do $$`
+-- block at the foot of this file passes, and `orphaned_photos_installed()`
+-- still answers `true` because it probes the function, which is untouched,
+-- rather than the policies, which are not. The only thing that notices is an
+-- e2e test, which then fails rather than skips. After `0009`, re-apply `0012`.
+--
 -- Las políticas preguntan qué nivel, no si eres miembro.
 --
 -- `0007` gave `pet_owners` a level and an end and `pet_role()` to read both;

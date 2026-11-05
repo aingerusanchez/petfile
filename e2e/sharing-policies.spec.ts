@@ -14,7 +14,9 @@ import {
   grantPetAccess,
   guestConfigured,
   guestSkipReason,
+  orphanedPhotosReady,
   type PetRole,
+  photoCollectorsReady,
   revokePetAccess,
   sharingReady,
   signInGuest,
@@ -856,9 +858,29 @@ test.describe("compartir la ficha — qué puede cada nivel", () => {
   /** Whether both RPCs exist and are callable; `0008` plus `0009`. */
   let sharing = { ready: false, why: "probe did not run" };
 
+  /**
+   * Whether the orphan branch is in force, as `orphanedPhotosReady()` reads
+   * it — which probes **`0012`**, the file that now carries both the branch
+   * and the function, not `0011`. It gates the three tests below that
+   * exercise the branch; the fourth, the trap, is deliberately ungated.
+   */
+  let orphans = { ready: false, why: "probe did not run" };
+
+  /**
+   * Whether the branch has been **narrowed** to the former household, as
+   * `0013_photo_collectors.sql` narrows it. Separate from `orphans` rather
+   * than folded into it, because the two gate opposite claims: with `0012`
+   * alone a stranger can list and collect an abandoned photo, and with
+   * `0013` they cannot. A project at `0012` should skip the test that
+   * asserts the narrowing, not fail it.
+   */
+  let collectors = { ready: false, why: "probe did not run" };
+
   test.beforeAll(async () => {
     ready = await eventsTableExists();
     sharing = await sharingReady();
+    orphans = await orphanedPhotosReady();
+    collectors = await photoCollectorsReady();
   });
 
   test.beforeEach(async () => {
@@ -1623,5 +1645,242 @@ test.describe("compartir la ficha — qué puede cada nivel", () => {
       .remove([photoPath(petId)]);
     expect(removed.error).toBeNull();
     expect(await photoSize(owner.client, petId)).toBeNull();
+  });
+
+  /**
+   * **The four tests the orphan branch leaves behind**: that it works, what
+   * it costs, the trap inside it, and that `0012_private_orphan_check.sql`
+   * took the function answering it off the API.
+   *
+   * **The witness here is `remove()`'s own `data`, not `photoSize`**, and the
+   * reason given here used to be wrong. It said `photoSize` cannot see the
+   * removal because it reads through `list()`, and once the ficha is deleted
+   * the membership has cascaded and the SELECT policy answers empty whether
+   * the object is there or not. That consults `0009`'s membership branch and
+   * forgets that the same commit adds the orphan branch to SELECT too: a
+   * deleted pet's folder lists `avatar.jpg` to anybody signed in, which is
+   * what «un extraño lista y descarga la foto de una ficha borrada» below
+   * asserts, so `photoSize` would witness it fine. The real argument for
+   * `remove()`'s `data` is that it is the *direct* witness — the array of
+   * what the call itself deleted — and it is the same shape `deletePet`
+   * leans on for `pets`: RLS does not raise when it refuses, it filters the
+   * row out and hands back an empty list with `error: null`. **Measured
+   * against a database without `0011`**, which is the only run in which that
+   * shape can be confirmed from the refusing side: `error` null, `data` `[]`.
+   *
+   * **This test is the only thing that found the defect in `0011`'s first
+   * version**, and it is worth knowing why nothing else could. That version
+   * put the orphan branch on the DELETE policy alone, the migration's own
+   * `do $$` block confirmed the catalog said so, and the removal still came
+   * back empty — because the Storage API has to *find* an object before it
+   * can delete it, so SELECT was the binding constraint. That is a fact about
+   * a service, not about the schema, and no query against `pg_policies` can
+   * state it. Hence a test that drives the real Storage API.
+   *
+   * The first and the third are gated on `0012`, which is the migration that
+   * now carries both the branch and the function. The second deliberately is
+   * not — a stranger must fail to delete a live dog's photo before `0011`,
+   * after it and after `0012` — so leaving it ungated is what makes it a
+   * guard rather than a feature test.
+   */
+  test("borrada la ficha, su foto se puede sacar del bucket", async () => {
+    test.skip(!orphans.ready, orphans.why);
+
+    const { owner, petId } = await stagePhoto("tutor");
+    expect((await putPhoto(owner.client, petId, FIRST_PHOTO)).error).toBeNull();
+    expect(await photoSize(owner.client, petId)).toBe(FIRST_PHOTO.byteLength);
+
+    const deleted = await owner.client
+      .from("pets")
+      .delete()
+      .eq("id", petId)
+      .select("id");
+    expect(deleted.error).toBeNull();
+    expect(deleted.data ?? []).toHaveLength(1);
+
+    // Past here `pet_owners` has cascaded, so `0009`'s membership branch
+    // denies everybody and this call is the orphan branch or nothing. Before
+    // `0011` it came back empty, and the file stayed in a private bucket that
+    // nothing could read, sign or remove.
+    const removed = await owner.client.storage
+      .from(BUCKET)
+      .remove([photoPath(petId)]);
+    expect(removed.error).toBeNull();
+    expect(removed.data ?? []).toHaveLength(1);
+  });
+
+  /**
+   * **What the orphan branch costs, said out loud by a test rather than only
+   * by a comment.** This exists to make an admitted widening visible, not to
+   * approve of it: `0011` buys a collectable orphan by letting any signed-in
+   * account read an object whose first path segment is no pet's id, and
+   * until this test nothing in the suite named that half. A property only a
+   * migration header mentions is a property that goes quiet.
+   *
+   * **The control is half the test.** Without the live-pet assertions a
+   * green run would be indistinguishable from a bucket that simply had
+   * nothing in it, and the thing worth knowing is the *difference* the row's
+   * deletion makes — the same guest, the same path, before and after.
+   *
+   * The id does not bound it, which is the part the header used to get
+   * wrong. `list("")` hands over the deleted pet's id as a folder name, so a
+   * stranger does not need to have held it: the bucket enumerates every
+   * orphan there is. And the long window is precisely the failure case — an
+   * uncollected orphan is what `0011` exists to make recoverable, so the
+   * state in which this exposure lasts is the state the branch is for.
+   *
+   * **That narrowing landed, and this is the test it inverted.**
+   * `0013_photo_collectors.sql` put the `before delete` trigger on `pets`,
+   * so the branch now asks «was I in this household before the ficha was
+   * deleted» rather than «does this ficha exist» — a question about the
+   * caller, which is the shape `0012` had just spent a whole file
+   * establishing. The second half flipped exactly as predicted and **the
+   * control did not move a line**, which is the part worth noticing: the
+   * live-pet case was never the problem and no migration since has touched
+   * it.
+   *
+   * The test keeps its two halves rather than being deleted, because the
+   * exposure it was written for is now a regression it can catch. A future
+   * file that widens the branch back — or a trigger that stops firing, which
+   * is silent — turns the second `strangerSees()` green again, and nothing
+   * else in the suite is looking.
+   */
+  test("un extraño no ve la foto de una ficha borrada, y la casa sí", async () => {
+    test.skip(!collectors.ready, collectors.why);
+
+    const owner = await e2eOwner();
+    const guest = await signInGuest();
+    const petId = await seedE2EPet({ name: "Loki" });
+    expect((await putPhoto(owner.client, petId, FIRST_PHOTO)).error).toBeNull();
+
+    const strangerSees = async () => {
+      // `list("")` takes no `search`, on purpose: filtering by the id would
+      // assume the stranger already has it, which is the bound this test
+      // exists to disprove. The explicit `limit` is only against the
+      // default page of 100 — the id has to be *in* what comes back.
+      const root = await guest.client.storage
+        .from(BUCKET)
+        .list("", { limit: 1000 });
+      expect(root.error).toBeNull();
+      const folder = (root.data ?? []).some((entry) => entry.name === petId);
+
+      const inside = await guest.client.storage.from(BUCKET).list(petId);
+      expect(inside.error).toBeNull();
+      const file = (inside.data ?? []).some(
+        (entry) => entry.name === "avatar.jpg",
+      );
+
+      return { folder, file };
+    };
+
+    // The control. The ficha is alive, so both branches of the SELECT policy
+    // are false for an account holding no level — `0009`'s is false because
+    // there is no membership row, and `0011`'s because a `pets` row with
+    // this id exists. The bucket does not admit the pet is there at all.
+    expect(await strangerSees()).toEqual({ folder: false, file: false });
+
+    const deleted = await owner.client
+      .from("pets")
+      .delete()
+      .eq("id", petId)
+      .select("id");
+    expect(deleted.error).toBeNull();
+    expect(deleted.data ?? []).toHaveLength(1);
+
+    // And the half that used to read `{ folder: true, file: true }`. The
+    // object is there — the next block collects it — so this is the policy
+    // answering, not an empty bucket.
+    expect(await strangerSees()).toEqual({ folder: false, file: false });
+
+    // The two routes that name the path directly rather than being handed
+    // it. Both were open before `0013` and both are asked, because `SELECT`
+    // on `storage.objects` is one permission covering finding and fetching:
+    // if the listing ever reopens, these reopen with it.
+    const downloaded = await guest.client.storage
+      .from(BUCKET)
+      .download(photoPath(petId));
+    expect(downloaded.data).toBeNull();
+
+    const signed = await guest.client.storage
+      .from(BUCKET)
+      .createSignedUrl(photoPath(petId), 60);
+    expect(signed.data?.signedUrl).toBeFalsy();
+
+    // **And the half that makes the narrowing a narrowing rather than a
+    // wall.** The account that opened the ficha was in the household a
+    // statement ago, so the trigger wrote its claim and the same orphan the
+    // stranger cannot see is still collectable by the people it belonged to.
+    // Without this assertion the test above would pass just as well against
+    // a branch that had been removed outright, which would strand every
+    // photo and is the failure `0011` exists to prevent.
+    //
+    // `resetE2EPets` collects fichas, not objects, and the row this one hung
+    // off is already gone — so the orphan this test manufactures is cleaned
+    // up here or not at all.
+    const collected = await owner.client.storage
+      .from(BUCKET)
+      .remove([photoPath(petId)]);
+    expect(collected.error).toBeNull();
+    expect(collected.data ?? []).toHaveLength(1);
+  });
+
+  test("un extraño no puede quitar la foto de una ficha viva", async () => {
+    const owner = await e2eOwner();
+    const guest = await signInGuest();
+    const petId = await seedE2EPet({ name: "Loki" });
+    expect((await putPhoto(owner.client, petId, FIRST_PHOTO)).error).toBeNull();
+
+    // **This is the test for the trap in `0011`'s header**, and nothing else
+    // in this file covers it: every other guest here holds a level, and this
+    // one holds none. Written the way it reads — a bare `not exists (select 1
+    // from public.pets …)` inside the policy — the subquery would meet
+    // `pets`'s own RLS, this account would see no row for a ficha that very
+    // much exists, and «I cannot see it» would become «it is not there». The
+    // orphan branch would turn true and the removal below would succeed
+    // against a live dog's photo. The `security definer` function is what
+    // makes these two assertions hold.
+    const removed = await guest.client.storage
+      .from(BUCKET)
+      .remove([photoPath(petId)]);
+    expect(removed.error).toBeNull();
+    expect(removed.data ?? []).toHaveLength(0);
+    expect(await photoSize(owner.client, petId)).toBe(FIRST_PHOTO.byteLength);
+  });
+
+  test("la función que decide no está publicada en la API", async () => {
+    test.skip(!orphans.ready, orphans.why);
+
+    const guest = await signInGuest();
+    const petId = await seedE2EPet({ name: "Loki" });
+
+    // **This is the only check that covers `0012` at all**, and the migration
+    // says so: everything its `do $$` block can see is the catalog agreeing
+    // with the file, and what closes the oracle is the project's Exposed
+    // schemas setting, which lives in the dashboard and appears in no catalog.
+    //
+    // The two halves are asked separately because they fail separately. A
+    // function left in `public` is published to every signed-in account, and
+    // this guest holds no level on this ficha — so before `0012` the call
+    // below answered `false` and that `false` is «that ficha exists», handed
+    // to somebody with no relationship to it. And a `private` added to the
+    // exposed schemas would publish the moved function just as thoroughly
+    // while leaving the first half passing, which is why the second call
+    // names the schema rather than trusting the default.
+    const viaPublic = await guest.client.rpc("pet_photo_is_orphaned", {
+      object_name: photoPath(petId),
+    });
+    expect(viaPublic.data).toBeNull();
+    expect(viaPublic.error?.code).toBe("PGRST202");
+
+    const viaPrivate = await guest.client
+      .schema("private")
+      .rpc("pet_photo_is_orphaned", { object_name: photoPath(petId) });
+    expect(viaPrivate.data).toBeNull();
+    expect(
+      viaPrivate.error,
+      "PostgREST served the private schema, so moving the function out of " +
+        "public closed nothing. Dashboard → API Settings → Exposed schemas " +
+        "must not list `private`.",
+    ).not.toBeNull();
   });
 });

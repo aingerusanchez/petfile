@@ -532,12 +532,20 @@ export default function Profile() {
     }
 
     // Past this line the row is gone, and so is the membership it cascaded
-    // — which means this call is refused too, and the object stays in the
-    // bucket where nothing can read it or sign it. Kept rather than dropped
-    // because it is the line that has to change the day orphans get collected
-    // (a `service_role` sweep, or a trigger), and because an unreadable file
-    // in a private bucket is a smaller wrong than the one this ordering
-    // fixes: a photo destroyed for a deletion that never happened.
+    // — which used to make this call refused too, leaving the object in a
+    // bucket where nothing could read it or sign it. Since
+    // `0011_orphaned_photos.sql` the SELECT *and* DELETE policies permit an
+    // object whose first path segment is no pet's id, so the removal lands
+    // here and the file really goes. Both of them: the Storage API has to
+    // find an object before it can delete it. It stays *after* the row and not before: the
+    // branch that permits it is "there is no ficha with this id", which only
+    // becomes true once the line above has succeeded.
+    //
+    // **The result is dropped on purpose.** The ficha is already deleted, so
+    // there is nothing left to undo and nothing the tutor could do about a
+    // failure; a toast here would report a housekeeping detail over a screen
+    // that is about to navigate away. What a failure leaves behind is one
+    // abandoned object, which the policy above keeps collectable.
     if (pet.photo_url) await removePetPhoto(pet.photo_url);
 
     setConfirmingDelete(false);
