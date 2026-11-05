@@ -96,17 +96,36 @@
 --
 -- **What it does widen is reading an abandoned object, and that is said out
 -- loud rather than buried.** Before this file nobody could read one; now any
--- signed-in account holding the uuid can, until it is collected. Three things
--- bound it. The id is 122 bits of randomness, so holding it means having had
--- access to that ficha before it was deleted — somebody who could already
--- read the photo then. There is no ficha behind it any more, so the object is
--- the whole of what is exposed: no name, no dates, no diary. And in the
--- normal path the window is the milliseconds between the row delete and the
--- removal on the next line of `handleDelete`; it outlives that only when the
--- removal fails, which is the case this file exists to make recoverable.
--- Narrower was not available: SELECT on `storage.objects` is one permission
--- covering both finding an object and fetching it, so "may delete" cannot be
--- granted without it.
+-- signed-in account can, until it is collected — and «can» is the whole of
+-- it: list the folder, download the bytes, sign a url for them, remove them.
+--
+-- **This paragraph used to say the uuid bounded that, and it does not.** The
+-- claim was that the id is 122 bits of randomness, so holding it means having
+-- had access to that ficha before it was deleted. A stranger does not need to
+-- hold it: the bucket hands it over. Measured on 2026-11-05 with a throwaway
+-- Playwright spec against the real Storage API, signed in as an account with
+-- no membership of any kind. With the pet alive, `list('')` answered `[]` and
+-- so did `list('<petId>')`. With the `pets` row deleted and the object left
+-- behind — which is exactly what a failed removal leaves — `list('')`
+-- answered `["<petId>"]`, `list('<petId>')` answered `["avatar.jpg"]`,
+-- `download()` returned the photo and `createSignedUrl()` succeeded. The
+-- folder name *is* the pet id, so the branch that makes an orphan collectable
+-- also enumerates every orphan there is, to anybody with an account.
+--
+-- The other two bounds stand. There is no ficha behind it any more, so the
+-- object is the whole of what is exposed: no name, no dates, no diary. And in
+-- the normal path the window is the milliseconds between the row delete and
+-- the removal on the next line of `handleDelete`. **But the long window is
+-- precisely the failure case**, and that is the uncomfortable half: an
+-- uncollected orphan is what this file exists to make recoverable, so the
+-- state in which the exposure lasts is the state this branch is for.
+--
+-- Narrower was not available *here*: SELECT on `storage.objects` is one
+-- permission covering both finding an object and fetching it, so "may delete"
+-- cannot be granted without it. Narrower is available one layer up, and is a
+-- known follow-up rather than an oversight — a `before delete` trigger on
+-- `pets` recording who was a member, so this branch can ask «was I in this
+-- household» instead of «does this ficha exist».
 --
 -- `auth.uid() is not null` is on the branch rather than implied by the grant
 -- below. The grant is what actually keeps `anon` out; the clause is what says

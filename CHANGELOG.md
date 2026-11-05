@@ -31,7 +31,17 @@ adelante cada entrada corresponde a lo que se construyó bajo ese número.
   existe. No entrega el nombre, ni la foto, ni nada del diario —solo el sí o el
   no—, y para preguntar hay que tener ya el identificador, que son 122 bits de
   azar y no se adivinan. Nadie podía llegar a ella sin haber tenido antes esa
-  ficha delante. Aun así era una pregunta que no hacía falta contestar desde
+  ficha delante.
+
+  **Eso vale para la pregunta, no para la foto abandonada.** Mientras una foto
+  suelta no se recoge, cualquier cuenta con sesión la puede listar, descargar y
+  retirar sin haber tenido nunca nada que ver con esa ficha: el bucket enseña
+  el identificador de la ficha borrada, así que ahí tampoco hace falta
+  adivinarlo. Está medido y escrito en la cabecera de la `0011`, que es donde
+  se decidió abrir esa rama para poder recoger las fotos; esta versión no lo
+  cambia ni lo empeora.
+
+  Aun así era una pregunta que no hacía falta contestar desde
   fuera, así que ya no se contesta: la función se ha movido a una zona que la
   API no sirve, donde las reglas de acceso la siguen usando igual y nadie más
   la alcanza.

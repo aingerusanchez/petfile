@@ -355,9 +355,11 @@ export async function updatePet(
  * nothing could read or sign. The order was still the right way round, the
  * alternative being to take a live dog's photo away because the row turned
  * out not to be the caller's to delete; `0011_orphaned_photos.sql` is what
- * paid for it. The DELETE policy now also permits an object whose first path
- * segment is no pet's id, so the removal after this line succeeds and the
- * file really goes. Read that file before moving either call: the removal
+ * paid for it. The SELECT *and* DELETE policies now permit an object whose
+ * first path segment is no pet's id, so the removal after this line succeeds
+ * and the file really goes. It takes both: the Storage API has to find an
+ * object before it can delete it, and the first version of `0011` carried
+ * the branch on DELETE alone and still came back empty. Read that file before moving either call: the removal
  * belongs to the Storage API, and the trigger it looks like it wants is the
  * one thing that cannot do this job.
  *

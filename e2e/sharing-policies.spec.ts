@@ -857,7 +857,12 @@ test.describe("compartir la ficha — qué puede cada nivel", () => {
   /** Whether both RPCs exist and are callable; `0008` plus `0009`. */
   let sharing = { ready: false, why: "probe did not run" };
 
-  /** Whether `0011` is applied; one test below asserts what it does. */
+  /**
+   * Whether the orphan branch is in force, as `orphanedPhotosReady()` reads
+   * it — which probes **`0012`**, the file that now carries both the branch
+   * and the function, not `0011`. It gates the three tests below that
+   * exercise the branch; the fourth, the trap, is deliberately ungated.
+   */
   let orphans = { ready: false, why: "probe did not run" };
 
   test.beforeAll(async () => {
@@ -1631,19 +1636,25 @@ test.describe("compartir la ficha — qué puede cada nivel", () => {
   });
 
   /**
-   * **The three tests the orphan branch leaves behind**: that it works, the
-   * trap inside it, and that `0012_private_orphan_check.sql` took the
-   * function answering it off the API.
+   * **The four tests the orphan branch leaves behind**: that it works, what
+   * it costs, the trap inside it, and that `0012_private_orphan_check.sql`
+   * took the function answering it off the API.
    *
-   * `photoSize` cannot witness either of these, and that is not an oversight:
-   * it reads through `list()`, so once the ficha is deleted the membership
-   * has cascaded and the SELECT policy answers empty whether the object is
-   * there or not. The witness is `remove()`'s own `data` instead — the array
-   * of what it actually deleted — which is the same shape `deletePet` leans
-   * on for `pets`: RLS does not raise when it refuses, it filters the row out
-   * and hands back an empty list with `error: null`. **Measured against a
-   * database without `0011`**, which is the only run in which that shape can
-   * be confirmed from the refusing side: `error` null, `data` `[]`.
+   * **The witness here is `remove()`'s own `data`, not `photoSize`**, and the
+   * reason given here used to be wrong. It said `photoSize` cannot see the
+   * removal because it reads through `list()`, and once the ficha is deleted
+   * the membership has cascaded and the SELECT policy answers empty whether
+   * the object is there or not. That consults `0009`'s membership branch and
+   * forgets that the same commit adds the orphan branch to SELECT too: a
+   * deleted pet's folder lists `avatar.jpg` to anybody signed in, which is
+   * what «un extraño lista y descarga la foto de una ficha borrada» below
+   * asserts, so `photoSize` would witness it fine. The real argument for
+   * `remove()`'s `data` is that it is the *direct* witness — the array of
+   * what the call itself deleted — and it is the same shape `deletePet`
+   * leans on for `pets`: RLS does not raise when it refuses, it filters the
+   * row out and hands back an empty list with `error: null`. **Measured
+   * against a database without `0011`**, which is the only run in which that
+   * shape can be confirmed from the refusing side: `error` null, `data` `[]`.
    *
    * **This test is the only thing that found the defect in `0011`'s first
    * version**, and it is worth knowing why nothing else could. That version

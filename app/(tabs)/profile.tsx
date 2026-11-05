@@ -534,9 +534,10 @@ export default function Profile() {
     // Past this line the row is gone, and so is the membership it cascaded
     // — which used to make this call refused too, leaving the object in a
     // bucket where nothing could read it or sign it. Since
-    // `0011_orphaned_photos.sql` the DELETE policy also permits an object
-    // whose first path segment is no pet's id, so the removal lands here and
-    // the file really goes. It stays *after* the row and not before: the
+    // `0011_orphaned_photos.sql` the SELECT *and* DELETE policies permit an
+    // object whose first path segment is no pet's id, so the removal lands
+    // here and the file really goes. Both of them: the Storage API has to
+    // find an object before it can delete it. It stays *after* the row and not before: the
     // branch that permits it is "there is no ficha with this id", which only
     // becomes true once the line above has succeeded.
     //
