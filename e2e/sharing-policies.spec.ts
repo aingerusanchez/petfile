@@ -16,6 +16,7 @@ import {
   guestSkipReason,
   orphanedPhotosReady,
   type PetRole,
+  photoCollectorsReady,
   revokePetAccess,
   sharingReady,
   signInGuest,
@@ -865,10 +866,21 @@ test.describe("compartir la ficha — qué puede cada nivel", () => {
    */
   let orphans = { ready: false, why: "probe did not run" };
 
+  /**
+   * Whether the branch has been **narrowed** to the former household, as
+   * `0013_photo_collectors.sql` narrows it. Separate from `orphans` rather
+   * than folded into it, because the two gate opposite claims: with `0012`
+   * alone a stranger can list and collect an abandoned photo, and with
+   * `0013` they cannot. A project at `0012` should skip the test that
+   * asserts the narrowing, not fail it.
+   */
+  let collectors = { ready: false, why: "probe did not run" };
+
   test.beforeAll(async () => {
     ready = await eventsTableExists();
     sharing = await sharingReady();
     orphans = await orphanedPhotosReady();
+    collectors = await photoCollectorsReady();
   });
 
   test.beforeEach(async () => {
@@ -1717,14 +1729,24 @@ test.describe("compartir la ficha — qué puede cada nivel", () => {
    * uncollected orphan is what `0011` exists to make recoverable, so the
    * state in which this exposure lasts is the state the branch is for.
    *
-   * **The narrowing is a known follow-up, not an oversight**: a `before
-   * delete` trigger on `pets` recording who was a member, so the branch can
-   * ask «was I in this household» instead of «does this ficha exist». When
-   * that lands, the second half of this test inverts and the control stays
-   * exactly as it is.
+   * **That narrowing landed, and this is the test it inverted.**
+   * `0013_photo_collectors.sql` put the `before delete` trigger on `pets`,
+   * so the branch now asks «was I in this household before the ficha was
+   * deleted» rather than «does this ficha exist» — a question about the
+   * caller, which is the shape `0012` had just spent a whole file
+   * establishing. The second half flipped exactly as predicted and **the
+   * control did not move a line**, which is the part worth noticing: the
+   * live-pet case was never the problem and no migration since has touched
+   * it.
+   *
+   * The test keeps its two halves rather than being deleted, because the
+   * exposure it was written for is now a regression it can catch. A future
+   * file that widens the branch back — or a trigger that stops firing, which
+   * is silent — turns the second `strangerSees()` green again, and nothing
+   * else in the suite is looking.
    */
-  test("un extraño lista y descarga la foto de una ficha borrada", async () => {
-    test.skip(!orphans.ready, orphans.why);
+  test("un extraño no ve la foto de una ficha borrada, y la casa sí", async () => {
+    test.skip(!collectors.ready, collectors.why);
 
     const owner = await e2eOwner();
     const guest = await signInGuest();
@@ -1765,28 +1787,37 @@ test.describe("compartir la ficha — qué puede cada nivel", () => {
     expect(deleted.error).toBeNull();
     expect(deleted.data ?? []).toHaveLength(1);
 
-    // And the exposure. One statement later the same stranger can name the
-    // folder — which is the pet's id, handed over by the bucket — and the
-    // file inside it.
-    expect(await strangerSees()).toEqual({ folder: true, file: true });
+    // And the half that used to read `{ folder: true, file: true }`. The
+    // object is there — the next block collects it — so this is the policy
+    // answering, not an empty bucket.
+    expect(await strangerSees()).toEqual({ folder: false, file: false });
 
+    // The two routes that name the path directly rather than being handed
+    // it. Both were open before `0013` and both are asked, because `SELECT`
+    // on `storage.objects` is one permission covering finding and fetching:
+    // if the listing ever reopens, these reopen with it.
     const downloaded = await guest.client.storage
       .from(BUCKET)
       .download(photoPath(petId));
-    expect(downloaded.error).toBeNull();
-    const bytes = await downloaded.data?.arrayBuffer();
-    expect(bytes?.byteLength).toBe(FIRST_PHOTO.byteLength);
+    expect(downloaded.data).toBeNull();
 
     const signed = await guest.client.storage
       .from(BUCKET)
       .createSignedUrl(photoPath(petId), 60);
-    expect(signed.error).toBeNull();
-    expect(signed.data?.signedUrl).toBeTruthy();
+    expect(signed.data?.signedUrl).toBeFalsy();
 
+    // **And the half that makes the narrowing a narrowing rather than a
+    // wall.** The account that opened the ficha was in the household a
+    // statement ago, so the trigger wrote its claim and the same orphan the
+    // stranger cannot see is still collectable by the people it belonged to.
+    // Without this assertion the test above would pass just as well against
+    // a branch that had been removed outright, which would strand every
+    // photo and is the failure `0011` exists to prevent.
+    //
     // `resetE2EPets` collects fichas, not objects, and the row this one hung
     // off is already gone — so the orphan this test manufactures is cleaned
     // up here or not at all.
-    const collected = await guest.client.storage
+    const collected = await owner.client.storage
       .from(BUCKET)
       .remove([photoPath(petId)]);
     expect(collected.error).toBeNull();

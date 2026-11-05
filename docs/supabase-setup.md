@@ -165,6 +165,16 @@ orphan into an unfindable one, and Supabase rejects it by default anyway. With
 signed-in account, so a short script using `supabase.storage.from('pet-photos')
 .remove([...])` with the names above is the way to collect them.
 
+**Run that query and collect what it finds _before_ applying
+`0013_photo_collectors.sql`, because afterwards nobody can.** That file
+narrows the branch from «any signed-in account» to «whoever was in the
+household when the ficha was deleted», and it learns who that was from a
+trigger that only fires from then on. An orphan that predates it has no
+claim recorded and cannot get one — the membership that would have filled it
+cascaded away when the ficha was deleted and nothing anywhere kept it — so
+from that point it is reachable by `service_role` alone. The count was zero
+when `0013` was written; if it is not zero on your project, sweep first.
+
 ## 5. Create the end-to-end test accounts
 
 Playwright cannot drive Google's consent screen, so the test suite signs in with
