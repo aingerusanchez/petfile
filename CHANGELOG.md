@@ -18,6 +18,30 @@ Las versiones 0.3.0 y 0.4.x se anotan **en retrospectiva**: ese trabajo entró a
 `main` en un solo merge, antes de que este fichero existiera. De 0.5.0 en
 adelante cada entrada corresponde a lo que se construyó bajo ese número.
 
+## [v0.30.4] — 2026-11-05
+
+### Interno
+
+- **Una foto que se quedó suelta ya no la alcanza cualquiera con cuenta.**
+  Borrar una ficha se lleva su foto, y desde v0.30.2 la app puede retirarla de
+  verdad en lugar de abandonarla en el almacén. Para que pudiera, hubo que
+  permitir que una foto sin ficha detrás se pudiera encontrar — y eso se
+  permitió a cualquier cuenta con sesión, que es más de lo que hacía falta:
+  bastaba con las personas que estaban en esa casa.
+
+  La nota de aquella versión decía que para llegar a una de esas fotos había
+  que conocer de antes la ficha. Se midió, y era falso: el almacén llegaba a
+  listar las fichas borradas, así que el que preguntara no necesitaba haber
+  tenido nada que ver con ellas. Ahora, al borrar una ficha, se apunta quién
+  estaba en esa casa en ese momento, y solo esas personas pueden recoger lo
+  que quede. **No cambia nada de lo que ves**, y en esta cuenta tampoco cambió
+  nada en la práctica: nunca hubo más cuentas que las vuestras y las de
+  pruebas.
+
+  Una foto que ya estuviera suelta **antes** de este cambio no se puede
+  recoger: no hay a quién apuntar, porque esa casa dejó de existir cuando se
+  borró la ficha. No había ninguna.
+
 ## [v0.30.3] — 2026-11-05
 
 ### Interno
