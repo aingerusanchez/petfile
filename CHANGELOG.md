@@ -18,6 +18,33 @@ Las versiones 0.3.0 y 0.4.x se anotan **en retrospectiva**: ese trabajo entró a
 `main` en un solo merge, antes de que este fichero existiera. De 0.5.0 en
 adelante cada entrada corresponde a lo que se construyó bajo ese número.
 
+## [v0.30.3] — 2026-11-05
+
+### Interno
+
+- **Una pregunta que el servidor contestaba a cualquiera.** La versión anterior
+  añadió una función que decide si una foto suelta pertenece a una ficha que ya
+  no existe. Es lo que permite recoger esas fotos, y está bien. Lo que estaba
+  mal es dónde vivía: en la zona del servidor que se publica automáticamente
+  como API, así que cualquiera con una cuenta podía preguntarle por el
+  identificador de una ficha cualquiera y deducir de la respuesta si esa ficha
+  existe. No entrega el nombre, ni la foto, ni nada del diario —solo el sí o el
+  no—, y para preguntar hay que tener ya el identificador, que son 122 bits de
+  azar y no se adivinan. Nadie podía llegar a ella sin haber tenido antes esa
+  ficha delante. Aun así era una pregunta que no hacía falta contestar desde
+  fuera, así que ya no se contesta: la función se ha movido a una zona que la
+  API no sirve, donde las reglas de acceso la siguen usando igual y nadie más
+  la alcanza.
+
+  Nada cambia en la app. La foto de un perro vivo estaba protegida antes y lo
+  está igual ahora, y recoger las fotos abandonadas sigue funcionando como en
+  la versión anterior.
+
+  **Esta versión necesita que apliques `0012_private_orphan_check.sql`** en el
+  editor de SQL de Supabase. Si alguna vez vuelves a pegar la `0011`, pega la
+  `0012` después: la `0011` devuelve la función a su sitio antiguo, y la nota
+  que lleva ahora en la cabecera lo advierte.
+
 ## [v0.30.2] — 2026-11-03
 
 ### Arreglado
