@@ -1,3 +1,14 @@
+-- AVISO: si vuelves a pegar este fichero, pega 0012 después.
+--
+-- `0012_private_orphan_check.sql` moves `pet_photo_is_orphaned` out of
+-- `public`, where PostgREST was publishing it as an existence oracle for any
+-- pet id, and points both policies below at the copy it puts in `private`.
+-- This file recreates the public one, grants it again, and points the
+-- policies back at it — so rerunning it on its own reopens what `0012`
+-- closed. Nothing else here changed: the rest of this header is still the
+-- explanation of what the branch does, why it is not a trigger, why it is
+-- not the bare `not exists` it looks like, and why it takes two policies.
+--
 -- Borrar la ficha deja de abandonar la foto en el bucket.
 --
 -- `v0.30.1` inverted the two halves of «Borrar la ficha» in

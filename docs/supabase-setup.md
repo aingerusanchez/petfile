@@ -100,7 +100,7 @@ which Postgres cannot run inside a transaction block. This is the project's
 settled position, and the migration headers that used to hedge about it now say
 so too.
 
-### `0011`: the photo of a ficha that was deleted
+### `0011`–`0012`: the photo of a ficha that was deleted
 
 - `0011_orphaned_photos.sql` — the same branch on the `pet-photos` SELECT and
   DELETE policies, so that an object whose first path segment is no pet's id
@@ -108,6 +108,30 @@ so too.
   that question from outside RLS. **Both policies are needed**: the Storage API
   has to find an object before it can delete it, so with the branch on DELETE
   alone the removal comes back empty and no error is raised anywhere.
+- `0012_private_orphan_check.sql` — the same function, moved to a `private`
+  schema PostgREST does not serve, and both policies pointed at it there. In
+  `public` and granted to `authenticated` it was published as an RPC, so any
+  signed-in account could ask it about a pet id and read `false` as «that
+  ficha exists». Revoking the grant is not the fix — a policy expression runs
+  as the querying user, so without `execute` every read of every pet photo
+  fails rather than denies. It also adds `orphaned_photos_installed()`, which
+  takes no argument and exists so the e2e suite can tell a missing migration
+  from a broken one without reopening the oracle it replaced.
+
+**Order matters between these two, and only in one direction.** `0012` needs
+nothing from `0011`: on a database that went straight from `0009` to it, the
+policies get the branch and its `drop` is a no-op. What is not safe is pasting
+`0011` _after_ `0012` — it recreates the function in `public`, grants it, and
+points both policies back at it. `0011` carries a notice at the top saying so.
+If both are ever pasted, `0012` goes last.
+
+**And one thing neither file can check.** Dashboard → API Settings → Exposed
+schemas must not list `private`. It does not by default and nothing here adds
+it, but a `private` added there republishes the moved function and undoes
+`0012` without changing a single object in the catalog — so no `do $$` block
+can see it. `e2e/sharing-policies.spec.ts`'s «la función que decide no está
+publicada en la API» is the check, and it runs from outside against the real
+API.
 
 It is a consequence of `0009` rather than a fifth part of sharing. Deleting the
 ficha and deleting its photo stopped being the same permission, so the screen

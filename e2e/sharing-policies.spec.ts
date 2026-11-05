@@ -1631,8 +1631,9 @@ test.describe("compartir la ficha — qué puede cada nivel", () => {
   });
 
   /**
-   * **The two halves of `0011_orphaned_photos.sql`**, which are one policy
-   * branch and the trap inside it.
+   * **The three tests the orphan branch leaves behind**: that it works, the
+   * trap inside it, and that `0012_private_orphan_check.sql` took the
+   * function answering it off the API.
    *
    * `photoSize` cannot witness either of these, and that is not an oversight:
    * it reads through `list()`, so once the ficha is deleted the membership
@@ -1653,9 +1654,10 @@ test.describe("compartir la ficha — qué puede cada nivel", () => {
    * a service, not about the schema, and no query against `pg_policies` can
    * state it. Hence a test that drives the real Storage API.
    *
-   * The first of the two is the only test in this file gated on `0011`. The
-   * second is deliberately not — a stranger must fail to delete a live dog's
-   * photo both before and after, so leaving it ungated is what makes it a
+   * The first and the third are gated on `0012`, which is the migration that
+   * now carries both the branch and the function. The second deliberately is
+   * not — a stranger must fail to delete a live dog's photo before `0011`,
+   * after it and after `0012` — so leaving it ungated is what makes it a
    * guard rather than a feature test.
    */
   test("borrada la ficha, su foto se puede sacar del bucket", async () => {
@@ -1705,5 +1707,42 @@ test.describe("compartir la ficha — qué puede cada nivel", () => {
     expect(removed.error).toBeNull();
     expect(removed.data ?? []).toHaveLength(0);
     expect(await photoSize(owner.client, petId)).toBe(FIRST_PHOTO.byteLength);
+  });
+
+  test("la función que decide no está publicada en la API", async () => {
+    test.skip(!orphans.ready, orphans.why);
+
+    const guest = await signInGuest();
+    const petId = await seedE2EPet({ name: "Loki" });
+
+    // **This is the only check that covers `0012` at all**, and the migration
+    // says so: everything its `do $$` block can see is the catalog agreeing
+    // with the file, and what closes the oracle is the project's Exposed
+    // schemas setting, which lives in the dashboard and appears in no catalog.
+    //
+    // The two halves are asked separately because they fail separately. A
+    // function left in `public` is published to every signed-in account, and
+    // this guest holds no level on this ficha — so before `0012` the call
+    // below answered `false` and that `false` is «that ficha exists», handed
+    // to somebody with no relationship to it. And a `private` added to the
+    // exposed schemas would publish the moved function just as thoroughly
+    // while leaving the first half passing, which is why the second call
+    // names the schema rather than trusting the default.
+    const viaPublic = await guest.client.rpc("pet_photo_is_orphaned", {
+      object_name: photoPath(petId),
+    });
+    expect(viaPublic.data).toBeNull();
+    expect(viaPublic.error?.code).toBe("PGRST202");
+
+    const viaPrivate = await guest.client
+      .schema("private")
+      .rpc("pet_photo_is_orphaned", { object_name: photoPath(petId) });
+    expect(viaPrivate.data).toBeNull();
+    expect(
+      viaPrivate.error,
+      "PostgREST served the private schema, so moving the function out of " +
+        "public closed nothing. Dashboard → API Settings → Exposed schemas " +
+        "must not list `private`.",
+    ).not.toBeNull();
   });
 });

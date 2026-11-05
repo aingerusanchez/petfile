@@ -374,83 +374,91 @@ export async function sharingReady(): Promise<Readiness> {
 }
 
 /**
- * Whether `0011_orphaned_photos.sql` is applied.
+ * Whether `0012_private_orphan_check.sql` is applied.
  *
  * It is a consequence of `0009` rather than a fifth sharing migration, and it
- * lands separately, so the one test that asserts what it does skips until it
- * is pasted — same shape as `sharingReady` above and `eventsTableExists` in
+ * lands separately, so the tests that assert what it does skip until it is
+ * pasted — same shape as `sharingReady` above and `eventsTableExists` in
  * `auth.ts`, and lighting up on its own when the file lands.
  *
- * **The probe is the function answering, not refusing.** `pet_photo_is_orphaned`
- * has no guard to trip: every input is a legal object name, so unlike `0008`'s
- * two functions there is no argument that makes a healthy one raise. The
- * readiness signal is therefore a successful call — and because a bare "it
- * answered" would also be satisfied by a function that answers wrongly, both
- * of its ends are asked. A root-level name must be `false` and a uuid with no
- * row must be `true`; a function that disagrees is a defect in `0011`, not a
- * reason to skip, so it throws the way `probeOne` throws on a function that
- * accepts what it should refuse.
+ * **The probe takes no argument, and that is the whole point of it.** It used
+ * to call `pet_photo_is_orphaned` over RPC and ask it about a uuid, which
+ * worked and was the exact door `0012` closes: a function in `public` granted
+ * to `authenticated` is published by PostgREST, so that call was also
+ * available to anybody holding a pet id as an existence oracle. The function
+ * is in `private` now, where the policies reach it and the API does not, so
+ * there is nothing left for a probe to call — hence
+ * `orphaned_photos_installed()`, which answers the same thing to every caller
+ * about the deployment rather than about anybody's dog.
  *
- * **Checking the function is enough to know about the policy.** They arrive in
+ * **`false` means not applied, and it is allowed to mean that** because
+ * `0012`'s verification block refuses to finish unless the function answers
+ * `true`. So a database where it answers `false` is one where that block
+ * never ran. The function returns `false` rather than raising when the
+ * private schema or function is missing, which is why the `PGRST202` branch
+ * below only catches the case where `0012` was never pasted at all.
+ *
+ * **Checking the probe is enough to know about the policies.** They arrive in
  * one paste, and the SQL editor sends a paste as one implicit transaction, so
  * there is no half-applied file to reason about — `docs/supabase-setup.md`
  * says so and the migration headers rely on it.
+ *
+ * What none of this can see is the project's Exposed schemas setting, which
+ * would undo `0012` without touching a single object in the catalog. That is
+ * asserted from outside in `sharing-policies.spec.ts`, by calling the private
+ * function over RPC and requiring the API to refuse.
  */
 export async function orphanedPhotosReady(): Promise<Readiness> {
   const NOT_APPLIED_WHY =
-    "supabase/migrations/0011_orphaned_photos.sql is not applied";
+    "supabase/migrations/0012_private_orphan_check.sql is not applied";
   let lastFailure = "no attempt completed";
 
   for (const attempt of [1, 2]) {
     try {
       const { client } = await e2eOwner();
 
-      const rooted = await client.rpc("pet_photo_is_orphaned", {
-        object_name: "avatar.jpg",
-      });
+      const installed = await client.rpc("orphaned_photos_installed");
 
-      if (rooted.error) {
-        if (NOT_APPLIED.has(rooted.error.code)) {
+      if (installed.error) {
+        if (NOT_APPLIED.has(installed.error.code)) {
           return {
             ready: false,
-            why: `${NOT_APPLIED_WHY} (pet_photo_is_orphaned: ${rooted.error.code})`,
+            why: `${NOT_APPLIED_WHY} (orphaned_photos_installed: ${installed.error.code})`,
           };
         }
         if (
-          rooted.error.code === "42501" &&
-          /permission denied for function/i.test(rooted.error.message)
+          installed.error.code === "42501" &&
+          /permission denied for function/i.test(installed.error.message)
         ) {
           return {
             ready: false,
-            why: `pet_photo_is_orphaned exists but is not granted to authenticated; ${NOT_APPLIED_WHY} in full`,
+            why: `orphaned_photos_installed exists but is not granted to authenticated; ${NOT_APPLIED_WHY} in full`,
           };
         }
         throw new Error(
-          `pet_photo_is_orphaned answered ${rooted.error.code}: ` +
-            `${rooted.error.message}. That is not one of the codes that mean ` +
-            "the migration is missing, so the test it guards can be neither " +
-            "run nor honestly skipped.",
+          `orphaned_photos_installed answered ${installed.error.code}: ` +
+            `${installed.error.message}. That is not one of the codes that ` +
+            "mean the migration is missing, so the tests it guards can be " +
+            "neither run nor honestly skipped.",
         );
       }
 
-      const abandoned = await client.rpc("pet_photo_is_orphaned", {
-        object_name: `${crypto.randomUUID()}/avatar.jpg`,
-      });
-      if (abandoned.error) {
-        throw new Error(
-          "pet_photo_is_orphaned answered a root-level name and then failed " +
-            `on an abandoned one: ${abandoned.error.code} ` +
-            `${abandoned.error.message}.`,
-        );
+      if (installed.data === false) {
+        return {
+          ready: false,
+          why:
+            `${NOT_APPLIED_WHY} (orphaned_photos_installed answered false, ` +
+            "so private.pet_photo_is_orphaned is missing or not reachable)",
+        };
       }
 
-      if (rooted.data !== false || abandoned.data !== true) {
+      if (installed.data !== true) {
         throw new Error(
-          "pet_photo_is_orphaned is callable and wrong: it answered " +
-            `${JSON.stringify(rooted.data)} for an object at the bucket root ` +
-            `(must be false) and ${JSON.stringify(abandoned.data)} for a uuid ` +
-            "prefix with no row in pets (must be true). That is a defect in " +
-            "0011_orphaned_photos.sql, not a reason to skip.",
+          "orphaned_photos_installed is callable and returned " +
+            `${JSON.stringify(installed.data)}, which is neither true nor ` +
+            "false. It is declared `returns boolean` and has no path that " +
+            "returns null, so this is a defect in " +
+            "0012_private_orphan_check.sql, not a reason to skip.",
         );
       }
 
@@ -464,7 +472,8 @@ export async function orphanedPhotosReady(): Promise<Readiness> {
   }
 
   throw new Error(
-    "Could not tell whether 0011_orphaned_photos.sql is applied, so the " +
-      `test it guards can be neither run nor honestly skipped: ${lastFailure}`,
+    "Could not tell whether 0012_private_orphan_check.sql is applied, so " +
+      "the tests it guards can be neither run nor honestly skipped: " +
+      lastFailure,
   );
 }
