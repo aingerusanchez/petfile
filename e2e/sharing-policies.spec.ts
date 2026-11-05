@@ -1697,6 +1697,102 @@ test.describe("compartir la ficha — qué puede cada nivel", () => {
     expect(removed.data ?? []).toHaveLength(1);
   });
 
+  /**
+   * **What the orphan branch costs, said out loud by a test rather than only
+   * by a comment.** This exists to make an admitted widening visible, not to
+   * approve of it: `0011` buys a collectable orphan by letting any signed-in
+   * account read an object whose first path segment is no pet's id, and
+   * until this test nothing in the suite named that half. A property only a
+   * migration header mentions is a property that goes quiet.
+   *
+   * **The control is half the test.** Without the live-pet assertions a
+   * green run would be indistinguishable from a bucket that simply had
+   * nothing in it, and the thing worth knowing is the *difference* the row's
+   * deletion makes — the same guest, the same path, before and after.
+   *
+   * The id does not bound it, which is the part the header used to get
+   * wrong. `list("")` hands over the deleted pet's id as a folder name, so a
+   * stranger does not need to have held it: the bucket enumerates every
+   * orphan there is. And the long window is precisely the failure case — an
+   * uncollected orphan is what `0011` exists to make recoverable, so the
+   * state in which this exposure lasts is the state the branch is for.
+   *
+   * **The narrowing is a known follow-up, not an oversight**: a `before
+   * delete` trigger on `pets` recording who was a member, so the branch can
+   * ask «was I in this household» instead of «does this ficha exist». When
+   * that lands, the second half of this test inverts and the control stays
+   * exactly as it is.
+   */
+  test("un extraño lista y descarga la foto de una ficha borrada", async () => {
+    test.skip(!orphans.ready, orphans.why);
+
+    const owner = await e2eOwner();
+    const guest = await signInGuest();
+    const petId = await seedE2EPet({ name: "Loki" });
+    expect((await putPhoto(owner.client, petId, FIRST_PHOTO)).error).toBeNull();
+
+    const strangerSees = async () => {
+      // `list("")` takes no `search`, on purpose: filtering by the id would
+      // assume the stranger already has it, which is the bound this test
+      // exists to disprove. The explicit `limit` is only against the
+      // default page of 100 — the id has to be *in* what comes back.
+      const root = await guest.client.storage
+        .from(BUCKET)
+        .list("", { limit: 1000 });
+      expect(root.error).toBeNull();
+      const folder = (root.data ?? []).some((entry) => entry.name === petId);
+
+      const inside = await guest.client.storage.from(BUCKET).list(petId);
+      expect(inside.error).toBeNull();
+      const file = (inside.data ?? []).some(
+        (entry) => entry.name === "avatar.jpg",
+      );
+
+      return { folder, file };
+    };
+
+    // The control. The ficha is alive, so both branches of the SELECT policy
+    // are false for an account holding no level — `0009`'s is false because
+    // there is no membership row, and `0011`'s because a `pets` row with
+    // this id exists. The bucket does not admit the pet is there at all.
+    expect(await strangerSees()).toEqual({ folder: false, file: false });
+
+    const deleted = await owner.client
+      .from("pets")
+      .delete()
+      .eq("id", petId)
+      .select("id");
+    expect(deleted.error).toBeNull();
+    expect(deleted.data ?? []).toHaveLength(1);
+
+    // And the exposure. One statement later the same stranger can name the
+    // folder — which is the pet's id, handed over by the bucket — and the
+    // file inside it.
+    expect(await strangerSees()).toEqual({ folder: true, file: true });
+
+    const downloaded = await guest.client.storage
+      .from(BUCKET)
+      .download(photoPath(petId));
+    expect(downloaded.error).toBeNull();
+    const bytes = await downloaded.data?.arrayBuffer();
+    expect(bytes?.byteLength).toBe(FIRST_PHOTO.byteLength);
+
+    const signed = await guest.client.storage
+      .from(BUCKET)
+      .createSignedUrl(photoPath(petId), 60);
+    expect(signed.error).toBeNull();
+    expect(signed.data?.signedUrl).toBeTruthy();
+
+    // `resetE2EPets` collects fichas, not objects, and the row this one hung
+    // off is already gone — so the orphan this test manufactures is cleaned
+    // up here or not at all.
+    const collected = await guest.client.storage
+      .from(BUCKET)
+      .remove([photoPath(petId)]);
+    expect(collected.error).toBeNull();
+    expect(collected.data ?? []).toHaveLength(1);
+  });
+
   test("un extraño no puede quitar la foto de una ficha viva", async () => {
     const owner = await e2eOwner();
     const guest = await signInGuest();
