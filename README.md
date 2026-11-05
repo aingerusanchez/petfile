@@ -122,45 +122,59 @@ app/                     → Expo Router: rutas por archivo (solo rutas, sin UI 
   (auth)/                → login
   (tabs)/                → shell autenticado (home, health, profile)
 components/ui/            → primitivos del sistema de diseño que componen las pantallas
-  Screen.tsx              → contenedor de página; único sitio que consume los insets
+  Screen.tsx              → contenedor de página; uno de los dos sitios que consumen los insets
+  Sheet.tsx               → hoja inferior: velo, panel, y el inset de teclado que un Modal necesita
+  MonthCalendar.tsx       → un mes de días, cada uno diciendo qué pasó en él
+  calendar.ts             → el tema Nordic Ice que comparten los dos selectores de fecha
+  Version.tsx             → la versión del build, al pie del login y de Ajustes
+  keyboard.ts             → cuánto de la pantalla tapa el teclado del sistema
+  Fab.tsx                 → la acción flotante y el menú que abre
+  Slider.tsx              → un valor dentro de un rango, propio en lugar de nativo
   Chip.tsx                → chip selector + ChipGroup (fila de selección única)
   Group.tsx               → sección de formulario con contorno hairline
+  NavRow.tsx              → una fila callada que lleva a algún sitio: etiqueta a la izquierda, chevron a la derecha
   Toast.tsx               → mensaje transitorio; ToastProvider lo monta sobre el navegador
   ErrorNote.tsx           → un fallo dicho donde pasó: marca roja, frase neutra
   Celebration.tsx         → confeti de un disparo; CelebrationProvider lo monta sobre el navegador
   Checkbox.tsx            → flag booleano voluntario, sin marcar por defecto
   DateField.tsx           → fecha + picker propio (mes+año si es aproximada)
+  TimePicker.tsx          → la esfera de reloj detrás del glifo de un campo de hora
   BreedField.tsx          → combobox de raza: sugiere de una lista, acepta texto libre
   TextField.tsx           → input con etiqueta asociada, y la unidad dentro del campo
   FieldLabel.tsx          → la etiqueta de campo en mayúsculas
-  Button.tsx              → botón: primario / outlined / secundario / link, con tono danger
+  Text.tsx                → texto en la tipografía de la app; el único Text que importa la app
   Avatar.tsx              → foto de la mascota, o su inicial cuando no hay foto
   AvatarEditor.tsx        → encuadre de esa foto sobre el círculo en el que se verá
-  Fab.tsx                 → la acción flotante y el menú que abre
-  Slider.tsx              → un valor dentro de un rango, propio en lugar de nativo
-  Text.tsx                → texto en la tipografía de la app; el único Text que importa la app
+  PetSwitcher.tsx         → las caras de la casa en una franja; la hoja es el camino del desbordamiento
+  Button.tsx              → botón: primario / outlined / secundario / link, con tono danger
   LoadingScreen.tsx       → estado de carga a pantalla completa
   tokens.ts               → valores Nordic Ice para props de RN que className no alcanza
 lib/                      → lógica de dominio y acceso a datos
   supabase.ts             → único punto de import de @supabase/supabase-js en el código de app
   auth.tsx                → contexto de sesión / OAuth de Google
   settings.tsx            → formatos de hora y duración, guardados en el dispositivo
+  pet.tsx                 → a qué mascota atiende este teléfono, y la fila que resuelve y publica
   pets.ts                 → validación, creación, edición y borrado de la mascota
   photos.ts               → foto de la mascota: elegir, subir y firmar la URL de lectura
   failures.ts             → tope de espera de cada petición y su mensaje en la voz de la app
   toasts.ts               → qué hace que dos avisos sean el mismo, y qué hace una repetición
   dates.ts                → conversión entre el ISO del wire y el DD/MM/AAAA de la UI
+  clock.ts                → dónde cae una hora en una esfera, y la vuelta
   age.ts                  → la edad a partir de la fecha de nacimiento y su etapa de vida
   framing.ts              → las cuentas del recorte del avatar
   duration.ts             → minutos a "1h 30m" y vuelta
   breeds.ts               → lista de razas y el reconocimiento de "mestizo"
+  limit.ts                → cuánto puede ocupar una nota, y qué significa eso para una que ya es más larga
+  markdown.ts             → las formas de bloque de una nota: encabezado, viñetas, números, párrafo
+  goalbar.ts              → cuál de tres cosas hace la barra de objetivo al cerrar un paseo
+  strip.ts                → cuántas caras caben al lado del engranaje antes de tener que apilarse
 supabase/migrations/      → esquema Postgres, RLS, funciones RPC
 e2e/                       → specs de Playwright + helpers de sign-in
 ```
 
 **Invariante clave:** las pantallas nunca importan `@supabase/supabase-js` directamente — dentro del código de la app, solo `lib/supabase.ts` lo hace. Cualquier acceso a datos pasa por `lib/`. (`e2e/auth.ts` también usa `createClient` directamente, pero es código de test: crea su propio cliente para sembrar la sesión y limpiar datos, fuera del runtime de la app.)
 
-**Invariantes del sistema de diseño:** la UI compartida vive en `components/ui/`, nunca en `app/`, que es solo para rutas. Los insets de ventana se consumen **únicamente** en `Screen` — ninguna pantalla llama a `useSafeAreaInsets()` por su cuenta, y eso es lo que mantiene la acción principal fuera de la barra de navegación de Android en un solo sitio. Y cualquier color que necesite una prop de React Native sale de `components/ui/tokens.ts`, nunca de un hex reescrito a mano; `global.css` sigue siendo la fuente de verdad para todo lo que alcance un `className`.
+**Invariantes del sistema de diseño:** la UI compartida vive en `components/ui/`, nunca en `app/`, que es solo para rutas. Los insets de ventana se consumen **únicamente en `Screen` y `Sheet`**, los dos contenedores de página — ninguna pantalla llama a `useSafeAreaInsets()` por su cuenta. `Screen` mantiene la acción principal fuera de la barra de navegación de Android; `Sheet` mantiene el panel por encima del teclado, que es algo que un `Modal` no puede heredar de `Screen` porque vive fuera del árbol que `Screen` acolcha — y bajo edge-to-edge Android no redimensiona la ventana, así que sin eso el teclado tapaba la hoja del paseo entera. Y cualquier color que necesite una prop de React Native sale de `components/ui/tokens.ts`, nunca de un hex reescrito a mano; `global.css` sigue siendo la fuente de verdad para todo lo que alcance un `className`.
 
 **El registro del día y los datos de salud** viven en tres tablas que añade `0006_events_weights_treatments.sql`, y su forma sigue una sola regla: **lo que la app calcula lleva columnas; lo que solo enseña, no.** Paseos, comidas, medicación e incidencias comparten `pet_events` porque son el mismo tipo de hecho —algo pasó a una hora— y se leen como una lista; sus detalles van en `details`. Los pesos (`pet_weights`) y los tratamientos (`pet_treatments`) tienen tabla propia porque de ellos salen una línea y una fecha de próxima dosis, y un cálculo que lee de un `jsonb` es un cálculo frágil. La única clave promovida es la duración del paseo, porque el objetivo diario se mide contra su suma. **El objetivo diario va de 30 a 300 minutos, o no hay objetivo**: el suelo no es un capricho —con dos niveles, un objetivo de 15 minutos pondría el segundo en 30 y la celebración sería cosa de todos los días—, y no hay excepción para un valor guardado antes de la regla: el perfil lo marca como cualquier otro error.
 
