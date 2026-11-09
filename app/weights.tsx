@@ -10,11 +10,35 @@ import {
   ScreenHeader,
   Text,
 } from "../components/ui";
-import { formatColumnDate, MONTHS_ES_SHORT, parseISO } from "../lib/dates";
+import {
+  formatColumnDate,
+  formatGap,
+  MONTHS_ES_SHORT,
+  parseISO,
+} from "../lib/dates";
 import { useActivePet } from "../lib/pet";
 import { getMyPet } from "../lib/pets";
 import { fromDateKey } from "../lib/treatments";
-import { formatWeight, weightsFor, type PetWeightRow } from "../lib/weights";
+import { readHistory, type Turn } from "../lib/trend";
+import {
+  formatChange,
+  formatWeight,
+  weightsFor,
+  type PetWeightRow,
+} from "../lib/weights";
+
+/** Lo que mide «200,0 kg», que es el peso más largo que la tabla admite. */
+const WEIGHT_COLUMN = 78;
+
+/** Las cifras de Outfit son proporcionales; en columna eso no sirve. */
+const TABULAR = { fontVariant: ["tabular-nums" as const] };
+
+const TURN_LABELS: Record<Turn, string> = {
+  "stopped-rising": "dejó de subir",
+  "started-falling": "empezó a bajar",
+  "resumed-rising": "volvió a subir",
+  "stopped-falling": "dejó de bajar",
+};
 
 /**
  * Every weighing there has ever been, with room to read it.
@@ -96,6 +120,15 @@ export default function Weights() {
       cancelled = true;
     };
   }, [activePetId, activePetLoading]);
+
+  // Una sola lectura del historial para toda la pantalla: la fila saca de
+  // aquí su cambio y su giro, y la gráfica sacará su tramo asentado.
+  const history = readHistory(
+    (rows ?? []).map((row) => ({
+      measuredOn: row.measured_on,
+      grams: row.grams,
+    })),
+  );
 
   const points = [...(rows ?? [])]
     .reverse()
@@ -286,19 +319,50 @@ export default function Weights() {
           {/* The list under the line, because a chart is for the shape and a
               list is for the numbers — and a note lives with its weighing. */}
           <View testID="weights-list" className="mt-8">
-            {(rows ?? []).map((row) => (
-              <View
-                key={row.id}
-                className="flex-row items-baseline justify-between gap-4 border-b border-border-default py-3 last:border-b-0"
-              >
-                <Text className="font-semibold text-text-primary">
-                  {formatWeight(row.grams)}
-                </Text>
-                <Text className="text-xs text-text-tertiary">
-                  {formatColumnDate(row.measured_on)}
-                </Text>
-              </View>
-            ))}
+            {(rows ?? []).map((row, index) => {
+              const { change, turn } = history.rows[index];
+              return (
+                <View
+                  key={row.id}
+                  testID={`weight-row-${index}`}
+                  className="flex-row items-baseline border-b border-border-default py-3 last:border-b-0"
+                >
+                  {/* **Ancho fijo y a la derecha, con cifras tabulares.** Es
+                      lo que pone la coma de «8,7» donde la de «21,6»; los
+                      dígitos de Outfit son proporcionales y sin esto cada
+                      fila empieza su decimal en otro sitio. El precedente y
+                      su medida están en las horas del diario. */}
+                  <Text
+                    className="font-semibold text-text-primary"
+                    style={{
+                      width: WEIGHT_COLUMN,
+                      textAlign: "right",
+                      ...TABULAR,
+                    }}
+                  >
+                    {formatWeight(row.grams)}
+                  </Text>
+                  {/* El cambio y el lapso, pegados al peso: un cambio sin su
+                      intervalo no dice nada. En el giro, lo que pasó ocupa
+                      el sitio del número. */}
+                  <Text
+                    className={`pl-2 text-xs ${turn ? "text-accent-focus" : "text-text-muted"}`}
+                    style={TABULAR}
+                  >
+                    {turn
+                      ? TURN_LABELS[turn]
+                      : change
+                        ? formatChange(change.grams)
+                        : ""}
+                    {change ? ` · ${formatGap(change.days)}` : ""}
+                  </Text>
+                  <View className="flex-1" />
+                  <Text className="text-xs text-text-tertiary" style={TABULAR}>
+                    {formatColumnDate(row.measured_on)}
+                  </Text>
+                </View>
+              );
+            })}
           </View>
         </>
       )}

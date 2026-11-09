@@ -60,3 +60,56 @@ test("says nothing rather than drawing nothing", async ({ page }) => {
     "Aquí aparecerán los pesajes de Loki",
   );
 });
+
+/**
+ * El historial real de Loki, que es el mismo fixture que `lib/trend.ts`
+ * prueba en Jest. Aquí responde a la otra mitad de la pregunta: que lo que
+ * esa regla calcula llega a la pantalla.
+ */
+const LOKI: { measuredOn: string; grams: number }[] = [
+  { measuredOn: "2025-12-01", grams: 6500 },
+  { measuredOn: "2025-12-16", grams: 7900 },
+  { measuredOn: "2025-12-22", grams: 8700 },
+  { measuredOn: "2026-01-04", grams: 11300 },
+  { measuredOn: "2026-03-02", grams: 14700 },
+  { measuredOn: "2026-04-15", grams: 16900 },
+  { measuredOn: "2026-05-04", grams: 18900 },
+  { measuredOn: "2026-06-05", grams: 20900 },
+  { measuredOn: "2026-07-14", grams: 22500 },
+  { measuredOn: "2026-09-02", grams: 22500 },
+  { measuredOn: "2026-10-02", grams: 22000 },
+  { measuredOn: "2026-10-14", grams: 21600 },
+  { measuredOn: "2026-10-20", grams: 21700 },
+  { measuredOn: "2026-11-02", grams: 21600 },
+];
+
+test.describe("la fila cuenta la progresión", () => {
+  test.beforeEach(async ({ page }) => {
+    await resetE2EPets();
+    const petId = await seedE2EPet();
+    await seedE2EWeights(petId, LOKI);
+    await seedSession(page);
+    await page.goto("/weights");
+    await expect(page.getByTestId("weight-row-0")).toBeVisible();
+  });
+
+  test("cada fila dice cuánto cambió y en cuánto tiempo", async ({ page }) => {
+    const row = page.getByTestId("weight-row-0");
+    await expect(row).toContainText("21,6 kg");
+    await expect(row).toContainText("−100 g");
+    await expect(row).toContainText("13 d");
+    await expect(row).toContainText("2 nov");
+  });
+
+  test("la más antigua no inventa un cero", async ({ page }) => {
+    await expect(page.getByTestId("weight-row-13")).toHaveText(
+      /6,5 kg\s*1 dic 2025/,
+    );
+  });
+
+  test("el giro ocupa el hueco del cambio", async ({ page }) => {
+    const row = page.getByTestId("weight-row-4");
+    await expect(row).toContainText("dejó de subir");
+    await expect(row).not.toContainText("igual");
+  });
+});
