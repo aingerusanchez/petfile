@@ -10,7 +10,7 @@ import {
   ScreenHeader,
   Text,
 } from "../components/ui";
-import { MONTHS_ES_SHORT, parseISO } from "../lib/dates";
+import { formatColumnDate, MONTHS_ES_SHORT, parseISO } from "../lib/dates";
 import { useActivePet } from "../lib/pet";
 import { getMyPet } from "../lib/pets";
 import { fromDateKey } from "../lib/treatments";
@@ -295,7 +295,7 @@ export default function Weights() {
                   {formatWeight(row.grams)}
                 </Text>
                 <Text className="text-xs text-text-tertiary">
-                  {displayDate(row.measured_on)}
+                  {formatColumnDate(row.measured_on)}
                 </Text>
               </View>
             ))}
@@ -304,14 +304,4 @@ export default function Weights() {
       )}
     </Screen>
   );
-}
-
-/** "4 de septiembre", and the year when it is not this one. */
-function displayDate(iso: string): string {
-  const parts = parseISO(iso);
-  if (!parts) return iso;
-  const month = MONTHS_ES_SHORT[parts.month - 1].toLowerCase();
-  const year =
-    parts.year === new Date().getFullYear() ? "" : ` de ${parts.year}`;
-  return `${parts.day} de ${month}${year}`;
 }

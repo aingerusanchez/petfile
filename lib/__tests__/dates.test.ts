@@ -3,6 +3,7 @@ import {
   daysAgo,
   daysUntilBirthday,
   daysInMonth,
+  formatColumnDate,
   formatDayDate,
   formatDayHeadline,
   formatDisplayDate,
@@ -270,5 +271,41 @@ describe("daysUntilBirthday", () => {
   it("has nothing to count without a birth date", () => {
     expect(on("2026-09-11", null)).toBeNull();
     expect(on("2026-09-11", "nonsense")).toBeNull();
+  });
+});
+
+describe("formatColumnDate", () => {
+  const today = new Date(2026, 10, 9);
+
+  it("drops the two «de» a column does not need", () => {
+    expect(formatColumnDate("2026-03-17", today)).toBe("17 mar");
+    expect(formatColumnDate("2025-12-30", today)).toBe("30 dic 2025");
+  });
+
+  it("prints the year only when it is not the current one", () => {
+    expect(formatColumnDate("2026-01-01", today)).toBe("1 ene");
+    expect(formatColumnDate("2026-12-31", today)).toBe("31 dic");
+    expect(formatColumnDate("2027-01-01", today)).toBe("1 ene 2027");
+  });
+
+  /**
+   * The day is **not** padded, and the month is three letters, so the rows
+   * line up on the right where this list puts them: `9 nov` and `20 oct` end
+   * together, and a row carrying a year is the one that sticks out — which
+   * is the thing worth noticing.
+   */
+  it("leaves the day unpadded and the month at three letters", () => {
+    expect(formatColumnDate("2026-11-09", today)).toBe("9 nov");
+    expect(formatColumnDate("2026-10-20", today)).toBe("20 oct");
+    for (let month = 1; month <= 12; month += 1) {
+      const iso = `2026-${String(month).padStart(2, "0")}-05`;
+      expect(formatColumnDate(iso, today)).toMatch(/^5 [a-zé]{3}$/);
+    }
+  });
+
+  /** A real value the database gave us, not something to blank out. */
+  it("hands back what it cannot parse", () => {
+    expect(formatColumnDate("nonsense", today)).toBe("nonsense");
+    expect(formatColumnDate("", today)).toBe("");
   });
 });

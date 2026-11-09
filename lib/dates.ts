@@ -139,6 +139,39 @@ export function formatDisplayDate(
   return `${String(parts.day).padStart(2, "0")}/${String(parts.month).padStart(2, "0")}/${parts.year}`;
 }
 
+/**
+ * A date for a **column**, where the eye is comparing rows rather than
+ * reading a sentence: `17 mar`, and `30 dic 2025` once the year stops being
+ * this one.
+ *
+ * **The two «de» are dropped on purpose, and that is the whole of it.**
+ * Written out, a list reads «2 de nov», «20 de oct», «25 de dic de 2025» —
+ * and the one thing a reader is doing there is finding where two rows
+ * differ. Every «de» is a character that is the same on every line, pushing
+ * the parts that are not the same out of alignment with each other. Inside a
+ * sentence the word is correct Spanish and stays: see the screens that say
+ * «la vacuna, el 25 de diciembre de 2025», which is prose and not a column.
+ *
+ * **The year appears only when it is not the current one**, which is the
+ * same rule the screens already applied and worth keeping for the same
+ * reason: on a list that is mostly this year, printing the year on every row
+ * would be the noise this function exists to remove, and the rows that
+ * genuinely are older stand out by being longer.
+ *
+ * An unparseable date comes back unchanged rather than empty — it is a real
+ * value the database gave us and blanking it hides the problem.
+ */
+export function formatColumnDate(
+  iso: string,
+  today: Date = new Date(),
+): string {
+  const parts = parseISO(iso);
+  if (!parts) return iso;
+  const month = MONTHS_ES_SHORT[parts.month - 1].toLowerCase();
+  const year = parts.year === today.getFullYear() ? "" : ` ${parts.year}`;
+  return `${parts.day} ${month}${year}`;
+}
+
 const WEEKDAYS_ES = [
   "domingo",
   "lunes",
