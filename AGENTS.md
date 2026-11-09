@@ -127,9 +127,16 @@ lib/                      → domain logic and data access
   supabase.ts             → the only import site for @supabase/supabase-js in app code
   auth.tsx                → session context / Google OAuth
   settings.tsx            → how this tutor wants the app to read, on their device
+  walk.ts                 → the walk still happening, which is a fact about the app and not about the dog
+  pending.ts              → a stop the phone could not tell the server about yet, and how it replays it
   pet.tsx                 → which pet this phone is attending to, and the row it resolves and publishes
   pets.ts                 → pet validation, create, edit and delete
   photos.ts               → the pet's photo: pick, upload, and sign a read URL
+  events.ts               → the day's log: walks, meals, medication and incidents, all one table
+  weights.ts              → the weight line: a date rather than an instant, and one value a day
+  treatments.ts           → vaccines, deworming and antiparasitics, and when the next one is due
+  vets.ts                 → the two clinics, and how to reach them
+  stools.ts               → what a walk's stools were like, on a scale whose healthy value is the middle
   failures.ts             → the timeout on every request, and its message in the app's voice
   toasts.ts               → what makes two toasts the same toast, and what a repeat does
   dates.ts                → the ISO/DD-MM-AAAA conversion at the edge

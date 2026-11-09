@@ -153,9 +153,16 @@ lib/                      → lógica de dominio y acceso a datos
   supabase.ts             → único punto de import de @supabase/supabase-js en el código de app
   auth.tsx                → contexto de sesión / OAuth de Google
   settings.tsx            → formatos de hora y duración, guardados en el dispositivo
+  walk.ts                 → el paseo que sigue en marcha, que es un hecho sobre la app y no sobre el perro
+  pending.ts              → una parada que el teléfono aún no pudo contarle al servidor, y cómo la reintenta
   pet.tsx                 → a qué mascota atiende este teléfono, y la fila que resuelve y publica
   pets.ts                 → validación, creación, edición y borrado de la mascota
   photos.ts               → foto de la mascota: elegir, subir y firmar la URL de lectura
+  events.ts               → el registro del día: paseos, comidas, medicación e incidencias, en una sola tabla
+  weights.ts              → la línea de peso: una fecha y no un instante, y un valor por día
+  treatments.ts           → vacunas, desparasitación y antiparasitarios, y cuándo toca la siguiente
+  vets.ts                 → las dos clínicas, y cómo llegar a ellas
+  stools.ts               → cómo fueron las heces de un paseo, en una escala cuyo valor sano es el del medio
   failures.ts             → tope de espera de cada petición y su mensaje en la voz de la app
   toasts.ts               → qué hace que dos avisos sean el mismo, y qué hace una repetición
   dates.ts                → conversión entre el ISO del wire y el DD/MM/AAAA de la UI
