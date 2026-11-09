@@ -317,9 +317,15 @@ export function widthOf(page: Page, id: string): Promise<number> {
  * through a browser and shares no module with it. It is provisional there
  * and so it is provisional here: a wipe that changes length changes this
  * line, and the two assertions that read it say what the number has to buy
- * rather than what it is. Its ceiling is pinned where it can be checked —
- * `components/__tests__/goal-turn-under-close.test.ts` fails if the wipe
- * grows long enough to outlive the close that covers it.
+ * rather than what it is.
+ *
+ * **It no longer has a ceiling.** It used to be pinned under `CLOSE_MS` by a
+ * unit test, because a close armed a wipe on almost every stop and the only
+ * thing keeping that flash off the screen was it finishing under the cover.
+ * A close does not arm one any more — `home-close.spec.ts`'s «un cierre
+ * corriente no arma un barrido debajo» is what says so, by sampling the
+ * wipe's own width through a stop — so the wipe can be as long as it reads
+ * well.
  */
 export const TURN_MS = 700;
 

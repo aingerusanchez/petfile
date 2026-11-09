@@ -226,12 +226,18 @@ const CLOSE_MS = 760;
  * and ended under the close and nobody ever saw it. So the cover is load
  * bearing for the common case, not for a coincidence.
  *
- * **The real fix is not a shorter wipe, and it is not in this change.** It is
- * to stop arming one under a close at all — a wipe under a close was never
- * visible, and that would both free the duration and remove the spurious
- * crossing above. Until then `TURN_MS` lives under `CLOSE_MS` and the unit
- * test says so. The close itself is untouched: the tutor called it «genial,
- * incluso cuando salta de tier».
+ * **That fix landed, and it is the `else if` beside `painted`**: a tier
+ * regained while a close is in flight is taken on the render it arrives on
+ * instead of being wiped. So no wipe is armed under a close any more, the
+ * spurious crossing is gone, and **`TURN_MS` is no longer bounded by
+ * `CLOSE_MS`** — the unit test that pinned that margin is gone with it,
+ * replaced by `e2e/home-close.spec.ts`'s «un cierre corriente no arma un
+ * barrido debajo», which samples the wipe's own width frame by frame through
+ * a stop and requires it never to mount. A constant compared against another
+ * constant could only ever say the flash was hidden; this says it does not
+ * happen, and reverting the line turns it red on exactly that assertion. The
+ * close itself is untouched: the tutor called it «genial, incluso cuando
+ * salta de tier».
  *
  * What the wipe is for is every crossing the close is not covering: the walk
  * in progress reaching the goal, a walk written through the sheet, a reload
@@ -1014,6 +1020,29 @@ export function GoalBlock({
   // the bar standing by a day it no longer has. React's own "adjust state
   // when a prop changes", the shape this block already uses for a close.
   if (tier < painted) setPainted(tier);
+  // **And a tier regained under a close is taken at once too, which is what
+  // stops a close arming a wipe nobody can see.** On an ordinary stop the
+  // day's tier dips for exactly one render — the frame `walkingSince` goes
+  // null, where `held` has been set during the render but the value read
+  // here is still the old one — so the line above drops `painted` to the
+  // recorded tier, and the next render, with the hold applied, used to find
+  // `painted < tier` and arm a 700 ms wipe under the close's cover.
+  //
+  // **Measured, by reverting this line and sampling a stop**: 86 frames of
+  // wipe, 701 ms, travelling the full width of the track, on an ordinary
+  // stop on a day already past the goal. Not the rare coincidence it was
+  // once reasoned to be.
+  //
+  // **Snapping is right rather than merely cheap, and `closeMotion` is why.**
+  // The ground follows the day's minutes *including the walk in progress*, so
+  // by the time a stop is pressed every tier that walk crossed has already
+  // turned, where it was lived. A close converts a band and never turns a
+  // ground — so a crossing seen from inside a close is always this artefact
+  // and never news. `GroundTurn` is for the crossings a close is not
+  // covering: the walk in progress reaching the goal, a walk written through
+  // the sheet, a reload bringing in the other tutor's, a goal edited under
+  // the day.
+  else if (closing !== null && painted < tier) setPainted(tier);
 
   useEffect(() => {
     if (painted >= tier) return;

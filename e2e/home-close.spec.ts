@@ -28,6 +28,7 @@ import {
   seedDayViewPet,
   seedRunningWalk,
   tickMoments,
+  toneFrames,
   widthInFlight,
   widthOf,
 } from "./home-helpers";
@@ -358,6 +359,72 @@ test("converts the live band on the lap the ground already turned", async ({
 
   // The everyday is not celebrated.
   await expect(page.getByTestId("celebration")).toBeHidden();
+});
+
+/**
+ * **A close must not arm a tier wipe, and for two years one was armed on
+ * almost every stop.**
+ *
+ * The day's tier dips for exactly one render when `walkingSince` goes null —
+ * the hold is set during that render, so the value the tier is computed from
+ * is still the recorded total without the walk — and `painted` followed it
+ * down. The next render put the tier back and the block read that as a
+ * crossing, arming a 700 ms wipe. Nobody ever saw it, because `TURN_MS` sat
+ * under `CLOSE_MS` and the whole thing ran and ended beneath the close's own
+ * cover. The margin was pinned by a unit test comparing the two constants,
+ * which is all a unit test could do: it could say the flash was hidden, never
+ * that it did not happen.
+ *
+ * This says it does not happen. `toneFrames` reports the wipe's own width as
+ * a share of the track and `-1` on a frame where it is not mounted, so the
+ * claim is simply that no frame of a stop mounts one.
+ *
+ * **The close has to be caught running or the assertion is vacuous** — a stop
+ * that never animated would satisfy it just as well — so the frames are
+ * required to contain the cover too. Setup is this file's crossing case: 30
+ * recorded against a goal of 60, a 31-minute walk in progress, so the day is
+ * a minute into lap two when the stop lands and the recorded total alone is
+ * below the goal. That gap is exactly what made the dip two tiers deep.
+ */
+test("un cierre corriente no arma un barrido debajo", async ({ page }) => {
+  test.skip(!ready, "requires 0006_events_weights_treatments.sql");
+
+  const now = new Date();
+  const earlier = new Date(now);
+  earlier.setHours(0, 1, 0, 0);
+  const running = new Date(now.getTime() - 31 * 60_000);
+  test.skip(
+    running.getDate() !== now.getDate() || running <= earlier,
+    "31 minutes ago is still yesterday, or before the recorded walk",
+  );
+
+  await resetE2EPets();
+  const petId = await seedE2EPet({ exercise_goal_minutes: 60 });
+  await seedE2EEvents(petId, [
+    { kind: "walk", occurredAt: earlier, durationMinutes: 30 },
+  ]);
+  await seedRunningWalk(page, petId, running);
+
+  await seedSession(page);
+  await page.goto("/");
+  await expect(page.getByTestId("home-goal-measure")).toContainText("De paseo");
+  await expect.poll(() => groundColour(page)).toBe(colors.accent);
+
+  const sampling = toneFrames(page, 2_500);
+  await page.getByTestId("home-goal-control").click();
+  const frames = await sampling;
+
+  // The close ran, so the frames are of the thing being asserted about.
+  expect(frames.filter((f) => f.closing).length).toBeGreaterThan(3);
+
+  // And not one of them mounted the wipe.
+  expect(frames.filter((f) => f.turn !== -1)).toEqual([]);
+
+  // It still lands where it did: lap two's ground, a minute of violet on it.
+  await expect(page.getByTestId("home-goal-close")).toHaveCount(0);
+  await expect(page.getByTestId("home-goal-met")).toHaveText("Día cumplido");
+  await expect.poll(() => groundColour(page)).toBe(colors.accent);
+  expect(await fillColour(page)).toBe(colors.accentFocus);
 });
 
 test("converts a lapped walk without dropping its second band", async ({
