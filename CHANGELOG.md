@@ -18,6 +18,26 @@ Las versiones 0.3.0 y 0.4.x se anotan **en retrospectiva**: ese trabajo entró a
 `main` en un solo merge, antes de que este fichero existiera. De 0.5.0 en
 adelante cada entrada corresponde a lo que se construyó bajo ese número.
 
+## [v0.30.5] — 2026-11-09
+
+### Interno
+
+- **La barra de objetivo barría la pista entera en cada parada, debajo de la
+  animación de cerrar un paseo.** Cuando el día cruza un tramo del objetivo,
+  el suelo nuevo de la barra entra barriendo de izquierda a derecha. Al parar
+  un paseo no se cruza nada —ese suelo ya giró mientras el perro andaba—,
+  pero el tramo del día bajaba y volvía a subir en dos fotogramas
+  consecutivos por cómo se encadenan los datos, y la barra leía eso como un
+  cruce.
+
+  Nadie lo vio nunca, porque el barrido duraba menos que la animación del
+  cierre y corría entero por debajo de ella. Medido al arreglarlo: **86
+  fotogramas, 701 milisegundos, de un borde al otro**, en una parada
+  cualquiera de un día que ya había cumplido el objetivo.
+
+  Ahora no se arma. **No cambia nada de lo que ves** — eso es precisamente
+  lo que lo hacía difícil de encontrar.
+
 ## [v0.30.4] — 2026-11-05
 
 ### Interno
