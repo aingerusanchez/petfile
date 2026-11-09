@@ -164,13 +164,36 @@ export function formatDisplayDate(
 export function formatColumnDate(
   iso: string,
   today: Date = new Date(),
+  withYear = true,
 ): string {
   const parts = parseISO(iso);
   if (!parts) return iso;
   const month = MONTHS_ES_SHORT[parts.month - 1].toLowerCase();
-  const year = parts.year === today.getFullYear() ? "" : ` ${parts.year}`;
+  const sameYear = parts.year === today.getFullYear();
+  const year = !withYear || sameYear ? "" : ` ${parts.year}`;
   return `${parts.day} ${month}${year}`;
 }
+
+/**
+ * El hueco entre dos pesadas, para leerlo pegado al cambio.
+ *
+ * **Un cambio sin su intervalo no dice nada**, que es el argumento del que
+ * sale toda la fila: «+400 g» en tres días y «+400 g» en tres meses son dos
+ * hechos distintos y la pantalla los escribía igual.
+ *
+ * Pasa a meses cuando los días dejan de ser una medida que alguien lea —
+ * «400 d» hay que dividirlo mentalmente, y a esa distancia la precisión del
+ * día no significa nada. Nunca dice «1 mes»: por debajo del corte sigue
+ * contando días, que ahí sí se leen.
+ */
+export function formatGap(days: number): string {
+  if (days <= 0) return "mismo día";
+  if (days < GAP_IN_MONTHS_FROM) return `${days} d`;
+  return `${Math.round(days / DAYS_PER_MONTH)} meses`;
+}
+
+const GAP_IN_MONTHS_FROM = 60;
+const DAYS_PER_MONTH = 30.44;
 
 const WEEKDAYS_ES = [
   "domingo",
