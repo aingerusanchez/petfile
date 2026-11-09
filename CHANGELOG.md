@@ -18,6 +18,20 @@ Las versiones 0.3.0 y 0.4.x se anotan **en retrospectiva**: ese trabajo entró a
 `main` en un solo merge, antes de que este fichero existiera. De 0.5.0 en
 adelante cada entrada corresponde a lo que se construyó bajo ese número.
 
+## [v0.30.6] — 2026-11-09
+
+### Cambiado
+
+- **Las fechas de la lista de pesos se leen de un vistazo.** Ponía «22 de dic
+  de 2025», y lo único que se hace en esa lista es recorrerla buscando en qué
+  se diferencia una fila de la de arriba. Los dos «de» son iguales en todas
+  las líneas y empujan fuera de sitio justo lo que no es igual. Ahora dice
+  «2 nov», «20 oct», «30 dic 2025».
+
+  El año se sigue poniendo solo cuando no es este, que ya era así: en una
+  lista casi toda de este año, repetirlo en cada fila sería el ruido que esto
+  quita, y las pesadas viejas se distinguen por ser más largas.
+
 ## [v0.30.5] — 2026-11-09
 
 ### Interno
