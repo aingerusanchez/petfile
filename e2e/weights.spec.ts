@@ -199,3 +199,25 @@ test.describe("la lista agrupada, y el aviso de pesada vieja", () => {
     await expect(page.getByTestId("weights-stale")).toHaveCount(0);
   });
 });
+
+test.describe("la gráfica sigue a la lista", () => {
+  test.beforeEach(async ({ page }) => {
+    await resetE2EPets();
+    const petId = await seedE2EPet();
+    await seedE2EWeights(petId, LOKI);
+    await seedSession(page);
+    await page.goto("/weights");
+    await expect(page.getByTestId("weight-row-0")).toBeVisible();
+  });
+
+  test("la gráfica abre por la pesada más reciente", async ({ page }) => {
+    const left = await page
+      .getByTestId("weights-chart")
+      .evaluate((el: HTMLElement) => el.scrollLeft);
+    expect(left).toBeGreaterThan(0);
+  });
+
+  test("el tramo visible se enciende", async ({ page }) => {
+    await expect(page.getByTestId("weights-chart-window")).toBeVisible();
+  });
+});
