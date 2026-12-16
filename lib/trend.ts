@@ -24,7 +24,6 @@ export type Turn =
 export type Annotated = {
   change: { grams: number; days: number } | null;
   turn: Turn | null;
-  settled: boolean;
 };
 
 export type History = {
@@ -229,10 +228,14 @@ export function readHistory(rows: Reading[]): History {
       : null;
   });
 
+  // **La banda viaja entera y no repartida fila a fila.** Hubo un `settled`
+  // por pesada, calculado aquí y leído por nadie: la gráfica pregunta a
+  // `band.fromIndex` directamente, porque lo que dibuja es un tramo y no una
+  // sucesión de filas. Un campo que nadie lee es una segunda fuente esperando
+  // a discrepar de la primera.
   const annotated: Annotated[] = rows.map((_row, index) => ({
     change: changes[index],
     turn: findTurn(changes, index, noise),
-    settled: band !== null && index <= band.fromIndex,
   }));
 
   return { rows: annotated, band };

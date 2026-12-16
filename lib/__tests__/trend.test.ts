@@ -45,7 +45,7 @@ describe("readHistory — el cambio y el lapso", () => {
   it("un historial de una sola pesada no tiene nada que decir", () => {
     const { rows, band } = readHistory([LOKI[0]]);
     expect(rows).toHaveLength(1);
-    expect(rows[0]).toEqual({ change: null, turn: null, settled: false });
+    expect(rows[0]).toEqual({ change: null, turn: null });
     expect(band).toBeNull();
   });
 
@@ -64,12 +64,6 @@ describe("readHistory — la banda", () => {
     expect(band).toEqual({ low: 21500, high: 22500, fromIndex: 6 });
   });
 
-  it("marca settled solo las pesadas del tramo", () => {
-    const { rows } = readHistory(LOKI);
-    expect(rows.slice(0, 7).every((r) => r.settled)).toBe(true);
-    expect(rows.slice(7).some((r) => r.settled)).toBe(false);
-  });
-
   it("un cachorro que solo crece no tiene banda", () => {
     expect(readHistory(LOKI.slice(9)).band).toBeNull();
   });
@@ -83,7 +77,6 @@ describe("readHistory — la banda", () => {
     ];
     const { rows, band } = readHistory(adulto);
     expect(band?.fromIndex).toBe(3);
-    expect(rows.every((r) => r.settled)).toBe(true);
     expect(rows.every((r) => r.turn === null)).toBe(true);
   });
 });
@@ -165,10 +158,10 @@ describe("readHistory — perros que no son Loki", () => {
       { measuredOn: "2026-04-02", grams: 22050 },
       { measuredOn: "2026-03-02", grams: 22000 },
     ];
-    const { band, rows } = readHistory(enfermo);
+    const { band } = readHistory(enfermo);
     expect(band).not.toBeNull();
+    // La pesada mala es la novena; la banda llega hasta ella y la incluye.
     expect(band?.fromIndex).toBe(8);
-    expect(rows[0].settled).toBe(true);
   });
 
   it("un chihuahua que crece un 30% no está asentado", () => {
