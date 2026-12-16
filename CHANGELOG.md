@@ -18,6 +18,27 @@ Las versiones 0.3.0 y 0.4.x se anotan **en retrospectiva**: ese trabajo entró a
 `main` en un solo merge, antes de que este fichero existiera. De 0.5.0 en
 adelante cada entrada corresponde a lo que se construyó bajo ese número.
 
+## [v0.31.1] — 2026-12-16
+
+### Arreglado
+
+- **El diario ya sabe que el perro está fuera aunque lo sacara el otro
+  teléfono.** Hasta ahora, si tu pareja empezaba el paseo desde su móvil, el
+  tuyo mostraba la fila en el registro del día y a la vez decía «Loki aún no
+  ha salido», con el botón ofreciendo empezar uno. La fila siempre fue un
+  hecho compartido —se escribe en el servidor al pulsar—; lo que era privado
+  era quién la leía.
+
+  **Y pulsar ese botón abría un segundo paseo**, uno por teléfono, con los
+  minutos contados dos veces contra el objetivo del día al cerrarse los dos.
+
+  De esto sale, sin pedirlo, que **cualquiera de los dos puede parar el
+  paseo**: el que vuelve a casa con el perro no tiene que esperar a que lo
+  pare quien lo empezó.
+
+- **La gráfica de peso ya no se come su primera etiqueta.** «6,5» se leía
+  «5», y «dic 25» se leía «25», recortadas contra el canto de la tarjeta.
+
 ## [v0.31.0] — 2026-12-16
 
 La pantalla completa de Peso deja de ser una lista de números y pasa a contar
