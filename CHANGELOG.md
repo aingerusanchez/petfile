@@ -46,6 +46,11 @@ una progresión.
   siempre. Y al desplazar la lista, la gráfica se mueve con ella y enciende el
   tramo que estás leyendo, para poder mirar una fila y saber qué punto es.
 
+  **También se acerca a lo que estás mirando.** El eje vertical mide el tramo
+  visible y no los dieciséis kilos que el perro creció desde cachorro, así que
+  el kilo que lleva de adulto ocupa la gráfica entera en lugar de un roce
+  plano arriba del todo.
+
   Nadie configura ese tramo: sale de las propias pesadas. Un cachorro no
   genera ninguno, así que ve la gráfica de siempre.
 

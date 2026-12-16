@@ -12,6 +12,7 @@ import { readHistory, stale, type Reading } from "../trend";
  * el kilo que perdió después al cambiar de pienso.
  */
 const LOKI: Reading[] = [
+  { measuredOn: "2026-12-03", grams: 21500 },
   { measuredOn: "2026-11-02", grams: 21600 },
   { measuredOn: "2026-10-20", grams: 21700 },
   { measuredOn: "2026-10-14", grams: 21600 },
@@ -31,8 +32,9 @@ const LOKI: Reading[] = [
 describe("readHistory — el cambio y el lapso", () => {
   it("da el cambio contra la pesada anterior y los días que pasaron", () => {
     const { rows } = readHistory(LOKI);
-    expect(rows[0].change).toEqual({ grams: -100, days: 13 });
-    expect(rows[4].change).toEqual({ grams: 0, days: 50 });
+    expect(rows[0].change).toEqual({ grams: -100, days: 31 });
+    expect(rows[1].change).toEqual({ grams: -100, days: 13 });
+    expect(rows[5].change).toEqual({ grams: 0, days: 50 });
   });
 
   it("la pesada más antigua no tiene cambio ni lapso", () => {
@@ -59,17 +61,17 @@ describe("readHistory — el cambio y el lapso", () => {
 describe("readHistory — la banda", () => {
   it("abre la banda el 14 de julio y no antes", () => {
     const { band } = readHistory(LOKI);
-    expect(band).toEqual({ low: 21600, high: 22500, fromIndex: 5 });
+    expect(band).toEqual({ low: 21500, high: 22500, fromIndex: 6 });
   });
 
   it("marca settled solo las pesadas del tramo", () => {
     const { rows } = readHistory(LOKI);
-    expect(rows.slice(0, 6).every((r) => r.settled)).toBe(true);
-    expect(rows.slice(6).some((r) => r.settled)).toBe(false);
+    expect(rows.slice(0, 7).every((r) => r.settled)).toBe(true);
+    expect(rows.slice(7).some((r) => r.settled)).toBe(false);
   });
 
   it("un cachorro que solo crece no tiene banda", () => {
-    expect(readHistory(LOKI.slice(8)).band).toBeNull();
+    expect(readHistory(LOKI.slice(9)).band).toBeNull();
   });
 
   it("un adulto dado de alta hoy tiene banda desde la primera", () => {
@@ -89,8 +91,20 @@ describe("readHistory — la banda", () => {
 describe("readHistory — el giro", () => {
   it("marca el 2 de septiembre como el día que dejó de subir", () => {
     const { rows } = readHistory(LOKI);
-    expect(rows[4].turn).toBe("stopped-rising");
+    expect(rows[5].turn).toBe("stopped-rising");
     expect(rows.filter((r) => r.turn !== null)).toHaveLength(1);
+  });
+
+  /**
+   * Medido en el teléfono el 16-12-2026 y no en esta suite, porque el
+   * fixture se quedaba una pesada corta: la del 3 de diciembre es la segunda
+   * confirmación que hacía aparecer el giro. La lista decía «dejó de bajar»
+   * el 20 de octubre con −100 g y −100 g escritos encima.
+   */
+  it("una bajada que se frena pero no para no es un giro", () => {
+    const { rows } = readHistory(LOKI);
+    expect(rows[2].change).toEqual({ grams: 100, days: 6 });
+    expect(rows[2].turn).toBeNull();
   });
 
   it("las dos últimas pesadas nunca llevan marca", () => {

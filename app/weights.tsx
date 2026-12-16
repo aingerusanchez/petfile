@@ -287,9 +287,47 @@ export default function Weights() {
   const chartHeight = 280;
   const padY = 36;
 
-  const lowest = points.length ? Math.min(...points.map((p) => p.grams)) : 0;
-  const highest = points.length ? Math.max(...points.map((p) => p.grams)) : 0;
-  const range = highest - lowest || 1;
+  // **Dónde empieza el tramo asentado, en índices de punto.** `band.fromIndex`
+  // cuenta filas, que van al revés que los puntos.
+  const settledFrom =
+    history.band === null ? null : points.length - 1 - history.band.fromIndex;
+
+  const litRange =
+    visible === null
+      ? null
+      : {
+          lo: Math.max(0, points.length - 1 - visible.to),
+          hi: Math.min(points.length - 1, points.length - 1 - visible.from),
+        };
+
+  const fullLow = points.length ? Math.min(...points.map((p) => p.grams)) : 0;
+  const fullHigh = points.length ? Math.max(...points.map((p) => p.grams)) : 0;
+
+  /**
+   * **El eje vertical mide lo que se está mirando, no todo el historial.**
+   *
+   * Medido en el teléfono: con la escala global, un adulto asentado deja la
+   * línea como un roce plano arriba del todo y doscientos píxeles de nada
+   * debajo, porque el eje abarcaba los 16 kg que el perro creció y la ventana
+   * visible era el kilo que lleva de adulto. Para ver un kilo hacen falta
+   * los 280 px, no la dieciseisava parte de ellos.
+   *
+   * **Y el suelo es lo que impide el efecto contrario.** Una racha donde el
+   * perro no se movió tiene recorrido casi cero, y sin mínimo el eje
+   * magnificaría el ruido de la báscula hasta dibujar una cordillera de un
+   * perro que estuvo quieto. El suelo es el ancho de la propia banda —el
+   * mismo 5% que decide si un tramo está asentado— así que un perro
+   * asentado llena la caja sin que su oscilación parezca un suceso.
+   */
+  const seen = (
+    litRange ? points.slice(litRange.lo, litRange.hi + 1) : points
+  ).map((p) => p.grams);
+  const mid = seen.length ? (Math.min(...seen) + Math.max(...seen)) / 2 : 0;
+  const range = seen.length
+    ? Math.max(Math.max(...seen) - Math.min(...seen), 300, 0.05 * mid)
+    : 1;
+  const lowest = seen.length ? mid - range / 2 : 0;
+  const highest = seen.length ? mid + range / 2 : 0;
   const first = points[0];
   const last = points[points.length - 1];
   const span = first && last ? last.at.getTime() - first.at.getTime() : 0;
@@ -321,19 +359,6 @@ export default function Weights() {
           `${i === 0 ? "M" : "L"}${x(point.at).toFixed(1)} ${y(point.grams).toFixed(1)}`,
       )
       .join(" ");
-
-  // **Dónde empieza el tramo asentado, en índices de punto.** `band.fromIndex`
-  // cuenta filas, que van al revés que los puntos.
-  const settledFrom =
-    history.band === null ? null : points.length - 1 - history.band.fromIndex;
-
-  const litRange =
-    visible === null
-      ? null
-      : {
-          lo: Math.max(0, points.length - 1 - visible.to),
-          hi: Math.min(points.length - 1, points.length - 1 - visible.from),
-        };
 
   return (
     <Screen scroll={false}>
@@ -573,7 +598,7 @@ export default function Weights() {
               >
                 <Text className="mb-6 text-text-tertiary">
                   {points.length} {points.length === 1 ? "pesaje" : "pesajes"},
-                  de {formatWeight(lowest)} a {formatWeight(highest)}.
+                  de {formatWeight(fullLow)} a {formatWeight(fullHigh)}.
                 </Text>
 
                 {staleDays === null ? null : (

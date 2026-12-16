@@ -129,9 +129,18 @@ function findBand(rows: Reading[]): History["band"] {
  * presentaciones existe para evitar. Y al revés: un perro de 2,4 kg que
  * deja de crecer de verdad no producía giro nunca, porque todos sus cambios
  * caben por debajo de 200 g. El suelo en gramos es ruido de báscula.
+ *
+ * **La fracción tiene dos extremos y 0,75% es el centro entre ellos.** Por
+ * arriba la fija el mastín: su báscula oscila ±500 g, que a 70 kg pide al
+ * menos un 0,6% para no leerse como tendencia. Por abajo la fija Loki: a
+ * 21 kg un 1% son 209 g, y con eso su deriva real de 200 g en mes y medio
+ * quedaba invisible y la regla anunciaba que había dejado de bajar mientras
+ * seguía bajando. 0,75% deja 525 g al mastín y 157 a Loki, con margen por
+ * los dos lados. Un número fuera de esa ventana se equivoca con un perro
+ * real, y ésos son los dos perros contra los que se mide.
  */
 const FLAT_FLOOR_GRAMS = 50;
-const FLAT_SHARE = 0.01;
+const FLAT_SHARE = 0.0075;
 
 type Trend = "rising" | "falling" | "flat";
 
@@ -178,9 +187,22 @@ function findTurn(
   if (here === null || before === null || here === before) return null;
   if (established !== before) return null;
 
-  const confirming = [changes[at - 1], changes[at - 2]];
-  if (confirming.some((c) => c === undefined || c === null)) return null;
-  if (confirming.some((c) => trendOf(c, noise) === before)) return null;
+  const near = changes[at - 1];
+  const far = changes[at - 2];
+  if (near == null || far == null) return null;
+  if (trendOf(near, noise) === before) return null;
+  if (trendOf(far, noise) === before) return null;
+
+  // **Y la deriva lenta es la tendencia vieja, aunque ningún paso suelto lo
+  // parezca.** Mirar un cambio cada vez no la ve: medido en el historial de
+  // Loki, perdió 100 g y otros 100 g después de la pesada que la regla
+  // marcaba, y como cada uno cabe bajo el ruido la lista decía «dejó de
+  // bajar» con dos bajadas escritas encima. Un perro que pierde 100 g al mes
+  // pierde 1,2 kg al año. El ruido no se acumula con los pasos —los extremos
+  // siguen siendo dos pesadas— así que el recorrido se mide contra el mismo
+  // umbral, y lo que no sobreviva a eso no era un giro.
+  const drift = near.grams + far.grams;
+  if (trendOf({ grams: drift, days: 0 }, noise) === before) return null;
 
   return nameTurn(before, here);
 }
