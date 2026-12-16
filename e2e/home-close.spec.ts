@@ -967,3 +967,50 @@ test("rides a cut on the fill's leading edge while the close converts", async ({
   await expect(page.getByTestId("home-goal-close")).toHaveCount(0);
   await expect(page.getByTestId("home-goal-cut")).toHaveCount(1);
 });
+
+/**
+ * **El paseo que abrió el otro teléfono.**
+ *
+ * Medido con el móvil del tutor el 16-12-2026: su pareja sacó a Loki a las
+ * 10:02 desde el suyo, y esta pantalla mostraba la fila en el registro del día
+ * mientras el titular decía «Loki aún no ha salido» y el control ofrecía
+ * empezar uno. La fila siempre fue un hecho compartido —`startWalk` la escribe
+ * al pulsar— y lo privado era solo quién la leía: la pantalla buscaba la fila
+ * por el id que ese dispositivo tenía guardado.
+ *
+ * **Sembrar la fila sin la nota del dispositivo es exactamente el otro
+ * teléfono**, y es lo que `seedRunningWalk` no hace: ése siembra las dos cosas,
+ * que es el caso de un paseo propio. Aquí solo va la fila.
+ */
+test("ve el paseo que empezó el otro tutor, y ofrece pararlo", async ({
+  page,
+}) => {
+  test.skip(!ready, "requires 0006_events_weights_treatments.sql");
+
+  const { earlier, running } = tickMoments();
+  // La guarda de medianoche del fichero: en los primeros minutos del día el
+  // paseo vivo caería en ayer y no sería el día en vista.
+  test.skip(earlier === null, "the first minutes of the day have no room");
+
+  await resetE2EPets();
+  const petId = await seedE2EPet({ exercise_goal_minutes: 60 });
+  await seedE2EEvents(petId, [{ kind: "walk", occurredAt: running }]);
+
+  await seedSession(page);
+  await page.goto("/");
+
+  // El hecho que este teléfono no sabía: el perro está fuera.
+  await expect(page.getByTestId("home-goal-measure")).toContainText("De paseo");
+  await expect(page.getByTestId("home-goal-measure")).not.toContainText(
+    "aún no ha salido",
+  );
+  // Y el pulso, que es lo que dice que hay algo vivo.
+  await expect(page.getByTestId("home-goal-dot")).toBeVisible();
+
+  // **Y el control para, no empieza.** Es la mitad que de verdad hacía daño:
+  // un segundo paseo abierto, y los minutos contados dos veces al cerrarse
+  // los dos.
+  await page.getByTestId("home-goal-control").click();
+  await expect(page.getByTestId("home-goal-dot")).toHaveCount(0);
+  await expect(page.locator('[data-testid^="home-entry-"]')).toHaveCount(1);
+});

@@ -137,3 +137,46 @@ export function walkOutcome(startedAt: Date, now: Date): WalkOutcome {
     ? { action: "abandon" }
     : { action: "close", minutes };
 }
+
+/** Lo que `openWalkIn` necesita de una fila. `PetEventRow` lo cumple. */
+type WalkLike = {
+  kind: string;
+  occurred_at: string;
+  duration_minutes: number | null;
+};
+
+/**
+ * El paseo que está pasando ahora mismo, según las filas del día.
+ *
+ * **Esto es lo que el dispositivo no podía contestar, y la pantalla llevaba
+ * quince versiones preguntándoselo igualmente.** El id de arriba responde a
+ * «cuál es el paseo que me toca cerrar a mí», que sí es un hecho sobre la app.
+ * «¿Está el perro fuera?» es un hecho sobre el perro, lo escribe `startWalk`
+ * en el servidor al pulsar, y lo ven los dos teléfonos de la casa. Medido: la
+ * pareja sacó a Loki a las 10:02 y el otro móvil decía «aún no ha salido» con
+ * la fila delante, en el registro, a cuatro centímetros del titular.
+ *
+ * **Llama a `walkOutcome` en vez de repetir su techo.** Una fila sin duración
+ * es tres cosas —corriendo, abandonada pasado el techo de la columna, o una
+ * que nadie cronometró— y solo la primera es el perro estando fuera. Esa
+ * función ya decide cuál: dos reglas sobre cuándo un paseo deja de estar vivo
+ * acabarían discrepando, y la discrepancia sería un botón de parar encima de
+ * un paseo de ayer.
+ *
+ * **Con dos abiertos manda el más tardío**, que no es una hipótesis: los datos
+ * de la casa ya pueden tener dos, porque el botón que no debía ofrecerse los
+ * permitía. El tardío es el que alguien está paseando; el otro quedó huérfano.
+ */
+export function openWalkIn<T extends WalkLike>(
+  events: readonly T[],
+  now: Date,
+): T | null {
+  let open: T | null = null;
+  for (const event of events) {
+    if (event.kind !== "walk" || event.duration_minutes !== null) continue;
+    if (walkOutcome(new Date(event.occurred_at), now).action === "abandon")
+      continue;
+    if (open === null || event.occurred_at > open.occurred_at) open = event;
+  }
+  return open;
+}

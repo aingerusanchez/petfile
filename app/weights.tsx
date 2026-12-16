@@ -279,7 +279,16 @@ export default function Weights() {
   // fence. The chart is at least as wide as the window, and wider when the
   // history asks for it.
   const perPoint = 64;
-  const padX = 28;
+  /**
+   * **Media etiqueta, porque es lo que mide el desbordamiento.** Las etiquetas
+   * —el peso encima del punto y el mes debajo— se centran en una caja de
+   * `perPoint` de ancho colocada en `x - perPoint / 2`, así que el primer
+   * punto empuja su caja a la izquierda de donde empieza el lienzo y la
+   * tarjeta se come lo que sobresale: medido en el teléfono, «6,5» se leía
+   * «5» y «dic 25» se leía «25». Con el margen a media caja la primera
+   * etiqueta empieza en cero y no hay nada que recortar.
+   */
+  const padX = perPoint / 2;
   const chartWidth = Math.max(
     windowWidth - 48,
     padX * 2 + Math.max(points.length - 1, 1) * perPoint,

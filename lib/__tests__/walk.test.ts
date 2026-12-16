@@ -1,5 +1,6 @@
 import {
   elapsedMinutes,
+  openWalkIn,
   NO_RUNNING_WALKS,
   parseRunningWalk,
   walkOutcome,
@@ -128,5 +129,77 @@ describe("walkOutcome", () => {
     expect(walkOutcome(start, after(start, -MINUTE))).toEqual({
       action: "abandon",
     });
+  });
+});
+
+/**
+ * **El paseo abierto es un hecho del servidor, y durante quince versiones la
+ * pantalla se lo preguntó al dispositivo.**
+ *
+ * Medido en el teléfono el 16-12-2026: la pareja sacó a Loki a las 10:02 desde
+ * su móvil, y el otro teléfono mostraba la fila en el registro del día —porque
+ * `startWalk` la escribe al pulsar— mientras el titular decía «Loki aún no ha
+ * salido» y el botón ofrecía empezar. Pulsarlo habría abierto un segundo
+ * paseo, y al cerrarse los dos los minutos se habrían contado dos veces.
+ */
+describe("openWalkIn — el paseo que está pasando ahora", () => {
+  const AT = (iso: string, duration: number | null = null) => ({
+    id: iso,
+    kind: "walk" as const,
+    occurred_at: iso,
+    duration_minutes: duration,
+  });
+  const DIEZ_Y_MEDIA = new Date("2026-12-16T10:30:00.000Z");
+
+  it("encuentra el paseo que otro teléfono abrió", () => {
+    const abierto = AT("2026-12-16T10:02:00.000Z");
+    expect(openWalkIn([abierto], DIEZ_Y_MEDIA)).toBe(abierto);
+  });
+
+  it("un paseo con duración ya no está pasando", () => {
+    expect(openWalkIn([AT("2026-12-16T10:02:00.000Z", 32)], DIEZ_Y_MEDIA)).toBe(
+      null,
+    );
+  });
+
+  it("no mira nada que no sea un paseo", () => {
+    const comida = { ...AT("2026-12-16T10:02:00.000Z"), kind: "meal" as const };
+    expect(openWalkIn([comida], DIEZ_Y_MEDIA)).toBe(null);
+  });
+
+  /**
+   * El mismo techo que `walkOutcome`, y por eso lo llama en vez de repetirlo:
+   * dos reglas sobre cuándo un paseo deja de estar vivo acabarían discrepando,
+   * y la discrepancia sería un botón de parar sobre un paseo de ayer.
+   */
+  it("un paseo olvidado pasado el techo no está pasando", () => {
+    const olvidado = AT("2026-12-15T09:00:00.000Z");
+    expect(openWalkIn([olvidado], DIEZ_Y_MEDIA)).toBe(null);
+  });
+
+  it("un reloj que fue hacia atrás no abre un paseo", () => {
+    const futuro = AT("2026-12-16T11:00:00.000Z");
+    expect(openWalkIn([futuro], DIEZ_Y_MEDIA)).toBe(null);
+  });
+
+  it("recién empezado, antes del minuto, sí está pasando", () => {
+    const ahora = AT("2026-12-16T10:29:50.000Z");
+    expect(openWalkIn([ahora], DIEZ_Y_MEDIA)).toBe(ahora);
+  });
+
+  /**
+   * Los datos del tutor ya pueden tener dos: el defecto los permitía. Con dos
+   * abiertos manda el que empezó más tarde, que es el que alguien está
+   * paseando de verdad —el otro quedó huérfano al pulsar el botón que no
+   * debía ofrecerse.
+   */
+  it("con dos abiertos manda el que empezó más tarde", () => {
+    const viejo = AT("2026-12-16T10:02:00.000Z");
+    const nuevo = AT("2026-12-16T10:15:00.000Z");
+    expect(openWalkIn([viejo, nuevo], DIEZ_Y_MEDIA)).toBe(nuevo);
+  });
+
+  it("sin eventos no hay paseo", () => {
+    expect(openWalkIn([], DIEZ_Y_MEDIA)).toBe(null);
   });
 });
