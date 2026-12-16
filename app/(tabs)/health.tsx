@@ -5,26 +5,22 @@ import { Pressable, View } from "react-native";
 import {
   Button,
   colors,
-  DateField,
   ErrorNote,
   Fab,
   Group,
   LoadingScreen,
   Markdown,
-  MarkdownHelp,
   Screen,
-  Sheet,
   Skeleton,
   Text,
-  TextField,
   TREATMENT_ICONS,
   TreatmentSheet,
   TreatmentSkeleton,
   useToast,
   VetCard,
+  WeightSheet,
   WeightLine,
 } from "../../components/ui";
-import { NOTE_LIMIT } from "../../lib/limit";
 import { MONTHS_ES, parseISO } from "../../lib/dates";
 import {
   dayKey,
@@ -37,7 +33,6 @@ import { getMyPet, type PetRow } from "../../lib/pets";
 import { readVet } from "../../lib/vets";
 import {
   dueStatus,
-  fromDateKey,
   pending,
   treatmentLabel,
   treatmentsFor,
@@ -45,14 +40,10 @@ import {
   type TreatmentKind,
 } from "../../lib/treatments";
 import {
-  deleteWeight,
   formatChange,
   formatWeight,
   measuredKey,
-  parseWeight,
-  saveWeight,
   weightChange,
-  weightInput,
   weightsFor,
   type PetWeightRow,
 } from "../../lib/weights";
@@ -684,146 +675,5 @@ function DueRow({ row, today }: { row: PetTreatmentRow; today: Date }) {
         {displayDate(row.next_due_on ?? "")}
       </Text>
     </View>
-  );
-}
-
-function WeightSheet({
-  petId,
-  today,
-  existing,
-  onClose,
-  onSaved,
-  onFailed,
-}: {
-  petId: string;
-  today: Date;
-  existing: PetWeightRow | null;
-  onClose: () => void;
-  onSaved: (message: string) => void;
-  onFailed: (message: string) => void;
-}) {
-  const [on, setOn] = useState<string | null>(
-    existing?.measured_on ?? measuredKey(today),
-  );
-  const [value, setValue] = useState(
-    existing ? weightInput(existing.grams) : "",
-  );
-  const [note, setNote] = useState(existing?.note ?? "");
-  const [error, setError] = useState<string | null>(null);
-
-  const grams = parseWeight(value);
-  // Nothing to save until there is a weight — and on an existing one, until it
-  // differs from what is stored, which is the profile's own rule.
-  const changed = existing
-    ? grams !== existing.grams ||
-      on !== existing.measured_on ||
-      note.trim() !== (existing.note ?? "")
-    : grams !== null;
-
-  const save = async () => {
-    const day = on ? fromDateKey(on) : null;
-    if (grams === null || !day) {
-      setError("¿Cuánto pesa?");
-      return false;
-    }
-
-    const { error: failure } = await saveWeight(petId, {
-      measuredOn: day,
-      grams,
-      note,
-    });
-    if (failure) {
-      onFailed(failure);
-      return false;
-    }
-    onSaved("Peso apuntado");
-    return true;
-  };
-
-  return (
-    <Sheet onClose={onClose} testID="weight-sheet">
-      <Text
-        accessibilityRole="header"
-        className="mb-5 font-bold text-lg text-text-primary"
-      >
-        {existing ? "Corregir el peso" : "Anotar peso"}
-      </Text>
-
-      <View className="mb-5">
-        <DateField
-          testID="weight-day"
-          title="¿Qué día le pesasteis?"
-          label="DÍA"
-          value={on}
-          onChange={setOn}
-        />
-      </View>
-
-      <View className="mb-5">
-        <TextField
-          testID="weight-value"
-          label="PESO"
-          suffix="kg"
-          suffixLabel="kilos"
-          value={value}
-          onChangeText={(text) => {
-            setValue(text);
-            setError(null);
-          }}
-          keyboardType="decimal-pad"
-          placeholder="12,4"
-          error={error}
-          required
-        />
-      </View>
-
-      <TextField
-        testID="weight-note"
-        multiline
-        label="NOTA"
-        value={note}
-        onChangeText={setNote}
-        placeholder="¿Algo que contar?"
-        limit={NOTE_LIMIT}
-        corner={<MarkdownHelp testID="weight-note-help" />}
-      />
-
-      <View className="flex-row gap-3">
-        <View className="flex-1">
-          <Button label="Cancelar" variant="secondary" onPress={onClose} />
-        </View>
-        <View className="flex-1">
-          <Button
-            testID="weight-save"
-            variant="primary"
-            label="Guardar"
-            successLabel="Apuntado"
-            errorLabel="No se ha podido guardar"
-            disabled={!changed}
-            onPress={save}
-          />
-        </View>
-      </View>
-
-      {existing ? (
-        <View className="mt-3 items-center">
-          <Button
-            testID="weight-delete"
-            label="Borrar este peso"
-            variant="link"
-            tone="danger"
-            onPress={async () => {
-              const { error: failure } = await deleteWeight(existing.id);
-              if (failure) {
-                onFailed(failure);
-                return false;
-              }
-              onSaved("Peso borrado");
-              return true;
-            }}
-          />
-        </View>
-      ) : null}
-    </Sheet>
   );
 }

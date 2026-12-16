@@ -1,6 +1,7 @@
 import { useRouter } from "expo-router";
 import { useCallback, useEffect, useRef, useState } from "react";
 import {
+  Pressable,
   ScrollView,
   SectionList,
   useWindowDimensions,
@@ -14,6 +15,8 @@ import {
   Screen,
   ScreenHeader,
   Text,
+  useToast,
+  WeightSheet,
 } from "../components/ui";
 import {
   formatColumnDate,
@@ -75,6 +78,10 @@ export default function Weights() {
   // que las filas y bajo el mismo `cancelled`, así que no puede quedar
   // nombrando a uno mientras la gráfica dibuja a otro.
   const [petName, setPetName] = useState<string | null>(null);
+  const [petId, setPetId] = useState<string | null>(null);
+  const [weighing, setWeighing] = useState<PetWeightRow | null>(null);
+  const [reloads, setReloads] = useState(0);
+  const toast = useToast();
 
   // **It waits while the stored choice is still being read**, and resolves on
   // a non-null id at once: `null` is "the disk has not answered" while
@@ -116,6 +123,7 @@ export default function Weights() {
       setError(null);
       setRows(null);
       setPetName(pet.name);
+      setPetId(pet.id);
       const { weights, error: listError } = await weightsFor(pet.id, 200);
       if (cancelled) return;
       setRows(weights);
@@ -124,7 +132,7 @@ export default function Weights() {
     return () => {
       cancelled = true;
     };
-  }, [activePetId, activePetLoading]);
+  }, [activePetId, activePetLoading, reloads]);
 
   // Una sola lectura del historial para toda la pantalla: la fila saca de
   // aquí su cambio y su giro, y la gráfica sacará su tramo asentado.
@@ -331,11 +339,12 @@ export default function Weights() {
       ) : rows === null ? (
         <LoadingScreen />
       ) : points.length === 0 ? (
-        // **Enuncia, no pregunta.** Esta pantalla es de solo lectura: no
-        // tiene con qué apuntar un peso, así que «¿Cuánto pesa Loki?» —la
-        // frase que sí usa la tarjeta de Salud, donde hay acción— sería aquí
-        // un callejón. Dice para qué sirve la pantalla, como el estado vacío
-        // de tratamientos.
+        // **Enuncia, no pregunta**, y sigue valiendo aunque la pantalla
+        // haya dejado de ser de solo lectura. Gana **corrección, no alta**:
+        // una fila se pulsa para corregir esa pesada, pero no hay forma de
+        // apuntar una nueva desde aquí, así que sin pesadas no hay nada que
+        // ofrecer y «¿Cuánto pesa Loki?» —la frase que sí usa la tarjeta de
+        // Salud, donde sí se apunta— seguiría siendo un callejón.
         <Text testID="weights-empty" className="text-text-tertiary">
           {petName
             ? `Aquí aparecerán los pesajes de ${petName}.`
@@ -578,50 +587,84 @@ export default function Weights() {
             renderItem={({ item }) => {
               const { row, index, change, turn } = item;
               return (
-                <View
+                <Pressable
                   key={row.id}
                   testID={`weight-row-${index}`}
-                  className="flex-row items-baseline border-b border-border-default py-3 last:border-b-0"
+                  onPress={() => setWeighing(row)}
+                  accessibilityRole="button"
+                  accessibilityLabel={`${formatWeight(row.grams)} el ${formatColumnDate(row.measured_on)}. Corregirlo`}
+                  className="border-b border-border-default py-3 last:border-b-0 active:opacity-70"
                 >
-                  {/* **Ancho fijo y a la derecha, con cifras tabulares.** Es
+                  <View className="flex-row items-baseline">
+                    {/* **Ancho fijo y a la derecha, con cifras tabulares.** Es
               lo que pone la coma de «8,7» donde la de «21,6»; los
               dígitos de Outfit son proporcionales y sin esto cada
               fila empieza su decimal en otro sitio. El precedente y
               su medida están en las horas del diario. */}
-                  <Text
-                    className="font-semibold text-text-primary"
-                    style={{
-                      width: WEIGHT_COLUMN,
-                      textAlign: "right",
-                      ...TABULAR,
-                    }}
-                  >
-                    {formatWeight(row.grams)}
-                  </Text>
-                  {/* El cambio y el lapso, pegados al peso: un cambio sin su
+                    <Text
+                      className="font-semibold text-text-primary"
+                      style={{
+                        width: WEIGHT_COLUMN,
+                        textAlign: "right",
+                        ...TABULAR,
+                      }}
+                    >
+                      {formatWeight(row.grams)}
+                    </Text>
+                    {/* El cambio y el lapso, pegados al peso: un cambio sin su
               intervalo no dice nada. En el giro, lo que pasó ocupa
               el sitio del número. */}
-                  <Text
-                    className={`pl-2 text-xs ${turn ? "text-accent-focus" : "text-text-muted"}`}
-                    style={TABULAR}
-                  >
-                    {turn
-                      ? TURN_LABELS[turn]
-                      : change
-                        ? formatChange(change.grams)
-                        : ""}
-                    {change ? ` · ${formatGap(change.days)}` : ""}
-                  </Text>
-                  <View className="flex-1" />
-                  <Text className="text-xs text-text-tertiary" style={TABULAR}>
-                    {formatColumnDate(row.measured_on, undefined, false)}
-                  </Text>
-                </View>
+                    <Text
+                      className={`pl-2 text-xs ${turn ? "text-accent-focus" : "text-text-muted"}`}
+                      style={TABULAR}
+                    >
+                      {turn
+                        ? TURN_LABELS[turn]
+                        : change
+                          ? formatChange(change.grams)
+                          : ""}
+                      {change ? ` · ${formatGap(change.days)}` : ""}
+                    </Text>
+                    <View className="flex-1" />
+                    <Text
+                      className="text-xs text-text-tertiary"
+                      style={TABULAR}
+                    >
+                      {formatColumnDate(row.measured_on, undefined, false)}
+                    </Text>
+                  </View>
+                  {/* **Debajo de las columnas y no dentro.** Una nota larga
+                      empujaría el ancho de la fila y desalinearía los pesos,
+                      que es lo único que esa columna existe para evitar. */}
+                  {row.note ? (
+                    <Text
+                      testID={`weight-note-${index}`}
+                      className="mt-1 text-xs text-text-tertiary"
+                    >
+                      {row.note}
+                    </Text>
+                  ) : null}
+                </Pressable>
               );
             }}
           />
         </>
       )}
+
+      {weighing && petId ? (
+        <WeightSheet
+          petId={petId}
+          today={new Date()}
+          existing={weighing}
+          onClose={() => setWeighing(null)}
+          onSaved={(message) => {
+            setWeighing(null);
+            toast.show({ variant: "success", message });
+            setReloads((count) => count + 1);
+          }}
+          onFailed={(message) => toast.show({ variant: "error", message })}
+        />
+      ) : null}
     </Screen>
   );
 }

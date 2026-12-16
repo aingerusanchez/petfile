@@ -221,3 +221,52 @@ test.describe("la gráfica sigue a la lista", () => {
     await expect(page.getByTestId("weights-chart-window")).toBeVisible();
   });
 });
+
+test.describe("las notas, y el fin del solo-lectura", () => {
+  test.beforeEach(async ({ page }) => {
+    await resetE2EPets();
+    const petId = await seedE2EPet();
+    await seedE2EWeights(petId, [
+      { measuredOn: daysBack(60), grams: 21400 },
+      { measuredOn: daysBack(40), grams: 21500, note: "Cambio de pienso" },
+      { measuredOn: daysBack(20), grams: 21600 },
+      { measuredOn: daysBack(4), grams: 21700 },
+    ]);
+    await seedSession(page);
+    await page.goto("/weights");
+    await expect(page.getByTestId("weight-row-0")).toBeVisible();
+  });
+
+  test("una fila con nota la enseña, y una sin nota no crece", async ({
+    page,
+  }) => {
+    await expect(page.getByTestId("weight-note-2")).toContainText(
+      "Cambio de pienso",
+    );
+    await expect(page.getByTestId("weight-note-0")).toHaveCount(0);
+  });
+
+  test("pulsar una fila antigua abre su corrección", async ({ page }) => {
+    await page.getByTestId("weight-row-2").click();
+    await expect(page.getByTestId("weight-sheet")).toBeVisible();
+  });
+
+  /**
+   * La nota va en su propia línea **debajo** de las dos columnas, para que su
+   * ancho no las empuje. Esta prueba es lo que lo fija.
+   */
+  test("una nota larga no desalinea las columnas", async ({ page }) => {
+    const sin = await page
+      .getByTestId("weight-row-0")
+      .locator("text=/kg/")
+      .first()
+      .boundingBox();
+    const con = await page
+      .getByTestId("weight-row-2")
+      .locator("text=/kg/")
+      .first()
+      .boundingBox();
+    expect(con?.x).toBeCloseTo(sin?.x ?? -1, 0);
+    expect(con?.width).toBeCloseTo(sin?.width ?? -1, 0);
+  });
+});
