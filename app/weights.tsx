@@ -640,6 +640,9 @@ export default function Weights() {
                     <Text
                       testID={`weight-note-${index}`}
                       className="mt-1 text-xs text-text-tertiary"
+                      // Sangrada hasta la columna del cambio: explica eso, y
+                      // pegada al margen colgaba de nada.
+                      style={{ paddingLeft: WEIGHT_COLUMN + 8 }}
                     >
                       {row.note}
                     </Text>
