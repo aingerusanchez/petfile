@@ -1707,7 +1707,19 @@ export default function Home() {
    * without going through the control. `openWalkIn` asks `walkOutcome` the
    * same question the effect below asks, so neither can drift from the other.
    */
-  const runningWalk = isToday ? openWalkIn(events, new Date()) : null;
+  const runningWalk = isToday
+    ? openWalkIn(
+        // **Un paseo cuyo parar está en cola no está en curso**, aunque la
+        // fila del servidor siga abierta: el parar no ha llegado todavía. La
+        // app ya tenía esta regla —el efecto de montaje la escribe para el
+        // id del dispositivo, y por la misma razón, que es no contar un
+        // paseo vivo *y* pendiente a la vez en la pantalla cuyo trabajo
+        // entero es un único total. Leer el servidor en vez del dispositivo
+        // no la deroga: la hereda.
+        events.filter((event) => !pending.some((stop) => stop.id === event.id)),
+        new Date(),
+      )
+    : null;
   const walkingSince = runningWalk ? new Date(runningWalk.occurred_at) : null;
 
   // Three ways a flag stops meaning anything, and all three drop it without
