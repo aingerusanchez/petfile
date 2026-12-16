@@ -256,6 +256,14 @@ test.describe("las notas, y el fin del solo-lectura", () => {
    * ancho no las empuje. Esta prueba es lo que lo fija.
    */
   test("una nota larga no desalinea las columnas", async ({ page }) => {
+    // 400 caracteres: `NOTE_LIMIT` es 500, y el caso que esta prueba dice
+    // cubrir es el peor, no uno de dieciséis letras.
+    await page.getByTestId("weight-row-1").click();
+    await page.getByTestId("weight-note").fill("Se puso malo ".repeat(31));
+    await page.getByTestId("weight-save").click();
+    await expect(page.getByTestId("weight-sheet")).toHaveCount(0);
+    await expect(page.getByTestId("weight-note-1")).toBeVisible();
+
     const sin = await page
       .getByTestId("weight-row-0")
       .locator("text=/kg/")
@@ -268,5 +276,55 @@ test.describe("las notas, y el fin del solo-lectura", () => {
       .boundingBox();
     expect(con?.x).toBeCloseTo(sin?.x ?? -1, 0);
     expect(con?.width).toBeCloseTo(sin?.width ?? -1, 0);
+  });
+});
+
+test.describe("lo que la revisión de rama encontró", () => {
+  test.beforeEach(async ({ page }) => {
+    await resetE2EPets();
+    const petId = await seedE2EPet();
+    await seedE2EWeights(petId, LOKI);
+    await seedSession(page);
+    await page.goto("/weights");
+    await expect(page.getByTestId("weight-row-0")).toBeVisible();
+  });
+
+  /**
+   * Un `Pressable` colapsa a sus hijos en los dos targets, así que su
+   * etiqueta es lo único que se oye. La fila dice ahora cuatro cosas más que
+   * antes y ninguna llegaba a quien no la ve.
+   */
+  test("la fila se anuncia entera, no solo el peso y la fecha", async ({
+    page,
+  }) => {
+    await expect(page.getByTestId("weight-row-0")).toHaveAttribute(
+      "aria-label",
+      /21,6 kg.*100 g.*13 d.*2 nov/,
+    );
+    await expect(page.getByTestId("weight-row-4")).toHaveAttribute(
+      "aria-label",
+      /dejó de subir/,
+    );
+  });
+
+  /** `saveWeight` escribe por `(pet_id, measured_on)`, no por id. */
+  test("corregir la fecha de una pesada no deja la original detrás", async ({
+    page,
+  }) => {
+    // **Por fechas y no por número de filas**: la lista virtualiza, así que
+    // contar lo renderizado no cuenta el historial.
+    await expect(page.getByTestId("weight-row-3")).toContainText("2 oct");
+
+    await page.getByTestId("weight-row-3").click();
+    await expect(page.getByTestId("weight-sheet")).toBeVisible();
+    await page.getByTestId("weight-day").fill("03/10/2026");
+    await page.getByTestId("weight-day").press("Tab");
+    await page.getByTestId("weight-save").click();
+    await expect(page.getByTestId("weight-sheet")).toHaveCount(0);
+
+    await expect(page.getByTestId("weight-row-0")).toBeVisible();
+    // La corregida está en su día nuevo, y el viejo no ha quedado detrás.
+    await expect(page.getByTestId("weight-row-3")).toContainText("3 oct");
+    await expect(page.getByTestId("weights-list")).not.toContainText("2 oct");
   });
 });

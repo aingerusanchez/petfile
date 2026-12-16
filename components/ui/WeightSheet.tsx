@@ -76,6 +76,23 @@ export function WeightSheet({
       onFailed(failure);
       return false;
     }
+
+    // **Corregir el día deja la pesada original donde estaba, si nadie la
+    // quita.** `saveWeight` escribe con `upsert` sobre `(pet_id,
+    // measured_on)`, que es lo correcto para que reescribir el peso de un día
+    // no sea un error de restricción — pero significa que mover una pesada de
+    // día la *copia*: el día nuevo gana una y el viejo conserva la suya. El
+    // historial enseñaba entonces dos pesadas iguales y un cambio inventado
+    // entre ellas. Se borra la de origen, y solo después de que la nueva haya
+    // entrado, para que un fallo a medias no se lleve el dato.
+    if (existing && existing.measured_on !== measuredKey(day)) {
+      const { error: leftover } = await deleteWeight(existing.id);
+      if (leftover) {
+        onFailed(leftover);
+        return false;
+      }
+    }
+
     onSaved("Peso apuntado");
     return true;
   };

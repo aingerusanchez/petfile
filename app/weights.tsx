@@ -241,7 +241,17 @@ export default function Weights() {
         Math.min(rows - 1, Math.max(0, Math.round(value)));
       const from = clamp(top * rows);
       const to = clamp(bottom * rows - 1);
-      setVisible({ from: Math.min(from, to), to: Math.max(from, to) });
+      const next = { from: Math.min(from, to), to: Math.max(from, to) };
+      // **Solo cuando cambia de verdad.** `scrollEventThrottle` dispara esto
+      // treinta veces por segundo, y cada `setVisible` rehace la pantalla
+      // entera — la lectura del historial, el agrupado por años y los puntos
+      // y etiquetas de la gráfica, que a doscientas filas son varios cientos
+      // de nodos.
+      setVisible((current) =>
+        current && current.from === next.from && current.to === next.to
+          ? current
+          : next,
+      );
 
       // Las filas van de reciente a antigua y los puntos al revés.
       const lo = Math.max(0, at.length - 1 - to);
@@ -255,6 +265,7 @@ export default function Weights() {
   );
 
   const listHeight = useRef(0);
+  const listOffset = useRef(0);
 
   const points = [...(rows ?? [])]
     .reverse()
@@ -523,13 +534,14 @@ export default function Weights() {
             sections={sections}
             keyExtractor={(item) => item.row.id}
             stickySectionHeadersEnabled
-            onScroll={(event) =>
+            onScroll={(event) => {
+              listOffset.current = event.nativeEvent.contentOffset.y;
               report(
-                event.nativeEvent.contentOffset.y,
+                listOffset.current,
                 event.nativeEvent.layoutMeasurement.height,
                 event.nativeEvent.contentSize.height,
-              )
-            }
+              );
+            }}
             scrollEventThrottle={32}
             onLayout={(event) => {
               listHeight.current = event.nativeEvent.layout.height;
@@ -538,8 +550,14 @@ export default function Weights() {
             // dispara hasta que alguien desplaza. Sin esto la gráfica llega
             // apagada y solo se enciende al tocarla, que es justo la
             // correlación que no habría.
+            // **Con el desplazamiento de verdad, no con cero.** Esto se
+            // dispara también cuando la lista virtualizada vuelve a medirse a
+            // mitad de scroll —y las filas con nota son más altas, así que se
+            // remide—, y con un cero fijo cada una de esas veces decía que el
+            // tutor estaba arriba: el tramo encendido saltaba a lo reciente y
+            // la gráfica se iba a la derecha mientras alguien leía 2025.
             onContentSizeChange={(_width, height) =>
-              report(0, listHeight.current, height)
+              report(listOffset.current, listHeight.current, height)
             }
             showsVerticalScrollIndicator={false}
             ListHeaderComponent={
@@ -592,7 +610,25 @@ export default function Weights() {
                   testID={`weight-row-${index}`}
                   onPress={() => setWeighing(row)}
                   accessibilityRole="button"
-                  accessibilityLabel={`${formatWeight(row.grams)} el ${formatColumnDate(row.measured_on)}. Corregirlo`}
+                  // **Un `Pressable` colapsa a sus hijos**, así que esta
+                  // etiqueta es lo único que se oye: tiene que decir la fila
+                  // entera. Antes del cambio la fila eran dos `Text` y los dos
+                  // se anunciaban; al volverla pulsable, el cambio, el lapso,
+                  // el giro y la nota dejaron de llegar a quien no la ve.
+                  accessibilityLabel={[
+                    formatWeight(row.grams),
+                    turn
+                      ? TURN_LABELS[turn]
+                      : change
+                        ? formatChange(change.grams)
+                        : null,
+                    change ? formatGap(change.days) : null,
+                    formatColumnDate(row.measured_on),
+                    row.note,
+                    "Corregirlo",
+                  ]
+                    .filter(Boolean)
+                    .join(". ")}
                   className="border-b border-border-default py-3 last:border-b-0 active:opacity-70"
                 >
                   <View className="flex-row items-baseline">

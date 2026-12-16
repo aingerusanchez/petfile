@@ -59,9 +59,16 @@ function localDay(iso: string): Date | null {
  * Medidos contra el historial de Loki: abren la banda el 14 de julio, y no
  * el 5 de junio, porque incluir esa pesada lleva el recorrido a 1.600 g
  * contra un umbral de 1.085.
+ *
+ * **El suelo bajó de 500 g a 100 g, y 500 era un error de los caros.** Por
+ * encima de la fracción para todo perro de menos de diez kilos, así que la
+ * parte que se calibra sola nunca llegaba a mandar y decidía el número fijo:
+ * medido, un chihuahua cachorro que gana un 30% en tres semanas salía
+ * «asentado», y la gráfica dibujaba su crecimiento con el trazo grueso de la
+ * etapa adulta. Un suelo tiene que ser ruido de báscula, no un perro.
  */
 const BAND_MIN_RUN = 4;
-const BAND_FLOOR_GRAMS = 500;
+const BAND_FLOOR_GRAMS = 100;
 const BAND_SHARE = 0.05;
 
 function median(values: number[]): number {
@@ -79,34 +86,59 @@ function median(values: number[]): number {
  * que crece con ella, porque la mediana cambia al añadir pesadas— y se corta
  * en la primera que no cabe.
  */
+function fits(run: number[]): boolean {
+  const spread = Math.max(...run) - Math.min(...run);
+  return spread <= Math.max(BAND_FLOOR_GRAMS, BAND_SHARE * median(run));
+}
+
 function findBand(rows: Reading[]): History["band"] {
+  const run: number[] = [];
   let end = -1;
+
   for (let candidate = 0; candidate < rows.length; candidate += 1) {
-    const run = rows.slice(0, candidate + 1).map((r) => r.grams);
-    const spread = Math.max(...run) - Math.min(...run);
-    const allowed = Math.max(BAND_FLOOR_GRAMS, BAND_SHARE * median(run));
-    if (spread > allowed) break;
-    end = candidate;
+    if (fits([...run, rows[candidate].grams])) {
+      run.push(rows[candidate].grams);
+      end = candidate;
+      continue;
+    }
+
+    // **Una sola pesada fuera no cierra la banda; la cierran las
+    // siguientes.** Lo manda la §4 de la spec y el plan lo perdió por el
+    // camino: sin esto, la semana de diarrea de un adulto asentado le
+    // quitaría el trazo grueso de la gráfica durante meses, mientras la
+    // lista —correctamente— se niega a marcar esa pesada. El mismo
+    // anti-objetivo incumplido por la otra puerta.
+    const older = rows[candidate + 1];
+    if (older && fits([...run, older.grams])) continue;
+    break;
   }
 
-  if (end + 1 < BAND_MIN_RUN) return null;
-
-  const run = rows.slice(0, end + 1).map((r) => r.grams);
+  if (run.length < BAND_MIN_RUN) return null;
   return { low: Math.min(...run), high: Math.max(...run), fromIndex: end };
 }
 
 /**
  * Por debajo de esto una pesada no se ha movido: es la báscula y el día que
  * tuvo, no una tendencia.
+ *
+ * **Relativo al propio perro, y 200 g fijos fallaban por los dos lados.**
+ * Medido: un mastín de 70 kg con la dispersión normal de una báscula
+ * —±300 a 500 g— salía con un «empezó a bajar» en violeta sin haber
+ * cambiado de peso, y encima en una fila que la gráfica dibujaba dentro del
+ * tramo asentado, que es justo la contradicción que una sola regla con dos
+ * presentaciones existe para evitar. Y al revés: un perro de 2,4 kg que
+ * deja de crecer de verdad no producía giro nunca, porque todos sus cambios
+ * caben por debajo de 200 g. El suelo en gramos es ruido de báscula.
  */
-const FLAT_GRAMS = 200;
+const FLAT_FLOOR_GRAMS = 50;
+const FLAT_SHARE = 0.01;
 
 type Trend = "rising" | "falling" | "flat";
 
-function trendOf(change: Annotated["change"]): Trend | null {
+function trendOf(change: Annotated["change"], noise: number): Trend | null {
   if (!change) return null;
-  if (change.grams > FLAT_GRAMS) return "rising";
-  if (change.grams < -FLAT_GRAMS) return "falling";
+  if (change.grams > noise) return "rising";
+  if (change.grams < -noise) return "falling";
   return "flat";
 }
 
@@ -138,22 +170,30 @@ function nameTurn(before: Trend, after: Trend): Turn {
 function findTurn(
   changes: (Annotated["change"] | null)[],
   at: number,
+  noise: number,
 ): Turn | null {
-  const here = trendOf(changes[at]);
-  const before = trendOf(changes[at + 1]);
-  const established = trendOf(changes[at + 2]);
+  const here = trendOf(changes[at], noise);
+  const before = trendOf(changes[at + 1], noise);
+  const established = trendOf(changes[at + 2], noise);
   if (here === null || before === null || here === before) return null;
   if (established !== before) return null;
 
   const confirming = [changes[at - 1], changes[at - 2]];
   if (confirming.some((c) => c === undefined || c === null)) return null;
-  if (confirming.some((c) => trendOf(c) === before)) return null;
+  if (confirming.some((c) => trendOf(c, noise) === before)) return null;
 
   return nameTurn(before, here);
 }
 
 export function readHistory(rows: Reading[]): History {
   const band = findBand(rows);
+  const noise =
+    rows.length === 0
+      ? FLAT_FLOOR_GRAMS
+      : Math.max(
+          FLAT_FLOOR_GRAMS,
+          FLAT_SHARE * median(rows.map((row) => row.grams)),
+        );
 
   // Los cambios primero y enteros: el giro de una pesada se decide mirando
   // las de los dos lados, así que no puede resolverse dentro del map.
@@ -169,7 +209,7 @@ export function readHistory(rows: Reading[]): History {
 
   const annotated: Annotated[] = rows.map((_row, index) => ({
     change: changes[index],
-    turn: findTurn(changes, index),
+    turn: findTurn(changes, index, noise),
     settled: band !== null && index <= band.fromIndex,
   }));
 

@@ -132,3 +132,60 @@ describe("stale", () => {
     expect(stale(una, new Date(2027, 6, 2))).toBeGreaterThan(200);
   });
 });
+
+/**
+ * **Los umbrales se afinaron contra un perro de 22 kg, y eso no basta.**
+ * Estas cuatro pruebas son perros que el primer intento leía al revés.
+ */
+describe("readHistory — perros que no son Loki", () => {
+  /** La §4 de la spec: una sola pesada fuera no cierra la banda. */
+  it("una semana mala no rompe la banda de un adulto asentado", () => {
+    const enfermo: Reading[] = [
+      { measuredOn: "2026-11-02", grams: 22100 },
+      { measuredOn: "2026-10-02", grams: 22000 },
+      { measuredOn: "2026-09-02", grams: 22050 },
+      { measuredOn: "2026-08-02", grams: 20500 },
+      { measuredOn: "2026-07-02", grams: 22000 },
+      { measuredOn: "2026-06-02", grams: 22100 },
+      { measuredOn: "2026-05-02", grams: 21950 },
+      { measuredOn: "2026-04-02", grams: 22050 },
+      { measuredOn: "2026-03-02", grams: 22000 },
+    ];
+    const { band, rows } = readHistory(enfermo);
+    expect(band).not.toBeNull();
+    expect(band?.fromIndex).toBe(8);
+    expect(rows[0].settled).toBe(true);
+  });
+
+  it("un chihuahua que crece un 30% no está asentado", () => {
+    const cachorro: Reading[] = [
+      { measuredOn: "2026-11-22", grams: 1950 },
+      { measuredOn: "2026-11-15", grams: 1800 },
+      { measuredOn: "2026-11-08", grams: 1650 },
+      { measuredOn: "2026-11-01", grams: 1500 },
+    ];
+    expect(readHistory(cachorro).band).toBeNull();
+  });
+
+  it("el ruido de la báscula de un mastín no inventa un giro", () => {
+    const mastin: Reading[] = [
+      70000, 70400, 70100, 69700, 70200, 70000, 69800, 70300,
+    ].map((grams, i) => ({
+      measuredOn: `2026-${String(11 - i).padStart(2, "0")}-02`,
+      grams,
+    }));
+    expect(readHistory(mastin).rows.every((r) => r.turn === null)).toBe(true);
+  });
+
+  it("un perro pequeño que deja de crecer sí tiene giro", () => {
+    const pequeno: Reading[] = [2400, 2400, 2400, 2400, 2250, 2100, 1950].map(
+      (grams, i) => ({
+        measuredOn: `2026-${String(11 - i).padStart(2, "0")}-02`,
+        grams,
+      }),
+    );
+    const { rows } = readHistory(pequeno);
+    expect(rows.filter((r) => r.turn !== null)).toHaveLength(1);
+    expect(rows[2].turn).toBe("stopped-rising");
+  });
+});
