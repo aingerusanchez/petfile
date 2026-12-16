@@ -5,6 +5,7 @@ import {
   daysInMonth,
   formatColumnDate,
   formatDayDate,
+  formatGap,
   formatDayHeadline,
   formatDisplayDate,
   parseISO,
@@ -307,5 +308,23 @@ describe("formatColumnDate", () => {
   it("hands back what it cannot parse", () => {
     expect(formatColumnDate("nonsense", today)).toBe("nonsense");
     expect(formatColumnDate("", today)).toBe("");
+  });
+});
+
+describe("la fecha de columna sin año, y el lapso", () => {
+  it("omite el año cuando la cabecera ya lo dice", () => {
+    expect(formatColumnDate("2025-12-30", new Date(2026, 10, 9), false)).toBe(
+      "30 dic",
+    );
+    expect(formatColumnDate("2025-12-30", new Date(2026, 10, 9))).toBe(
+      "30 dic 2025",
+    );
+  });
+
+  it("formatGap dice los días, y los meses cuando son muchos", () => {
+    expect(formatGap(0)).toBe("mismo día");
+    expect(formatGap(13)).toBe("13 d");
+    expect(formatGap(50)).toBe("50 d");
+    expect(formatGap(400)).toBe("13 meses");
   });
 });

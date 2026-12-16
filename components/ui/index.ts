@@ -50,3 +50,4 @@ export {
   TOUCH_TARGET,
 } from "./tokens";
 export { VetCard } from "./VetCard";
+export { WeightSheet } from "./WeightSheet";

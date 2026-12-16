@@ -18,6 +18,58 @@ Las versiones 0.3.0 y 0.4.x se anotan **en retrospectiva**: ese trabajo entró a
 `main` en un solo merge, antes de que este fichero existiera. De 0.5.0 en
 adelante cada entrada corresponde a lo que se construyó bajo ese número.
 
+## [v0.31.0] — 2026-12-16
+
+La pantalla completa de Peso deja de ser una lista de números y pasa a contar
+una progresión.
+
+### Nuevo
+
+- **Cada pesada dice cuánto cambió y en cuánto tiempo.** Antes ponía «22,5 kg»
+  y la fecha, y para saber si eso era mucho había que restar a mano la fila de
+  arriba y las fechas. Ahora dice «+1,6 kg · 39 d», juntos, porque un cambio
+  sin su intervalo no significa nada: cuatrocientos gramos en tres días y en
+  tres meses son dos cosas distintas.
+
+- **El día en que la tendencia giró queda señalado.** En el historial de Loki
+  es el 2 de septiembre: la pesada que repitió 22,5 kg y reveló que había
+  dejado de subir. Esa fila lo dice con palabras en lugar de con un número.
+
+  **Se decide mirando hacia atrás**, y de ahí salen las dos cosas que lo hacen
+  fiable: la pesada más reciente nunca lleva marca, porque no hay nada detrás
+  que la confirme, y **una bajada pasajera no produce ninguna** — una semana
+  mala de cachorro tiene la misma forma que un techo alcanzado, y lo único que
+  los separa es lo que viene después.
+
+- **La gráfica dice en qué etapa está, y sigue a la lista.** El tramo en que
+  el peso se ha asentado se dibuja más grueso; el de crecimiento, igual que
+  siempre. Y al desplazar la lista, la gráfica se mueve con ella y enciende el
+  tramo que estás leyendo, para poder mirar una fila y saber qué punto es.
+
+  **También se acerca a lo que estás mirando.** El eje vertical mide el tramo
+  visible y no los dieciséis kilos que el perro creció desde cachorro, así que
+  el kilo que lleva de adulto ocupa la gráfica entera en lugar de un roce
+  plano arriba del todo.
+
+  Nadie configura ese tramo: sale de las propias pesadas. Un cachorro no
+  genera ninguno, así que ve la gráfica de siempre.
+
+- **Las notas se leen, y una pesada antigua se puede corregir.** Hasta ahora
+  solo podía anotarse la más reciente, desde la tarjeta de Salud, lo que la
+  hacía inútil como recordatorio: justamente las pesadas que piden
+  explicación —un cambio de pienso, una semana mala, unos días fuera de casa—
+  son viejas. Ahora se pulsa la fila y se corrige.
+
+- **Y avisa si hace mucho que nadie pesa.** El umbral no es un número fijo
+  sino el ritmo de vuestra propia casa: tres meses sin pesar es raro donde se
+  pesa cada mes y normal donde se pesa dos veces al año.
+
+### Cambiado
+
+- **El Aqua de esa pantalla cambia de significado.** Era «la última pesada» y
+  pasa a ser «lo que estás mirando»; la última se distingue ahora por tamaño.
+  Un color que dice dos cosas en la misma línea no dice ninguna.
+
 ## [v0.30.6] — 2026-11-09
 
 ### Cambiado
