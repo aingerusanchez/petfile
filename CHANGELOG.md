@@ -18,6 +18,17 @@ Las versiones 0.3.0 y 0.4.x se anotan **en retrospectiva**: ese trabajo entró a
 `main` en un solo merge, antes de que este fichero existiera. De 0.5.0 en
 adelante cada entrada corresponde a lo que se construyó bajo ese número.
 
+## [v0.31.2] — 2026-12-16
+
+### Arreglado
+
+- **Parar el paseo sin cobertura ya no deja al perro «de paseo».** La parada
+  se guarda para subirla luego —eso no ha cambiado— pero la pantalla seguía
+  leyendo la fila abierta del servidor, que todavía no sabe nada, y contaba
+  como en curso un paseo que ya habías parado. Es la cara nueva de un arreglo
+  viejo: desde la v0.31.1 el diario lee el servidor en vez de la nota del
+  teléfono, y esa regla tenía que heredar la que ya existía.
+
 ## [v0.31.1] — 2026-12-16
 
 ### Arreglado
