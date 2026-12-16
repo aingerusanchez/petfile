@@ -106,6 +106,7 @@ import {
   NO_RUNNING_WALKS,
   parseRunningWalk,
   walkOutcome,
+  openWalkIn,
   WALK_STORAGE_KEY,
   withoutRunningWalk,
   withRunningWalk,
@@ -1684,22 +1685,29 @@ export default function Home() {
   const fresh = !loading && log.attempt === attempt;
 
   /**
-   * The row this device thinks is running, if it is on the day in view.
+   * The walk that is running, read from the day's rows rather than from this
+   * device.
+   *
+   * **Which phone pressed start is not part of the question.** It used to be:
+   * the row was found by the id this device had stored, so a walk the other
+   * tutor opened was invisible here. Measured on 16-12-2026 — the partner took
+   * Loki out at 10:02 from their phone, and this screen showed the row in the
+   * day's log while the headline said «Loki aún no ha salido» and the control
+   * offered to start one. Pressing it would have opened a second walk, and
+   * closing both would have counted the minutes twice against the goal. The
+   * row has been a shared fact since `startWalk` wrote it; only the reading
+   * was private.
    *
    * **Derived, never a second piece of state.** An effect keeping one state in
    * step with another is the defect `react-hooks/set-state-in-effect` exists
    * to report, and the walk's start is already in the row.
    *
-   * **A row with a length is not running**, whatever the flag says: the tutor
+   * **A row with a length is not running**, whatever any flag says: the tutor
    * can open the live row and write one in the sheet, which closes the walk
-   * without going through the control.
+   * without going through the control. `openWalkIn` asks `walkOutcome` the
+   * same question the effect below asks, so neither can drift from the other.
    */
-  const runningRow =
-    runningId !== null
-      ? (events.find((event) => event.id === runningId) ?? null)
-      : null;
-  const runningWalk =
-    runningRow && runningRow.duration_minutes === null ? runningRow : null;
+  const runningWalk = isToday ? openWalkIn(events, new Date()) : null;
   const walkingSince = runningWalk ? new Date(runningWalk.occurred_at) : null;
 
   // Three ways a flag stops meaning anything, and all three drop it without
