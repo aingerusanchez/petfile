@@ -1,6 +1,11 @@
 import { useRouter } from "expo-router";
 import { useEffect, useState } from "react";
-import { ScrollView, useWindowDimensions, View } from "react-native";
+import {
+  ScrollView,
+  SectionList,
+  useWindowDimensions,
+  View,
+} from "react-native";
 import Svg, { Circle, Line, Path } from "react-native-svg";
 import {
   colors,
@@ -19,7 +24,7 @@ import {
 import { useActivePet } from "../lib/pet";
 import { getMyPet } from "../lib/pets";
 import { fromDateKey } from "../lib/treatments";
-import { readHistory, type Turn } from "../lib/trend";
+import { readHistory, stale, type Turn } from "../lib/trend";
 import {
   formatChange,
   formatWeight,
@@ -130,6 +135,34 @@ export default function Weights() {
     })),
   );
 
+  // Cada fila con su índice global ya puesto: `renderItem` de una
+  // `SectionList` entrega el índice **dentro de la sección**, y tanto el
+  // testID como la anotación de `readHistory` hablan del global.
+  const entries = (rows ?? []).map((row, index) => ({
+    row,
+    index,
+    ...history.rows[index],
+  }));
+
+  const sections = entries.reduce<{ year: number; data: typeof entries }[]>(
+    (acc, entry) => {
+      const year = parseISO(entry.row.measured_on)?.year ?? 0;
+      const last = acc[acc.length - 1];
+      if (last && last.year === year) last.data.push(entry);
+      else acc.push({ year, data: [entry] });
+      return acc;
+    },
+    [],
+  );
+
+  const staleDays = stale(
+    (rows ?? []).map((row) => ({
+      measuredOn: row.measured_on,
+      grams: row.grams,
+    })),
+    new Date(),
+  );
+
   const points = [...(rows ?? [])]
     .reverse()
     .map((row) => {
@@ -167,7 +200,7 @@ export default function Weights() {
     chartHeight - padY - ((grams - lowest) / range) * (chartHeight - padY * 2);
 
   return (
-    <Screen scroll>
+    <Screen scroll={false}>
       <ScreenHeader
         testID="weights-title"
         backTestID="weights-back"
@@ -192,179 +225,209 @@ export default function Weights() {
             : "Aquí aparecerán los pesajes."}
         </Text>
       ) : (
-        <>
-          <Text className="mb-6 text-text-tertiary">
-            {points.length} {points.length === 1 ? "pesaje" : "pesajes"}, de{" "}
-            {formatWeight(lowest)} a {formatWeight(highest)}.
-          </Text>
+        <SectionList
+          testID="weights-list"
+          style={{ flex: 1 }}
+          sections={sections}
+          keyExtractor={(item) => item.row.id}
+          stickySectionHeadersEnabled
+          showsVerticalScrollIndicator={false}
+          ListHeaderComponent={
+            <>
+              <Text className="mb-6 text-text-tertiary">
+                {points.length} {points.length === 1 ? "pesaje" : "pesajes"}, de{" "}
+                {formatWeight(lowest)} a {formatWeight(highest)}.
+              </Text>
 
-          <ScrollView
-            testID="weights-chart"
-            horizontal
-            showsHorizontalScrollIndicator={false}
-            // The line reads left to right in time, so a history longer than
-            // the screen should open on its oldest end and be walked forward.
-            contentContainerStyle={{ paddingRight: 8 }}
-          >
-            <Svg width={chartWidth} height={chartHeight}>
-              {/* Two hairlines rather than a grid: the ends of the range are
-                  the only two values a reader needs to place the rest. */}
-              <Line
-                x1={0}
-                y1={y(highest)}
-                x2={chartWidth}
-                y2={y(highest)}
-                stroke={colors.borderDefault}
-                strokeWidth={1}
-              />
-              <Line
-                x1={0}
-                y1={y(lowest)}
-                x2={chartWidth}
-                y2={y(lowest)}
-                stroke={colors.borderDefault}
-                strokeWidth={1}
-              />
-              <Path
-                d={points
-                  .map(
-                    (point, index) =>
-                      `${index === 0 ? "M" : "L"}${x(point.at).toFixed(1)} ${y(
-                        point.grams,
-                      ).toFixed(1)}`,
-                  )
-                  .join(" ")}
-                stroke={colors.textTertiary}
-                strokeWidth={2}
-                strokeLinecap="round"
-                strokeLinejoin="round"
-                fill="none"
-              />
-              {points.map((point, index) => (
-                <Circle
-                  key={point.on}
-                  cx={x(point.at)}
-                  cy={y(point.grams)}
-                  r={index === points.length - 1 ? 5 : 3.5}
-                  fill={
-                    index === points.length - 1
-                      ? colors.accent
-                      : colors.textTertiary
-                  }
-                />
-              ))}
-            </Svg>
+              {staleDays === null ? null : (
+                /* **Sin acento.** La pantalla describe y no valora: una banda
+                   de alarma sobre una lista de pesos se lee como un
+                   diagnóstico, y esto es un hecho sobre el calendario. */
+                <Text
+                  testID="weights-stale"
+                  className="mb-6 text-text-tertiary"
+                >
+                  La última pesada es del{" "}
+                  {formatColumnDate(rows[0].measured_on)}, hace{" "}
+                  {formatGap(staleDays)}.
+                </Text>
+              )}
 
-            {/* The labels are Text rather than SVG: they take the app's own
-                typeface and its font-size preference, which an `<SvgText>`
-                would not. */}
-            <View
-              style={{
-                position: "absolute",
-                width: chartWidth,
-                height: chartHeight,
-              }}
-              accessibilityElementsHidden
-              importantForAccessibility="no-hide-descendants"
-              aria-hidden
-            >
-              {points.map((point) => (
+              <ScrollView
+                testID="weights-chart"
+                horizontal
+                showsHorizontalScrollIndicator={false}
+                // The line reads left to right in time, so a history longer than
+                // the screen should open on its oldest end and be walked forward.
+                contentContainerStyle={{ paddingRight: 8 }}
+              >
+                <Svg width={chartWidth} height={chartHeight}>
+                  {/* Two hairlines rather than a grid: the ends of the range are
+                      the only two values a reader needs to place the rest. */}
+                  <Line
+                    x1={0}
+                    y1={y(highest)}
+                    x2={chartWidth}
+                    y2={y(highest)}
+                    stroke={colors.borderDefault}
+                    strokeWidth={1}
+                  />
+                  <Line
+                    x1={0}
+                    y1={y(lowest)}
+                    x2={chartWidth}
+                    y2={y(lowest)}
+                    stroke={colors.borderDefault}
+                    strokeWidth={1}
+                  />
+                  <Path
+                    d={points
+                      .map(
+                        (point, index) =>
+                          `${index === 0 ? "M" : "L"}${x(point.at).toFixed(1)} ${y(
+                            point.grams,
+                          ).toFixed(1)}`,
+                      )
+                      .join(" ")}
+                    stroke={colors.textTertiary}
+                    strokeWidth={2}
+                    strokeLinecap="round"
+                    strokeLinejoin="round"
+                    fill="none"
+                  />
+                  {points.map((point, index) => (
+                    <Circle
+                      key={point.on}
+                      cx={x(point.at)}
+                      cy={y(point.grams)}
+                      r={index === points.length - 1 ? 5 : 3.5}
+                      fill={
+                        index === points.length - 1
+                          ? colors.accent
+                          : colors.textTertiary
+                      }
+                    />
+                  ))}
+                </Svg>
+
+                {/* The labels are Text rather than SVG: they take the app's own
+                    typeface and its font-size preference, which an `<SvgText>`
+                    would not. */}
                 <View
-                  key={point.on}
                   style={{
                     position: "absolute",
-                    left: x(point.at) - perPoint / 2,
-                    top: y(point.grams) - 30,
-                    width: perPoint,
+                    width: chartWidth,
+                    height: chartHeight,
+                  }}
+                  accessibilityElementsHidden
+                  importantForAccessibility="no-hide-descendants"
+                  aria-hidden
+                >
+                  {points.map((point) => (
+                    <View
+                      key={point.on}
+                      style={{
+                        position: "absolute",
+                        left: x(point.at) - perPoint / 2,
+                        top: y(point.grams) - 30,
+                        width: perPoint,
+                      }}
+                    >
+                      <Text className="text-center text-xs text-text-secondary">
+                        {formatWeight(point.grams).replace(" kg", "")}
+                      </Text>
+                    </View>
+                  ))}
+                  {points.map((point, index) => {
+                    // One month label per month, not per point: a fortnightly
+                    // routine would otherwise write "sep" four times in a row.
+                    const parts = parseISO(point.on);
+                    const previous =
+                      index > 0 ? parseISO(points[index - 1].on) : null;
+                    if (
+                      !parts ||
+                      (previous &&
+                        previous.month === parts.month &&
+                        previous.year === parts.year)
+                    )
+                      return null;
+                    return (
+                      <View
+                        key={`m-${point.on}`}
+                        style={{
+                          position: "absolute",
+                          left: x(point.at) - perPoint / 2,
+                          top: chartHeight - 22,
+                          width: perPoint,
+                        }}
+                      >
+                        <Text className="text-center text-xs text-text-muted">
+                          {MONTHS_ES_SHORT[parts.month - 1].toLowerCase()}{" "}
+                          {String(parts.year).slice(2)}
+                        </Text>
+                      </View>
+                    );
+                  })}
+                </View>
+              </ScrollView>
+            </>
+          }
+          renderSectionHeader={({ section }) => (
+            /* **Pegajosa y no un separador con título.** Un título por tramo
+               parte una historia en dos listas; esta solo dice por dónde vas
+               mientras bajas. */
+            <Text
+              testID={`weights-year-${section.year}`}
+              className="bg-base pt-4 pb-1 text-xs tracking-widest text-text-muted"
+            >
+              {section.year}
+            </Text>
+          )}
+          renderItem={({ item }) => {
+            const { row, index, change, turn } = item;
+            return (
+              <View
+                key={row.id}
+                testID={`weight-row-${index}`}
+                className="flex-row items-baseline border-b border-border-default py-3 last:border-b-0"
+              >
+                {/* **Ancho fijo y a la derecha, con cifras tabulares.** Es
+              lo que pone la coma de «8,7» donde la de «21,6»; los
+              dígitos de Outfit son proporcionales y sin esto cada
+              fila empieza su decimal en otro sitio. El precedente y
+              su medida están en las horas del diario. */}
+                <Text
+                  className="font-semibold text-text-primary"
+                  style={{
+                    width: WEIGHT_COLUMN,
+                    textAlign: "right",
+                    ...TABULAR,
                   }}
                 >
-                  <Text className="text-center text-xs text-text-secondary">
-                    {formatWeight(point.grams).replace(" kg", "")}
-                  </Text>
-                </View>
-              ))}
-              {points.map((point, index) => {
-                // One month label per month, not per point: a fortnightly
-                // routine would otherwise write "sep" four times in a row.
-                const parts = parseISO(point.on);
-                const previous =
-                  index > 0 ? parseISO(points[index - 1].on) : null;
-                if (
-                  !parts ||
-                  (previous &&
-                    previous.month === parts.month &&
-                    previous.year === parts.year)
-                )
-                  return null;
-                return (
-                  <View
-                    key={`m-${point.on}`}
-                    style={{
-                      position: "absolute",
-                      left: x(point.at) - perPoint / 2,
-                      top: chartHeight - 22,
-                      width: perPoint,
-                    }}
-                  >
-                    <Text className="text-center text-xs text-text-muted">
-                      {MONTHS_ES_SHORT[parts.month - 1].toLowerCase()}{" "}
-                      {String(parts.year).slice(2)}
-                    </Text>
-                  </View>
-                );
-              })}
-            </View>
-          </ScrollView>
-
-          {/* The list under the line, because a chart is for the shape and a
-              list is for the numbers — and a note lives with its weighing. */}
-          <View testID="weights-list" className="mt-8">
-            {(rows ?? []).map((row, index) => {
-              const { change, turn } = history.rows[index];
-              return (
-                <View
-                  key={row.id}
-                  testID={`weight-row-${index}`}
-                  className="flex-row items-baseline border-b border-border-default py-3 last:border-b-0"
+                  {formatWeight(row.grams)}
+                </Text>
+                {/* El cambio y el lapso, pegados al peso: un cambio sin su
+              intervalo no dice nada. En el giro, lo que pasó ocupa
+              el sitio del número. */}
+                <Text
+                  className={`pl-2 text-xs ${turn ? "text-accent-focus" : "text-text-muted"}`}
+                  style={TABULAR}
                 >
-                  {/* **Ancho fijo y a la derecha, con cifras tabulares.** Es
-                      lo que pone la coma de «8,7» donde la de «21,6»; los
-                      dígitos de Outfit son proporcionales y sin esto cada
-                      fila empieza su decimal en otro sitio. El precedente y
-                      su medida están en las horas del diario. */}
-                  <Text
-                    className="font-semibold text-text-primary"
-                    style={{
-                      width: WEIGHT_COLUMN,
-                      textAlign: "right",
-                      ...TABULAR,
-                    }}
-                  >
-                    {formatWeight(row.grams)}
-                  </Text>
-                  {/* El cambio y el lapso, pegados al peso: un cambio sin su
-                      intervalo no dice nada. En el giro, lo que pasó ocupa
-                      el sitio del número. */}
-                  <Text
-                    className={`pl-2 text-xs ${turn ? "text-accent-focus" : "text-text-muted"}`}
-                    style={TABULAR}
-                  >
-                    {turn
-                      ? TURN_LABELS[turn]
-                      : change
-                        ? formatChange(change.grams)
-                        : ""}
-                    {change ? ` · ${formatGap(change.days)}` : ""}
-                  </Text>
-                  <View className="flex-1" />
-                  <Text className="text-xs text-text-tertiary" style={TABULAR}>
-                    {formatColumnDate(row.measured_on)}
-                  </Text>
-                </View>
-              );
-            })}
-          </View>
-        </>
+                  {turn
+                    ? TURN_LABELS[turn]
+                    : change
+                      ? formatChange(change.grams)
+                      : ""}
+                  {change ? ` · ${formatGap(change.days)}` : ""}
+                </Text>
+                <View className="flex-1" />
+                <Text className="text-xs text-text-tertiary" style={TABULAR}>
+                  {formatColumnDate(row.measured_on, undefined, false)}
+                </Text>
+              </View>
+            );
+          }}
+        />
       )}
     </Screen>
   );

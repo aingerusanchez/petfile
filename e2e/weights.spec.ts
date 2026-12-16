@@ -102,8 +102,13 @@ test.describe("la fila cuenta la progresión", () => {
   });
 
   test("la más antigua no inventa un cero", async ({ page }) => {
+    // El año lo dice la cabecera de la sección, no la fila; y la lista
+    // virtualiza, así que hay que bajar hasta ella.
+    await page
+      .getByTestId("weights-list")
+      .evaluate((el: HTMLElement) => el.scrollTo(0, el.scrollHeight));
     await expect(page.getByTestId("weight-row-13")).toHaveText(
-      /6,5 kg\s*1 dic 2025/,
+      /6,5 kg\s*1 dic$/,
     );
   });
 
@@ -111,5 +116,86 @@ test.describe("la fila cuenta la progresión", () => {
     const row = page.getByTestId("weight-row-4");
     await expect(row).toContainText("dejó de subir");
     await expect(row).not.toContainText("igual");
+  });
+});
+
+/** Una fecha ISO a `days` días de hoy, para lo que no puede depender del calendario. */
+function daysBack(days: number): string {
+  const at = new Date();
+  at.setDate(at.getDate() - days);
+  return `${at.getFullYear()}-${String(at.getMonth() + 1).padStart(2, "0")}-${String(at.getDate()).padStart(2, "0")}`;
+}
+
+test.describe("la lista agrupada, y el aviso de pesada vieja", () => {
+  test("agrupa por año sin partir la lista", async ({ page }) => {
+    await resetE2EPets();
+    const petId = await seedE2EPet();
+    await seedE2EWeights(petId, LOKI);
+    await seedSession(page);
+    await page.goto("/weights");
+
+    await expect(page.getByTestId("weights-year-2026")).toBeVisible();
+    await page
+      .getByTestId("weights-list")
+      .evaluate((el: HTMLElement) => el.scrollTo(0, el.scrollHeight));
+    await expect(page.getByTestId("weights-year-2025")).toBeVisible();
+    await expect(page.getByTestId("weight-row-13")).toHaveText(/1 dic$/);
+  });
+
+  /**
+   * **Con fechas relativas y no con el fixture.** El aviso depende de cuánto
+   * hace de la última pesada, así que un historial de fechas fijas cruza el
+   * umbral solo, y la prueba se pondría roja un martes sin que nadie toque
+   * el código — el mismo defecto que las del diario pagaron una vez.
+   */
+  test("quien pesa cada mes no ve el aviso", async ({ page }) => {
+    await resetE2EPets();
+    const petId = await seedE2EPet();
+    await seedE2EWeights(petId, [
+      { measuredOn: daysBack(90), grams: 21400 },
+      { measuredOn: daysBack(60), grams: 21500 },
+      { measuredOn: daysBack(30), grams: 21600 },
+      { measuredOn: daysBack(4), grams: 21700 },
+    ]);
+    await seedSession(page);
+    await page.goto("/weights");
+    await expect(page.getByTestId("weight-row-0")).toBeVisible();
+    await expect(page.getByTestId("weights-stale")).toHaveCount(0);
+  });
+
+  test("quien dejó de pesar sí lo ve", async ({ page }) => {
+    await resetE2EPets();
+    const petId = await seedE2EPet();
+    await seedE2EWeights(petId, [
+      { measuredOn: daysBack(400), grams: 21400 },
+      { measuredOn: daysBack(370), grams: 21500 },
+      { measuredOn: daysBack(340), grams: 21600 },
+      { measuredOn: daysBack(310), grams: 21700 },
+    ]);
+    await seedSession(page);
+    await page.goto("/weights");
+    await expect(page.getByTestId("weights-stale")).toBeVisible();
+    await expect(page.getByTestId("weights-stale")).toContainText("meses");
+  });
+
+  test("sin pesadas, el estado vacío sigue ahí", async ({ page }) => {
+    await resetE2EPets();
+    await seedE2EPet();
+    await seedSession(page);
+    await page.goto("/weights");
+    await expect(page.getByTestId("weights-empty")).toBeVisible();
+  });
+
+  test("con una sola pesada, la pantalla se dibuja entera", async ({
+    page,
+  }) => {
+    await resetE2EPets();
+    const petId = await seedE2EPet();
+    await seedE2EWeights(petId, [{ measuredOn: daysBack(3), grams: 21600 }]);
+    await seedSession(page);
+    await page.goto("/weights");
+    await expect(page.getByTestId("weight-row-0")).toBeVisible();
+    await expect(page.getByTestId("weights-chart")).toBeVisible();
+    await expect(page.getByTestId("weights-stale")).toHaveCount(0);
   });
 });
