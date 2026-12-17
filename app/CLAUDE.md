@@ -1,0 +1,1 @@
+@../components/AGENTS.md
