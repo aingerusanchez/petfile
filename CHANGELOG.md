@@ -18,6 +18,20 @@ Las versiones 0.3.0 y 0.4.x se anotan **en retrospectiva**: ese trabajo entró a
 `main` en un solo merge, antes de que este fichero existiera. De 0.5.0 en
 adelante cada entrada corresponde a lo que se construyó bajo ese número.
 
+## [v0.33.0] — 2026-12-17
+
+### Cambiado
+
+- **El confeti del «Día de campeonato» cae en azul y morado, no solo en
+  morado.** Era del color del segundo tramo y contaba medio día: para doblar
+  el objetivo hay que haberlo alcanzado antes, y alcanzarlo a secas no tira
+  confeti desde la v0.15.0, así que el azul no se celebraba en ningún sitio.
+
+- **Parte del confeti tiene forma de cosas de perro.** Algo menos de la mitad
+  de las piezas son un hueso, una huella, una galleta con mordisco o una
+  pelota; el resto sigue siendo papel, porque una lluvia solo de huesos deja
+  de parecer confeti. También en el cumpleaños y al dar de alta una mascota.
+
 ## [v0.32.0] — 2026-12-17
 
 ### Nuevo
