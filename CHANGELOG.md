@@ -18,6 +18,17 @@ Las versiones 0.3.0 y 0.4.x se anotan **en retrospectiva**: ese trabajo entró a
 `main` en un solo merge, antes de que este fichero existiera. De 0.5.0 en
 adelante cada entrada corresponde a lo que se construyó bajo ese número.
 
+## [v0.33.1] — 2026-12-17
+
+### Arreglado
+
+- **La gráfica de peso ya no esconde la última pesada al entrar.** La gráfica
+  centraba el tramo que la lista tiene en pantalla, y cuando ese tramo no
+  cabía entero se perdían los dos extremos — el derecho es la pesada más
+  reciente, que es la que uno abre la pantalla para leer. Ahora, si el tramo
+  no cabe, se queda a la vista lo más reciente; y con la lista abajo del todo,
+  el principio del historial.
+
 ## [v0.33.0] — 2026-12-17
 
 ### Cambiado
