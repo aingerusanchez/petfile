@@ -18,6 +18,18 @@ Las versiones 0.3.0 y 0.4.x se anotan **en retrospectiva**: ese trabajo entró a
 `main` en un solo merge, antes de que este fichero existiera. De 0.5.0 en
 adelante cada entrada corresponde a lo que se construyó bajo ese número.
 
+## [v0.33.2] — 2026-12-17
+
+### Arreglado
+
+- **Cuando tu acceso no deja empezar un paseo, la app lo dice.** Con acceso de
+  familiar, o con un acceso de cuidador que ya ha terminado, pulsar «Paseo»
+  decía «Algo ha ido mal por nuestro lado al empezar el paseo. Vuelve a
+  intentarlo». No había ido nada mal: el servidor contestó que ese acceso no
+  puede apuntar, y volver a intentarlo daba el mismo no cada vez. Ahora dice
+  que el paseo no ha empezado por el acceso, y que quien abrió la ficha puede
+  cambiarlo.
+
 ## [v0.33.1] — 2026-12-17
 
 ### Arreglado
