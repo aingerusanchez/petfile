@@ -55,6 +55,10 @@ Two more are errors rather than Expo's default warnings, because they catch defe
 
 Conventional Commits (`feat:`, `fix:`, `docs:`, `test:`, `chore:`, `build:`, …), imperative mood, lowercase description, no trailing period. One commit = one purpose — don't mix a feature with an unrelated refactor.
 
+## Specs and plans
+
+Specs go in `docs/specs/AAAA-MM-DD-tema-design.md` and plans in `docs/plans/AAAA-MM-DD-tema.md`.
+
 ## Architecture
 
 All database access goes through `lib/supabase.ts`; screens never import `@supabase/supabase-js` directly. The one legitimate exception lives outside app code: `e2e/auth.ts` builds its own client to seed the Playwright session and reset test data. Pet creation is atomic via a `security definer` Postgres function (`create_pet_with_owner`) that writes both the `pets` row and its `pet_owners` membership in one transaction, so a pet can never exist without an owner.
