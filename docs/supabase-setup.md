@@ -30,8 +30,11 @@ Performed once, by a human. No value below is ever committed or shared with an a
    **Web application** client:
    - Authorised redirect URI: `https://<project-ref>.supabase.co/auth/v1/callback`
    - Copy the **Client ID** and **Client secret**.
-4. For native builds, also create an **iOS** client (bundle id `com.petfile.app`) and an
-   **Android** client. These have no client secret.
+
+   That one **Web** client is the only one the app needs, native builds included:
+   `lib/auth.tsx` opens a browser and returns through the `petfile://auth/callback`
+   scheme, with Supabase doing the token exchange, so no iOS or Android client exists
+   to create (they would be bound to a native Google Sign-In the app never calls).
 
 ## 3. Connect Google to Supabase
 
@@ -52,7 +55,8 @@ If your project was set up before `0002_harden_update_policies.sql` existed, app
 that file too — it adds the missing `WITH CHECK` clauses to the two UPDATE policies
 and is safe to run against a database that already has `0001` applied.
 
-`0005_pet_photos_bucket.sql` is the first of the two migrations that touch Storage.
+`0005_pet_photos_bucket.sql` is the first of the five migrations that touch Storage
+(`0005`, `0009`, `0011`, `0012` and `0013`).
 (It is not the first to leave the `public` schema: `0001` puts a trigger on
 `auth.users` and `0008` reads that table. Storage is the part that has a dashboard
 somebody might expect to configure.) It creates a **private** `pet-photos` bucket
@@ -60,7 +64,7 @@ and four policies on `storage.objects`. Nothing else has to be configured in the
 the SQL is the whole setup — and the bucket staying private is load-bearing:
 `pets.photo_url` holds an object path, and the app signs a short-lived URL to read
 it. If you would rather check it landed, Storage → Buckets should list
-`pet-photos` with "Public" off. The second is `0009` below, which rewrites those
+`pet-photos` with "Public" off. The next is `0009` below, which rewrites those
 same four policies; it needs nothing from that dashboard either.
 
 ### `0007`–`0010`: sharing, and why the order is not a formality
@@ -216,17 +220,14 @@ isolation reaches them. Running workers in parallel therefore needs one account 
 and the worker count is capped at the accounts `.env` carries.
 
 **The default is the lowest of three ceilings**: one worker per account, one worker
-per two logical processors, and two — the highest count the suite is known to
-survive. Four workers run it in about 4.5 minutes instead of 7.3, and lost two of
-six runs to different tests each time, so they are asked for by hand
-(`E2E_WORKERS=4`) and never handed out by default. Two workers run the suite in about 9 minutes against 16.5
-on one, so the saving is not left as an opt-in — but a CI runner with four threads
-takes two workers and one with two threads runs in series, without anybody having to
-remember to configure it. Every run prints one line naming the number and both
-ceilings. Only the first account filled in is fine: the run drops to one worker and
-says so in that same line. What is refused outright is an explicit `E2E_WORKERS` higher
-than the number of accounts — that number was chosen rather than defaulted to, and two
-workers sharing one account would race the delete in silence.
+per two logical processors, and a fixed cap — the highest count the suite is known to
+survive. Every run prints one line naming the number and both ceilings. Only the first
+account filled in is fine: the run drops to one worker and says so in that same line.
+What is refused outright is an explicit `E2E_WORKERS` higher than the number of
+accounts — two workers sharing one account would race the delete in silence. The cap,
+the timings and the flakes measured at each worker count are in
+[`e2e/AGENTS.md`](../e2e/AGENTS.md), which is kept current; they are deliberately not
+copied here.
 
 The addresses are an exact allow-list in `e2e/accounts.ts`: a third account has to be
 named there too, deliberately, because that list is the only thing between a mistyped
