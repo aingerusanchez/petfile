@@ -200,3 +200,42 @@ export function describeFailure(cause: unknown, context: string): string {
  */
 export const DELETE_PET_REFUSED =
   "La ficha sigue aquí: solo quien la abrió puede borrarla.";
+
+/**
+ * Whether the database answered "your access does not allow this".
+ *
+ * **`42501` alone is not enough, because it means two opposite things.**
+ * Postgres raises it for a row a `with check` turns down — a refusal, the
+ * server working — and for a missing `EXECUTE` or table grant, which is a
+ * fault in our migrations. `e2e/sharing.ts` tells the two apart the same way:
+ * the wording is Postgres's, and if it ever changes this reads every refusal
+ * as our fault again, which is the old sentence rather than a lie.
+ */
+export function isAccessRefusal(cause: unknown): boolean {
+  if (typeof cause !== "object" || cause === null) return false;
+  const { code, message } = cause as { code?: unknown; message?: unknown };
+  return (
+    code === "42501" &&
+    typeof message === "string" &&
+    /row-level security/i.test(message)
+  );
+}
+
+/**
+ * What the app says when the database refuses to open a walk.
+ *
+ * **The only refusal `startWalk` can meet today is `0009`'s `with check`:**
+ * owner, tutor and sitter may write the diary, so the press that is refused
+ * belongs to a relative, to a sitter whose end date has passed (`pet_role`
+ * reads them as `relative`) or to an account whose access was withdrawn. The
+ * insert carries nothing else a constraint could reject — the kind is fixed
+ * and there is no duration yet — and the trigger that would have refused a
+ * second open walk is the `0014` that does not exist.
+ *
+ * Same reasoning as `DELETE_PET_REFUSED`: no "vuelve a intentarlo", because
+ * pressing again is refused again, and it names who can change it rather than
+ * which policy said no. Only the account that opened the ficha hands out
+ * access (`grant_pet_access`).
+ */
+export const START_WALK_REFUSED =
+  "El paseo no ha empezado: con tu acceso a esta ficha no se puede apuntar. Quien la abrió puede cambiarlo.";
