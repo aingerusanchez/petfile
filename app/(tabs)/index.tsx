@@ -281,8 +281,14 @@ function tierReached(minutes: number, goalMinutes: number | null): 0 | 1 | 2 {
  */
 const CELEBRATED_TIER = 2;
 
-/** What the top tier's confetti is made of: the tier's own colour. */
-const CELEBRATION_TONE = colors.accentFocus;
+/**
+ * What the top tier's confetti is made of: both tiers' colours.
+ *
+ * **It was the top tier's violet alone, and that told half the day.** Doubling
+ * the goal means having reached it first, and the goal on its own throws no
+ * confetti — so a violet-only fall left the Aqua half uncelebrated anywhere.
+ */
+const CELEBRATION_TONES = [colors.accent, colors.accentFocus] as const;
 
 /** What the sheet is open for: a new entry of a kind, or an existing one. */
 type Editing = { kind: EventKind; event: PetEventRow | null };
@@ -1997,7 +2003,7 @@ export default function Home() {
         !celebrated &&
         tierReached(walked + outcome.minutes, goal) === CELEBRATED_TIER
       ) {
-        celebrate(CELEBRATION_TONE);
+        celebrate(CELEBRATION_TONES);
       }
     } finally {
       walkInFlight.current = false;
@@ -2522,7 +2528,7 @@ export default function Home() {
             }
             setEditing(null);
             setAttempt((n) => n + 1);
-            if (crossed) celebrate(CELEBRATION_TONE);
+            if (crossed) celebrate(CELEBRATION_TONES);
           }}
           onFailed={(message) => toast.show({ variant: "error", message })}
           petId={pet.id}
