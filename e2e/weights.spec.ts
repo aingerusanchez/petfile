@@ -217,6 +217,42 @@ test.describe("la gráfica sigue a la lista", () => {
     expect(left).toBeGreaterThan(0);
   });
 
+  test("la última pesada queda a la vista al entrar", async ({ page }) => {
+    // El tramo encendido acaba en la pesada más reciente mientras la lista
+    // está arriba del todo, así que su borde derecho dice dónde cae ese punto.
+    // Centrar el tramo lo sacaba de la pantalla cuando no cabía entero.
+    await page.setViewportSize({ width: 390, height: 844 });
+    await page.reload();
+    await expect(page.getByTestId("weight-row-0")).toBeVisible();
+    const lit = page.getByTestId("weights-chart-window");
+    await expect(lit).toBeVisible();
+    // **Con el desplazamiento ya quieto, que es lo que este test tenía mal.**
+    // La gráfica abre en el tope sin animar y el acoplamiento la mueve
+    // después con animación, así que la primera muestra cumplía con el
+    // arreglo y sin él. Dos lecturas iguales seguidas dicen que ha parado.
+    const chart = page.getByTestId("weights-chart");
+    const scrolled = () => chart.evaluate((el: HTMLElement) => el.scrollLeft);
+    let before = -1;
+    await expect
+      .poll(
+        async () => {
+          const now = await scrolled();
+          const still = now === before;
+          before = now;
+          return still;
+        },
+        { intervals: [400] },
+      )
+      .toBe(true);
+
+    const frame = await chart.boundingBox();
+    const band = await lit.boundingBox();
+    expect(frame).not.toBeNull();
+    expect(band).not.toBeNull();
+    if (!frame || !band) return;
+    expect(band.x + band.width).toBeLessThanOrEqual(frame.x + frame.width + 1);
+  });
+
   test("el tramo visible se enciende", async ({ page }) => {
     await expect(page.getByTestId("weights-chart-window")).toBeVisible();
   });

@@ -111,6 +111,38 @@ export function validateWeight(weight: NewWeight): Record<string, string> {
   return errors;
 }
 
+/**
+ * Where the chart scrolls to, to show the stretch of history the list is on.
+ *
+ * `lo` and `hi` are the x of the oldest and the most recent point of that
+ * stretch, `viewport` the chart's visible width and `edge` the room a point
+ * needs beside it for its label.
+ *
+ * **Centred when the stretch fits, anchored on one of its ends when it does
+ * not.** It used to be centred always, and a stretch wider than the screen
+ * then loses both ends — measured at a phone's width with fourteen rows on
+ * screen: the latest weighing sat 54 px past the right edge on entering, and
+ * it is the one a tutor opens the screen to read.
+ *
+ * **Which end is `keep`.** The recent one by default, because the list reads
+ * newest-first and what is at its top is what the chart must not lose. The
+ * oldest one when the list has reached its bottom: the tutor scrolled all the
+ * way down to see where the history starts, and anchoring on the recent end
+ * there would be the same defect mirrored — the first weighings off the left
+ * edge with no position of the list that brings them back.
+ */
+export function chartScroll(
+  lo: number,
+  hi: number,
+  viewport: number,
+  edge: number,
+  keep: "recent" | "oldest" = "recent",
+): number {
+  const centred = (lo + hi) / 2 - viewport / 2;
+  if (hi - lo + 2 * edge <= viewport) return Math.max(0, centred);
+  return Math.max(0, keep === "oldest" ? lo - edge : hi + edge - viewport);
+}
+
 /** The ISO day a `date` column takes, from a local Date. */
 export function measuredKey(day: Date): string {
   return toISO({
