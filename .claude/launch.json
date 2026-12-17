@@ -2,13 +2,13 @@
   "version": "0.0.1",
   "configurations": [
     {
-      "name": "start",
+      "name": "web",
       "runtimeExecutable": "pnpm",
       "runtimeArgs": [
         "run",
-        "start"
+        "web"
       ],
-      "port": 3000
+      "port": 8081
     }
   ]
 }
