@@ -1,7 +1,6 @@
 {
   "enabledPlugins": {
-    "expo-app-design@expo-plugins": true,
-    "expo-deployment@expo-plugins": true,
-    "upgrading-expo@expo-plugins": true
+    "expo@expo-plugins": true,
+    "postgres-best-practices@supabase-agent-skills": true
   }
 }

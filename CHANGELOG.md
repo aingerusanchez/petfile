@@ -18,6 +18,51 @@ Las versiones 0.3.0 y 0.4.x se anotan **en retrospectiva**: ese trabajo entró a
 `main` en un solo merge, antes de que este fichero existiera. De 0.5.0 en
 adelante cada entrada corresponde a lo que se construyó bajo ese número.
 
+## [v0.33.1] — 2026-12-17
+
+### Arreglado
+
+- **La gráfica de peso ya no esconde la última pesada al entrar.** La gráfica
+  centraba el tramo que la lista tiene en pantalla, y cuando ese tramo no
+  cabía entero se perdían los dos extremos — el derecho es la pesada más
+  reciente, que es la que uno abre la pantalla para leer. Ahora, si el tramo
+  no cabe, se queda a la vista lo más reciente; y con la lista abajo del todo,
+  el principio del historial.
+
+## [v0.33.0] — 2026-12-17
+
+### Cambiado
+
+- **El confeti del «Día de campeonato» cae en azul y morado, no solo en
+  morado.** Era del color del segundo tramo y contaba medio día: para doblar
+  el objetivo hay que haberlo alcanzado antes, y alcanzarlo a secas no tira
+  confeti desde la v0.15.0, así que el azul no se celebraba en ningún sitio.
+
+- **Parte del confeti tiene forma de cosas de perro.** Algo menos de la mitad
+  de las piezas son un hueso, una huella, una galleta con mordisco o una
+  pelota; el resto sigue siendo papel, porque una lluvia solo de huesos deja
+  de parecer confeti. También en el cumpleaños y al dar de alta una mascota.
+
+## [v0.32.0] — 2026-12-17
+
+### Nuevo
+
+- **Al empezar un paseo, la app recuerda las bolsas y los premios.** Más de
+  una vez estábamos tres calles más allá cuando alguien los echó de menos. Al
+  pulsar «Paseo» sale un aviso con el nombre del perro —«¿Premios? ¿Bolsitas?
+  Venga, que Loki ya está en la puerta.»— y se va solo a los cuatro segundos.
+
+  Son tres frases y cambian cada media jornada, porque una sola deja de leerse
+  en una semana. Solo sale en un paseo que empieza en ese momento: uno apuntado
+  a mano después ya ha terminado y no hay nada que recordar.
+
+### Cambiado
+
+- **Un aviso que no tiene nada que pulsar ya no bloquea lo que tapa.** Los
+  avisos flotan sobre el botón de añadir, y mientras duraban se tragaban el
+  toque que iba para él. Ahora el toque pasa. Los que traen un botón propio
+  siguen igual.
+
 ## [v0.31.2] — 2026-12-16
 
 ### Arreglado

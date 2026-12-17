@@ -8,6 +8,12 @@ import Animated, {
   withDelay,
   withTiming,
 } from "react-native-reanimated";
+import Svg, { Circle, Ellipse, Path, Rect } from "react-native-svg";
+import {
+  confettiColour,
+  confettiShape,
+  type ConfettiShape,
+} from "../../lib/celebrated";
 import { colors } from "./tokens";
 
 const PIECES = 44;
@@ -27,9 +33,9 @@ const STAGGER_MS = 700;
  */
 const CONFETTI = [
   colors.accent,
-  // **Aurora Boreal is in here because this is what it is for.** The two
-  // moments that throw confetti are a birthday and a day that doubled the
-  // goal, and both are places the scarce accent is spent at all.
+  // **Aurora Boreal is in here because this is what it is for.** This mix
+  // falls on a registration and on a birthday; the day that doubles the goal
+  // brings its own `tones`.
   colors.accentFocus,
   colors.success,
   colors.textPrimary,
@@ -45,13 +51,13 @@ function Piece({
   index,
   width,
   height,
-  tone,
+  tones,
 }: {
   index: number;
   width: number;
   height: number;
-  /** One colour for every piece, or null for the default palette. */
-  tone: string | null;
+  /** The colours this fall is made of, or null for the default palette. */
+  tones: readonly string[] | null;
 }) {
   const progress = useSharedValue(0);
 
@@ -59,10 +65,13 @@ function Piece({
   const delay = vary(index, 2) * STAGGER_MS;
   const drift = (vary(index, 3) - 0.5) * 90;
   const spin = 180 + vary(index, 4) * 540;
-  const size = 6 + vary(index, 5) * 6;
-  const color = tone ?? CONFETTI[index % CONFETTI.length];
-  // Half the pieces are round, half square. Squares tumble more legibly.
-  const round = index % 2 === 0;
+  const color = confettiColour(index, tones ?? CONFETTI);
+  const shape = confettiShape(index);
+  const cut = shape !== "square" && shape !== "circle";
+  // **A silhouette is drawn larger than a scrap of paper**, because at the
+  // paper's 6 to 12 px a bone is a smudge: it takes about 16 before the two
+  // knuckles separate from the shaft while it tumbles.
+  const size = cut ? 15 + vary(index, 5) * 6 : 6 + vary(index, 5) * 6;
 
   useEffect(() => {
     progress.value = withDelay(
@@ -90,13 +99,77 @@ function Piece({
           top: -40,
           left: startX,
           width: size,
-          height: round ? size : size * 1.6,
-          borderRadius: round ? size / 2 : 1,
-          backgroundColor: color,
+          height: shape === "square" ? size * 1.6 : size,
+          borderRadius: shape === "circle" ? size / 2 : 1,
+          backgroundColor: cut ? undefined : color,
         },
         style,
       ]}
-    />
+    >
+      {cut ? <Silhouette shape={shape} size={size} color={color} /> : null}
+    </Animated.View>
+  );
+}
+
+/**
+ * The four pieces that are the animal's: flat, one colour, no outline.
+ *
+ * **Filled shapes and nothing finer.** Each is seen for two seconds, the size
+ * of a fingernail and turning, so anything that depends on a line — a collar,
+ * a bowl, the dog himself — arrives as a blot. These four survive it. The
+ * ball's seam is the one stroke, and it is drawn in the page's own colour so
+ * it reads as a cut in the piece rather than as a second colour on it.
+ */
+function Silhouette({
+  shape,
+  size,
+  color,
+}: {
+  shape: ConfettiShape;
+  size: number;
+  color: string;
+}) {
+  return (
+    <Svg width={size} height={size} viewBox="0 0 24 24">
+      {shape === "bone" ? (
+        <>
+          <Circle cx={5} cy={8.6} r={3.6} fill={color} />
+          <Circle cx={5} cy={15.4} r={3.6} fill={color} />
+          <Circle cx={19} cy={8.6} r={3.6} fill={color} />
+          <Circle cx={19} cy={15.4} r={3.6} fill={color} />
+          <Rect x={5} y={9.2} width={14} height={5.6} fill={color} />
+        </>
+      ) : null}
+      {shape === "paw" ? (
+        <>
+          <Ellipse cx={12} cy={16} rx={6} ry={4.8} fill={color} />
+          <Circle cx={4.6} cy={10.4} r={2.5} fill={color} />
+          <Circle cx={9.2} cy={5.6} r={2.6} fill={color} />
+          <Circle cx={14.8} cy={5.6} r={2.6} fill={color} />
+          <Circle cx={19.4} cy={10.4} r={2.5} fill={color} />
+        </>
+      ) : null}
+      {shape === "biscuit" ? (
+        // A round biscuit with a bite out of the corner: the bite is what
+        // tells it from the plain circles falling beside it.
+        <Path
+          d="M12 2a10 10 0 1 0 10 10 4.5 4.5 0 0 1-5.5-5.5A4.5 4.5 0 0 1 12 2Z"
+          fill={color}
+        />
+      ) : null}
+      {shape === "ball" ? (
+        <>
+          <Circle cx={12} cy={12} r={10} fill={color} />
+          <Path
+            d="M4.6 5.4a10.5 10.5 0 0 1 0 13.2M19.4 5.4a10.5 10.5 0 0 0 0 13.2"
+            stroke={colors.base}
+            strokeWidth={1.8}
+            strokeLinecap="round"
+            fill="none"
+          />
+        </>
+      ) : null}
+    </Svg>
   );
 }
 
@@ -114,18 +187,20 @@ function Piece({
  * screen it is falling over.
  */
 export function Celebration({
-  tone = null,
+  tones = null,
   onDone,
 }: {
   /**
-   * One colour for the whole fall, or null for the palette above.
+   * The colours of this fall, or null for the palette above.
    *
-   * **A single tone is for a moment that already has one.** The goal bar's
-   * top tier is Aurora Boreal on the bar and in the calendar, so a mixed fall
-   * over it would be the one place the app spends a colour on a record that
-   * has its own. The birthday keeps the palette: it is not a tier.
+   * **A fall of its own is for a moment that already has colours.** The day
+   * that doubles the goal has earned two of them — the Aqua of the goal and
+   * the Aurora Boreal of doubling it — and since the goal alone throws
+   * nothing, this is the only place the pair is ever celebrated. It was one
+   * violet until a tutor watched it fall and asked where the other half of
+   * the day had gone. The birthday keeps the palette: it is not a tier.
    */
-  tone?: string | null;
+  tones?: readonly string[] | null;
   onDone: () => void;
 }) {
   const { width, height } = useWindowDimensions();
@@ -164,7 +239,7 @@ export function Celebration({
       }}
     >
       {Array.from({ length: PIECES }, (_, i) => (
-        <Piece key={i} index={i} width={width} height={height} tone={tone} />
+        <Piece key={i} index={i} width={width} height={height} tones={tones} />
       ))}
     </View>
   );

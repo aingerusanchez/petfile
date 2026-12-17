@@ -57,3 +57,59 @@ export async function markCelebrated(id: string): Promise<void> {
 export function birthdayMilestone(petId: string, year: number): string {
   return `birthday:${petId}:${year}`;
 }
+
+/**
+ * What a piece of confetti is cut into.
+ *
+ * **A little under half of them are the animal's own things** — a bone, a paw print, a
+ * biscuit, a ball — because a fall of plain paper could be celebrating
+ * anything, and this app celebrates one kind of day. The rest stay
+ * squares and circles on purpose: a fall made only of bones stops reading as
+ * confetti and starts reading as bones raining.
+ *
+ * Dog-shaped for now, which is who lives in the house. The paw and the
+ * biscuit travel to any animal; the bone and the ball are the two to swap the
+ * day a ficha is a cat.
+ */
+export type ConfettiShape =
+  "square" | "circle" | "bone" | "paw" | "biscuit" | "ball";
+
+/**
+ * The order shapes are dealt in.
+ *
+ * **Nine long, and the odd length is the point.** Colours are dealt by
+ * `index % palette.length`, and the palettes are two and four colours long:
+ * a cycle of eight would hand every bone to the same colour, fall after fall.
+ * Nine shares no factor with either, so within the first thirty-six pieces
+ * every colour has worn every shape. Four of the nine are silhouettes —
+ * a little under half — and no two of them are neighbours.
+ */
+const SHAPE_CYCLE: readonly ConfettiShape[] = [
+  "square",
+  "bone",
+  "circle",
+  "paw",
+  "square",
+  "biscuit",
+  "circle",
+  "ball",
+  "square",
+];
+
+/** Which shape a piece of confetti is. */
+export function confettiShape(index: number): ConfettiShape {
+  return SHAPE_CYCLE[index % SHAPE_CYCLE.length];
+}
+
+/**
+ * Which colour a piece of confetti wears: the palette, dealt in order.
+ *
+ * What keeps a colour from becoming a kind of piece is `SHAPE_CYCLE`'s length,
+ * not anything here.
+ */
+export function confettiColour(
+  index: number,
+  palette: readonly string[],
+): string {
+  return palette[index % palette.length];
+}

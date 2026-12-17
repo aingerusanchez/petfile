@@ -33,7 +33,23 @@ import {
   formatWeight,
   weightsFor,
   type PetWeightRow,
+  chartScroll,
 } from "../lib/weights";
+
+/**
+ * El sitio de cada punto en la gráfica, y por tanto el ancho de la caja en la
+ * que se centran sus etiquetas. Está aquí arriba porque el desplazamiento
+ * necesita la mitad: es lo que la pantalla tiene que alcanzar más allá de un
+ * punto para que su etiqueta se lea entera.
+ */
+const POINT_ROOM = 64;
+
+/**
+ * El respiro a la derecha de la última pesada. El desplazamiento lo cuenta
+ * también: sin él la gráfica abría en el tope y el acoplamiento la hacía
+ * retroceder estos ocho píxeles nada más entrar.
+ */
+const CHART_END_PAD = 8;
 
 /** Lo que mide «200,0 kg», que es el peso más largo que la tabla admite. */
 const WEIGHT_COLUMN = 78;
@@ -257,7 +273,15 @@ export default function Weights() {
       const lo = Math.max(0, at.length - 1 - to);
       const hi = Math.min(at.length - 1, at.length - 1 - from);
       chartRef.current?.scrollTo({
-        x: Math.max(0, (at[lo] + at[hi]) / 2 - viewport / 2),
+        x: chartScroll(
+          at[lo],
+          at[hi],
+          viewport,
+          POINT_ROOM / 2 + CHART_END_PAD,
+          // Abajo del todo se mira dónde empieza el historial; en cualquier
+          // otro sitio, lo reciente del tramo.
+          lo === 0 && hi < at.length - 1 ? "oldest" : "recent",
+        ),
         animated: true,
       });
     },
@@ -278,7 +302,7 @@ export default function Weights() {
   // Room per point, so a year of weighings is a line rather than a picket
   // fence. The chart is at least as wide as the window, and wider when the
   // history asks for it.
-  const perPoint = 64;
+  const perPoint = POINT_ROOM;
   /**
    * **Media etiqueta, porque es lo que mide el desbordamiento.** Las etiquetas
    * —el peso encima del punto y el mes debajo— se centran en una caja de
@@ -414,7 +438,7 @@ export default function Weights() {
                 opened.current = true;
                 chartRef.current?.scrollToEnd({ animated: false });
               }}
-              contentContainerStyle={{ paddingRight: 8 }}
+              contentContainerStyle={{ paddingRight: CHART_END_PAD }}
             >
               <Svg width={chartWidth} height={chartHeight}>
                 {/* Two hairlines rather than a grid: the ends of the range are

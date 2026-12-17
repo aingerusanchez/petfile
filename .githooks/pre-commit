@@ -61,6 +61,19 @@ if [ -s "$staged" ]; then
     exit 1
   fi
   xargs -0 git add < "$staged"
+
+  # `lib/changelog.generated.ts` is a copy of `CHANGELOG.md`, and Prettier has
+  # just rewritten the source (`*x*` becomes `_x_`). Regenerate the copy here,
+  # after the formatting, or the commit lands with a module that no longer
+  # matches its source and a test that went red after it was last run.
+  if tr '\0' '\n' < "$staged" | grep -qx 'CHANGELOG.md'; then
+    if ! node scripts/changelog.mjs; then
+      echo "BLOCKED: scripts/changelog.mjs could not regenerate the changelog module." >&2
+      rm -f "$staged"
+      exit 1
+    fi
+    git add lib/changelog.generated.ts
+  fi
 fi
 
 rm -f "$staged"

@@ -35,12 +35,12 @@ pnpm android:apk        # ~44 MB en android/app/build/outputs/apk/release/app-re
 pnpm android:install    # o copia el fichero al móvil y ábrelo
 ```
 
-Ni Metro, ni WiFi, ni cable una vez instalado. Tres cosas que conviene saber:
+Ni Metro, ni WiFi, ni cable una vez instalado. Lo que conviene saber:
 
-- **Va firmado con el keystore de debug** (el que trae la plantilla de Expo). Sirve para uso privado, pero `npx expo prebuild --clean` regenera esa clave y entonces Android se niega a instalar sobre la app existente: hay que desinstalar primero.
+- **Va firmado con el keystore de debug**, que es un fichero fijo que trae la plantilla de Expo y no una clave generada por proyecto. Sirve para uso privado, y por eso **reinstalar encima de la app existente funciona sin más**. Aquí ponía lo contrario —que `npx expo prebuild --clean` regenera la clave y obliga a desinstalar— y costaba una desinstalación que nadie necesitaba, con la sesión y los ajustes locales por delante. Medido el 28-10-2026: cualquier prebuild recrea `android/app/debug.keystore`, con `--clean` o sin él, el fichero que queda es idéntico byte a byte, y `adb install -r` respondió `Success` sobre la instalación anterior conservando la sesión de Google. La única instalación que falla de verdad es la de una versión **más baja**, y está más abajo, en la viñeta de la versión `0.x`.
 - **Los `EXPO_PUBLIC_*` se inlinean al compilar**, así que el APK lleva lo que hubiera en `.env` en ese momento. Si cambias de proyecto de Supabase, recompila.
 - **Necesita JDK 17** (AGP falla con JDK 24+). El script fija `JAVA_HOME` él mismo con `/usr/libexec/java_home -v 17`.
-- **Tras subir la versión hay que sincronizar el proyecto nativo**: `npx expo prebuild -p android` (sin `--clean`, para no regenerar el keystore). `android/app/build.gradle` guarda el `versionName` del último prebuild, así que sin ese paso el APK sigue diciendo la versión vieja. El prebuild borra `android/local.properties`, por eso los scripts fijan `ANDROID_HOME` ellos mismos.
+- **Tras subir la versión hay que sincronizar el proyecto nativo**: `npx expo prebuild -p android`. `android/app/build.gradle` guarda el `versionName` del último prebuild, así que sin ese paso el APK sigue diciendo la versión vieja. El prebuild borra `android/local.properties`, por eso los scripts fijan `ANDROID_HOME` ellos mismos.
 - **Antes del MVP la versión es `0.x`**, para que llegar a 1.0.0 signifique algo. El `versionCode` sale de `major*10000 + minor*100 + patch`, monótono desde 0.2.0 (200) hasta 1.0.0 (10000) — salvo al **bajar** la versión a propósito, donde Android rechaza la instalación: `adb install -r -d` **tampoco** lo salva: Android 15 solo honra `-d` en un APK debuggable. La única vía es `adb uninstall com.petfile.app` antes, que borra la sesión de Supabase (un login con Google para recuperarla) y los ajustes locales — la mascota, la foto y el registro están en el servidor y sobreviven.
 - **La build lleva también el commit**: el pie dice `v1.2.0 · 6bae961`, con `+` si el árbol tenía cambios sin commitear. La versión solo distingue dos builds si alguien se acuerda de subirla; el hash las distingue gratis. Ojo: **Metro cachea el app config**, así que un cambio de versión no llega a un servidor ya arrancado — `expo start --clear`.
 - **Sube la versión antes de compilar.** La versión vive en `package.json` y `app.config.js` la lleva a la build (y deriva `android.versionCode` de ella), así que hay un solo número que tocar. Se muestra al pie del login y de Ajustes: dos instalaciones distintas diciendo `1.0.0` costaron una tarde persiguiendo un bug ya arreglado.
@@ -60,34 +60,35 @@ Esta app **no tiene bypass de autenticación en modo desarrollo**. Todos los ent
 Los tests end-to-end de Playwright usan cuentas de Supabase dedicadas, identificadas solo por email: `loki@e2e.com` y `thor@e2e.com`, más `odin@e2e.com` y `freya@e2e.com` como invitadas para las pruebas de reparto (las contraseñas nunca se documentan aquí — viven únicamente en `.env`, ver `E2E_EMAIL` / `E2E_PASSWORD` en `.env.example`).
 
 ```bash
-pnpm test          # Jest — lógica de dominio pura (validación, mapeo de RPC, fechas, razas)
-pnpm test:e2e       # Playwright — flujo completo (login, onboarding)
+pnpm test          # Jest — la lógica pura de `lib/`, las invariantes de estilo de `components/` y el reparto de workers de e2e
+pnpm test:e2e       # Playwright — cada pantalla sobre el build web, contra Supabase real: login, alta, diario, salud, perfil, ajustes y las políticas de reparto
 pnpm test:e2e:ui    # Playwright con UI mode, para depurar visualmente con el trace viewer
 ```
 
 **Una cuenta por worker.** La suite borra entre tests todas las mascotas de la cuenta con la que está firmada, y `onboarding.spec.ts` necesita además que su cuenta no tenga ninguna. Las dos cosas pasan en el servidor, así que aislar contextos de navegador no las toca: cada worker firma con su propia cuenta, y el número de workers no puede pasar del número de cuentas que haya en `.env`.
 
-**Por defecto, el menor de tres techos: las cuentas, la máquina y lo que está medido** — una cuenta por worker, un worker por cada dos procesadores lógicos, y como mucho dos. Cuatro workers bajan la suite de 7,3 a unos 4,5 minutos, pero perdieron dos de seis pasadas en pruebas distintas, así que se piden a mano (`E2E_WORKERS=4`) y no los trae nadie de regalo. Dos workers miden 9 minutos donde uno mide 16,5, así que el ahorro no es opcional; pero un runner de CI con cuatro hilos se queda en dos y uno de dos hilos corre en serie, sin que nadie tenga que acordarse de configurarlo. La suite dice en una línea qué número salió y de qué dos techos. Un checkout con una sola cuenta corre en serie y lo dice igual, en vez de fallar al arrancar por un número que nadie eligió. Pedir explícitamente más workers que cuentas (`E2E_WORKERS=4 pnpm test:e2e`) sí **se niega a arrancar**: ahí el número está elegido, y dos workers sobre la misma cuenta son justo la carrera que esto elimina — aparecería como tests fallando por elementos que faltan en sitios sin relación.
+**Por defecto, el menor de tres techos**, y la suite dice en una línea qué número salió y de dónde: una cuenta por worker, un worker por cada dos procesadores lógicos, y como mucho dos (`ESTABLISHED_WORKERS` en `e2e/accounts.ts`). Con las dos cuentas de worker que admite la lista y un Mac de doce hilos eso da dos workers; un checkout con una sola cuenta, o un runner de dos hilos, corre en serie en vez de fallar al arrancar por un número que nadie eligió. **Ese «dos» ya no está tan asentado como su nombre dice**: el 16-12-2026 dos workers fallaron dos veces seguidas, en pruebas distintas cada vez y que pasan todas aisladas, y la misma suite pasó limpia en serie (`E2E_WORKERS=1`). Eso apunta a contención y no al código, y no prueba que un solo worker no falle nunca — es lo primero que repetir cuando un fallo no se reproduce aislado. Pedir explícitamente más workers que cuentas (`E2E_WORKERS=4 pnpm test:e2e`) sí **se niega a arrancar**: ahí el número está elegido, y dos workers sobre la misma cuenta son justo la carrera que esto elimina. Los tiempos y cada fallo medido, incluidos los cuatro workers que se probaron y se descartaron, están en [`e2e/AGENTS.md`](e2e/AGENTS.md).
 
 ## Scripts
 
-| Script                 | Descripción                                                                               |
-| ---------------------- | ----------------------------------------------------------------------------------------- |
-| `pnpm start`           | Arranca el servidor de Expo. Pulsa `a` para abrir en un dev build de Android ya instalado |
-| `pnpm android`         | Compila, instala y lanza el dev build nativo de Android (`expo run:android`)              |
-| `pnpm android:usb`     | Vuelve a lanzar el dev build ya instalado **por cable**, sin recompilar                   |
-| `pnpm android:apk`     | Compila un **APK de release autónomo** (arm64), sin Metro ni cable después de instalarlo  |
-| `pnpm android:install` | Instala ese APK por `adb`                                                                 |
-| `pnpm ios`             | Compila, instala y lanza el dev build nativo de iOS (`expo run:ios`)                      |
-| `pnpm web`             | Arranca el servidor de desarrollo apuntando a web                                         |
-| `pnpm lint`            | `eslint .` — config plana sobre `eslint-config-expo` más las invariantes del proyecto     |
-| `pnpm lint:fix`        | `eslint . --fix`                                                                          |
-| `pnpm format`          | `prettier --write .` — el hook de pre-commit ya lo hace sobre lo que se stagea            |
-| `pnpm format:check`    | `prettier --check .`                                                                      |
-| `pnpm typecheck`       | `tsc --noEmit` — comprobación de tipos de todo el proyecto                                |
-| `pnpm test`            | Ejecuta la suite de Jest                                                                  |
-| `pnpm test:e2e`        | Ejecuta la suite end-to-end de Playwright                                                 |
-| `pnpm test:e2e:ui`     | Ejecuta Playwright en UI mode (trace viewer)                                              |
+| Script                 | Descripción                                                                                                          |
+| ---------------------- | -------------------------------------------------------------------------------------------------------------------- |
+| `pnpm start`           | Regenera el changelog y arranca el servidor de Expo. Pulsa `a` para abrir en un dev build de Android ya instalado    |
+| `pnpm android`         | Regenera el changelog; compila, instala y lanza el dev build nativo de Android (`expo run:android`)                  |
+| `pnpm android:usb`     | Vuelve a lanzar el dev build ya instalado **por cable**, sin recompilar                                              |
+| `pnpm android:apk`     | Regenera el changelog y compila un **APK de release autónomo** (arm64), sin Metro ni cable después de instalarlo     |
+| `pnpm android:install` | Instala ese APK por `adb`                                                                                            |
+| `pnpm ios`             | Compila, instala y lanza el dev build nativo de iOS (`expo run:ios`)                                                 |
+| `pnpm web`             | Regenera el changelog y arranca el servidor de desarrollo apuntando a web                                            |
+| `pnpm lint`            | `eslint .` — config plana sobre `eslint-config-expo` más las invariantes del proyecto                                |
+| `pnpm lint:fix`        | `eslint . --fix`                                                                                                     |
+| `pnpm format`          | `prettier --write .` — el hook de pre-commit ya lo hace sobre lo que se stagea                                       |
+| `pnpm format:check`    | `prettier --check .`                                                                                                 |
+| `pnpm typecheck`       | `tsc --noEmit` — comprobación de tipos de todo el proyecto                                                           |
+| `pnpm test`            | Ejecuta la suite de Jest                                                                                             |
+| `pnpm test:e2e`        | Ejecuta la suite end-to-end de Playwright                                                                            |
+| `pnpm test:e2e:ui`     | Ejecuta Playwright en UI mode (trace viewer)                                                                         |
+| `pnpm changelog`       | Vuelca `CHANGELOG.md` en `lib/changelog.generated.ts`, que es lo que lee la app; un test falla si los dos se separan |
 
 > **Qué añade el lint sobre la config de Expo.** Tres invariantes del proyecto pasan de ser greps en AGENTS.md a ser errores: `Text` no se importa de `react-native` fuera del wrapper que aplica la tipografía, `@supabase/supabase-js` no se importa desde `app/` ni `components/`, y no hay `any`. Y dos reglas suben de warning a error porque cazan defectos que parecen bugs de datos: `react-hooks/exhaustive-deps` y las del React Compiler (`react-hooks/refs`, `react-hooks/set-state-in-effect`). **ESLint está fijado a 9**: `eslint-plugin-react` no es compatible con 10 y falla antes de analizar un solo fichero.
 
@@ -110,8 +111,8 @@ pnpm test:e2e:ui    # Playwright con UI mode, para depurar visualmente con el tr
 | Imágenes        | `expo-image-manipulator`                 | ~57.0.16                 |
 | Insets          | `react-native-safe-area-context`         | ~5.7.0                   |
 | Backend         | `@supabase/supabase-js`                  | ^2.112.4                 |
-| Formato         | Prettier + `prettier-plugin-tailwindcss` | 3.9.6 / 0.8.1            |
-| Linting         | ESLint + `eslint-config-expo`            | 9.39.5 / 57.0.2          |
+| Formato         | Prettier + `prettier-plugin-tailwindcss` | ^3.9.6 / ^0.8.1          |
+| Linting         | ESLint + `eslint-config-expo`            | ^9.39.5 / ^57.0.2        |
 | Tests unitarios | Jest (`jest-expo`)                       | ~29.7.0 (preset ~57.0.5) |
 | Tests e2e       | Playwright                               | ^1.62.1                  |
 
@@ -119,11 +120,24 @@ pnpm test:e2e:ui    # Playwright con UI mode, para depurar visualmente con el tr
 
 ```
 app/                     → Expo Router: rutas por archivo (solo rutas, sin UI compartida)
+  _layout.tsx            → layout raíz: tipografía, insets, sesión y los anfitriones que viven sobre el navegador
+  index.tsx              → la entrada: comprueba si la cuenta tiene mascota y redirige
   (auth)/                → login
+  auth/callback.tsx      → el destino del redirect de OAuth, `petfile://auth/callback`
+  onboarding.tsx         → alta de una mascota: la primera, u otra más desde el perfil
   (tabs)/                → shell autenticado (home, health, profile)
+  settings.tsx           → Ajustes: cómo quiere leer la app este tutor; ruta de stack, no una cuarta pestaña
+  treatments.tsx         → todo lo que se le ha dado al perro, y una forma de recorrerlo
+  weights.tsx            → todas las pesadas que ha habido, con sitio para leerlas
+  +not-found.tsx         → pantalla propia de ruta no encontrada
+  _sitemap.tsx           → el `/_sitemap` de Expo Router, abierto en desarrollo y cerrado en producción
+components/AGENTS.md      → notas para agentes: lo que el navegador esconde y el dispositivo no
 components/ui/            → primitivos del sistema de diseño que componen las pantallas
-  Screen.tsx              → contenedor de página; uno de los dos sitios que consumen los insets
+  AGENTS.md               → notas para agentes: las cuatro trampas de `react-native-ui-datepicker`
+  index.ts                → el barril: lo que las pantallas importan de `components/ui`
+  Screen.tsx              → contenedor de página; uno de los tres sitios que consumen los insets
   Sheet.tsx               → hoja inferior: velo, panel, y el inset de teclado que un Modal necesita
+  ScreenHeader.tsx        → la vuelta atrás y el nombre de dónde estás, en una pantalla a la que no llegan las pestañas
   MonthCalendar.tsx       → un mes de días, cada uno diciendo qué pasó en él
   calendar.ts             → el tema Nordic Ice que comparten los dos selectores de fecha
   Version.tsx             → la versión del build, al pie del login y de Ajustes
@@ -131,21 +145,40 @@ components/ui/            → primitivos del sistema de diseño que componen las
   Fab.tsx                 → la acción flotante y el menú que abre
   Slider.tsx              → un valor dentro de un rango, propio en lugar de nativo
   Chip.tsx                → chip selector + ChipGroup (fila de selección única)
+  Segmented.tsx           → uno de dos o tres, en una sola pista unida; el elegido se invierte
   Group.tsx               → sección de formulario con contorno hairline
   NavRow.tsx              → una fila callada que lleva a algún sitio: etiqueta a la izquierda, chevron a la derecha
   Toast.tsx               → mensaje transitorio; ToastProvider lo monta sobre el navegador
+  ToastProvider.tsx       → monta la pila de avisos por encima de todo lo demás
   ErrorNote.tsx           → un fallo dicho donde pasó: marca roja, frase neutra
   Celebration.tsx         → confeti de un disparo; CelebrationProvider lo monta sobre el navegador
+  CelebrationProvider.tsx → monta la celebración sobre el navegador
+  Skeleton.tsx            → un bloque en el sitio del contenido que aún no ha llegado, con su misma forma
   Checkbox.tsx            → flag booleano voluntario, sin marcar por defecto
   DateField.tsx           → fecha + picker propio (mes+año si es aproximada)
   TimePicker.tsx          → la esfera de reloj detrás del glifo de un campo de hora
   BreedField.tsx          → combobox de raza: sugiere de una lista, acepta texto libre
+  SuggestField.tsx        → un campo de texto que sugiere y acepta cualquier cosa; de él sale el de raza
   TextField.tsx           → input con etiqueta asociada, y la unidad dentro del campo
   FieldLabel.tsx          → la etiqueta de campo en mayúsculas
+  Markdown.tsx            → el Markdown justo para un texto que escribe una casa, y nada más
+  MarkdownHelp.tsx        → lo que entiende el campo de nota, para quien se lo pregunte
+  Changelog.tsx           → lo que cambió el build que está corriendo
   Text.tsx                → texto en la tipografía de la app; el único Text que importa la app
   Avatar.tsx              → foto de la mascota, o su inicial cuando no hay foto
   AvatarEditor.tsx        → encuadre de esa foto sobre el círculo en el que se verá
+  AvatarFlight.tsx        → un retrato que viaja de donde se tocó a donde aterriza
+  AvatarFlightProvider.tsx → monta ese retrato viajero sobre el navegador
   PetSwitcher.tsx         → las caras de la casa en una franja; la hoja es el camino del desbordamiento
+  GoalBlock.tsx           → el bloque del objetivo diario: la barra, y el control del paseo, que sigue ahí aunque no haya objetivo
+  StoolField.tsx          → lo que dejó el perro en el paseo, en una escala de cinco puntos
+  StoolMark.tsx           → las cinco consistencias, dibujadas
+  TreatmentSheet.tsx      → el formulario en el que se escribe y se corrige un tratamiento
+  treatmentIcons.ts       → un glifo por tipo de tratamiento, que enseña y no decora
+  VetCard.tsx             → las dos clínicas en una tarjeta, con un selector entre ellas
+  WeightLine.tsx          → el peso como forma, espaciado por fecha y no por índice
+  WeightSheet.tsx         → apuntar o corregir una pesada
+  GoogleMark.tsx          → la «G» oficial de Google, en sus cuatro colores
   Button.tsx              → botón: primario / outlined / secundario / link, con tono danger
   LoadingScreen.tsx       → estado de carga a pantalla completa
   tokens.ts               → valores Nordic Ice para props de RN que className no alcanza
@@ -160,6 +193,7 @@ lib/                      → lógica de dominio y acceso a datos
   photos.ts               → foto de la mascota: elegir, subir y firmar la URL de lectura
   events.ts               → el registro del día: paseos, comidas, medicación e incidencias, en una sola tabla
   weights.ts              → la línea de peso: una fecha y no un instante, y un valor por día
+  trend.ts                → qué dice un historial de pesadas sobre sí mismo: una regla, dos presentaciones
   treatments.ts           → vacunas, desparasitación y antiparasitarios, y cuándo toca la siguiente
   vets.ts                 → las dos clínicas, y cómo llegar a ellas
   stools.ts               → cómo fueron las heces de un paseo, en una escala cuyo valor sano es el del medio
@@ -174,14 +208,19 @@ lib/                      → lógica de dominio y acceso a datos
   limit.ts                → cuánto puede ocupar una nota, y qué significa eso para una que ya es más larga
   markdown.ts             → las formas de bloque de una nota: encabezado, viñetas, números, párrafo
   goalbar.ts              → cuál de tres cosas hace la barra de objetivo al cerrar un paseo
+  celebrated.ts           → los hitos que este dispositivo ya ha celebrado
   strip.ts                → cuántas caras caben al lado del engranaje antes de tener que apilarse
+  changelog.generated.ts  → `CHANGELOG.md` hecho módulo por `scripts/changelog.mjs`; no se edita
+  database.types.ts       → los tipos del esquema, generados por `supabase gen types`; se regenera, no se parchea
 supabase/migrations/      → esquema Postgres, RLS, funciones RPC
+supabase/AGENTS.md        → notas para agentes: el modelo de reparto, las políticas de Storage y la historia de `0007`–`0013`
 e2e/                       → specs de Playwright + helpers de sign-in
+e2e/AGENTS.md              → notas para agentes: cómo se escriben los specs, por qué hay los workers que hay y cada fallo intermitente medido
 ```
 
 **Invariante clave:** las pantallas nunca importan `@supabase/supabase-js` directamente — dentro del código de la app, solo `lib/supabase.ts` lo hace. Cualquier acceso a datos pasa por `lib/`. (`e2e/auth.ts` también usa `createClient` directamente, pero es código de test: crea su propio cliente para sembrar la sesión y limpiar datos, fuera del runtime de la app.)
 
-**Invariantes del sistema de diseño:** la UI compartida vive en `components/ui/`, nunca en `app/`, que es solo para rutas. Los insets de ventana se consumen **únicamente en `Screen` y `Sheet`**, los dos contenedores de página — ninguna pantalla llama a `useSafeAreaInsets()` por su cuenta. `Screen` mantiene la acción principal fuera de la barra de navegación de Android; `Sheet` mantiene el panel por encima del teclado, que es algo que un `Modal` no puede heredar de `Screen` porque vive fuera del árbol que `Screen` acolcha — y bajo edge-to-edge Android no redimensiona la ventana, así que sin eso el teclado tapaba la hoja del paseo entera. Y cualquier color que necesite una prop de React Native sale de `components/ui/tokens.ts`, nunca de un hex reescrito a mano; `global.css` sigue siendo la fuente de verdad para todo lo que alcance un `className`.
+**Invariantes del sistema de diseño:** la UI compartida vive en `components/ui/`, nunca en `app/`, que es solo para rutas. Los insets de ventana se consumen **en `Screen` y `Sheet`**, los dos contenedores de página, **y en `ToastProvider`**, que vive por encima del navegador y tiene que separar los avisos del borde y de la barra de pestañas por su cuenta — ninguna pantalla llama a `useSafeAreaInsets()`, y en `app/` no hay una sola llamada. `Screen` mantiene la acción principal fuera de la barra de navegación de Android; `Sheet` mantiene el panel por encima del teclado, que es algo que un `Modal` no puede heredar de `Screen` porque vive fuera del árbol que `Screen` acolcha — y bajo edge-to-edge Android no redimensiona la ventana, así que sin eso el teclado tapaba la hoja del paseo entera. Y cualquier color que necesite una prop de React Native sale de `components/ui/tokens.ts`, nunca de un hex reescrito a mano; `global.css` sigue siendo la fuente de verdad para todo lo que alcance un `className`.
 
 **El registro del día y los datos de salud** viven en tres tablas que añade `0006_events_weights_treatments.sql`, y su forma sigue una sola regla: **lo que la app calcula lleva columnas; lo que solo enseña, no.** Paseos, comidas, medicación e incidencias comparten `pet_events` porque son el mismo tipo de hecho —algo pasó a una hora— y se leen como una lista; sus detalles van en `details`. Los pesos (`pet_weights`) y los tratamientos (`pet_treatments`) tienen tabla propia porque de ellos salen una línea y una fecha de próxima dosis, y un cálculo que lee de un `jsonb` es un cálculo frágil. La única clave promovida es la duración del paseo, porque el objetivo diario se mide contra su suma. **El objetivo diario va de 30 a 300 minutos, o no hay objetivo**: el suelo no es un capricho —con dos niveles, un objetivo de 15 minutos pondría el segundo en 30 y la celebración sería cosa de todos los días—, y no hay excepción para un valor guardado antes de la regla: el perfil lo marca como cualquier otro error.
 
@@ -200,7 +239,7 @@ El modelo de datos en Postgres no tiene concepto de "household": `pets` pertenec
 - **Diecinueve políticas preguntan qué nivel, no si eres miembro.** `0009` reescribe las quince de las cuatro tablas de `public` que cuelgan de una mascota —`pets`, `pet_events`, `pet_weights` y `pet_treatments`— y las cuatro de `storage.objects`. (La quinta tabla, `pet_owners`, tiene una sola política de lectura, y quien la amplía es `0008`.) La matriz completa está en la cabecera de esa migración, y su origen en la §1 de [`docs/specs/2026-10-26-compartir-la-ficha-design.md`](docs/specs/2026-10-26-compartir-la-ficha-design.md).
 - **Quién apuntó cada entrada deja de poder declararse.** `0010` añade tres disparadores `before insert or update`: el autor se observa al insertar y se conserva al editar. Es lo que hace que «un cuidador corrige lo suyo, y solo lo suyo» sea una regla y no una esperanza.
 
-**Todavía no hay pantalla.** Ni `app/`, ni `components/`, ni `lib/` leen `role` ni `expires_at`; las invitaciones, el canje y la lista de accesos son de la fase siguiente. Lo que está montado es el servidor, y quien lo prueba es `e2e/sharing-policies.spec.ts` con las cuentas invitadas. Un apunte para quien siga: **`lib/database.types.ts` se regenera, no se parchea a mano** —lee el esquema vivo— y va por detrás de estas cuatro migraciones hasta que alguien con la CLI de Supabase lo vuelva a generar.
+**Todavía no hay pantalla.** Ni `app/`, ni `components/`, ni `lib/` leen `role` ni `expires_at`; las invitaciones, el canje y la lista de accesos son de la fase siguiente. Lo que está montado es el servidor, y quien lo prueba es `e2e/sharing-policies.spec.ts` con las cuentas invitadas. Un apunte para quien siga: **`lib/database.types.ts` se regenera, no se parchea a mano** —lee el esquema vivo—. Su cabecera dice contra qué está generado: el esquema del 05-11-2026, con las migraciones `0001` a `0013` aplicadas, así que hoy está al día; la misma cabecera trae el comando y avisa de que hay que volver a pegarla, porque el generador reemplaza el fichero entero.
 
 ## Compilación de producción
 
@@ -216,3 +255,5 @@ El modelo de datos en Postgres no tiene concepto de "household": `pets` pertenec
 - Setup de Supabase y Google OAuth: [`docs/supabase-setup.md`](docs/supabase-setup.md)
 - Sistema de diseño: [`DESIGN.md`](DESIGN.md) — tokens, componentes y las reglas con nombre
 - Contexto de producto: [`PRODUCT.md`](PRODUCT.md) — a quién sirve, qué está decidido y qué no
+- Qué lleva cada versión: [`CHANGELOG.md`](CHANGELOG.md) — una entrada por versión, con qué cambió y por qué estaba mal
+- Notas para agentes, que sirven igual a una persona: [`AGENTS.md`](AGENTS.md) en la raíz, y una por directorio para lo que solo importa allí — [`components/AGENTS.md`](components/AGENTS.md), [`components/ui/AGENTS.md`](components/ui/AGENTS.md), [`e2e/AGENTS.md`](e2e/AGENTS.md) y [`supabase/AGENTS.md`](supabase/AGENTS.md)

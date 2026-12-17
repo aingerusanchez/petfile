@@ -106,6 +106,8 @@ import {
   NO_RUNNING_WALKS,
   parseRunningWalk,
   walkOutcome,
+  walkReminder,
+  walkTurn,
   openWalkIn,
   WALK_STORAGE_KEY,
   withoutRunningWalk,
@@ -279,8 +281,14 @@ function tierReached(minutes: number, goalMinutes: number | null): 0 | 1 | 2 {
  */
 const CELEBRATED_TIER = 2;
 
-/** What the top tier's confetti is made of: the tier's own colour. */
-const CELEBRATION_TONE = colors.accentFocus;
+/**
+ * What the top tier's confetti is made of: both tiers' colours.
+ *
+ * **It was the top tier's violet alone, and that told half the day.** Doubling
+ * the goal means having reached it first, and the goal on its own throws no
+ * confetti — so a violet-only fall left the Aqua half uncelebrated anywhere.
+ */
+const CELEBRATION_TONES = [colors.accent, colors.accentFocus] as const;
 
 /** What the sheet is open for: a new entry of a kind, or an existing one. */
 type Editing = { kind: EventKind; event: PetEventRow | null };
@@ -1751,6 +1759,7 @@ export default function Home() {
       .finally(() => setRunningId(null));
   }, [walkChecked, runningId, petId, events, fresh, logError, isToday]);
 
+  const petName = pet?.name ?? null;
   const start = useCallback(async () => {
     if (!petId || walkInFlight.current) return;
     walkInFlight.current = true;
@@ -1794,6 +1803,16 @@ export default function Home() {
       }
       setRunningId(id);
       setAttempt((n) => n + 1);
+      // **Only here, on a walk that starts now.** One typed in afterwards is
+      // already over, and a reminder to take the bags would be a joke at the
+      // tutor's expense. Which sentence it is turns with the half day: see
+      // `walkTurn`.
+      if (petName) {
+        toast.show({
+          variant: "info",
+          message: walkReminder(petName, walkTurn(new Date())),
+        });
+      }
     } finally {
       // **Last, so no committed render shows Empezar enabled over a walk that
       // is already written.** Busy clears in the same batch that sets
@@ -1801,7 +1820,7 @@ export default function Home() {
       walkInFlight.current = false;
       setWalkBusy(false);
     }
-  }, [petId, toast]);
+  }, [petId, petName, toast]);
 
   const stop = useCallback(async () => {
     if (!runningWalk || walkInFlight.current) return;
@@ -1984,7 +2003,7 @@ export default function Home() {
         !celebrated &&
         tierReached(walked + outcome.minutes, goal) === CELEBRATED_TIER
       ) {
-        celebrate(CELEBRATION_TONE);
+        celebrate(CELEBRATION_TONES);
       }
     } finally {
       walkInFlight.current = false;
@@ -2509,7 +2528,7 @@ export default function Home() {
             }
             setEditing(null);
             setAttempt((n) => n + 1);
-            if (crossed) celebrate(CELEBRATION_TONE);
+            if (crossed) celebrate(CELEBRATION_TONES);
           }}
           onFailed={(message) => toast.show({ variant: "error", message })}
           petId={pet.id}

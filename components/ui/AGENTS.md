@@ -1,0 +1,13 @@
+# components/ui
+
+Loaded when working under `components/ui/`. The design-system invariants (insets only in `Screen` and `Sheet`, colours from `tokens.ts`, `Text` from `components/ui`) and the native platform gotchas stay in the root `AGENTS.md`, because they bind every screen.
+
+## `react-native-ui-datepicker`
+
+**`react-native-ui-datepicker` hands a `CalendarDay` an _instant_, not a date.** `day.date` arrives as `"2026-08-31T22:00:00.000Z"` for the 1st of September — Madrid is UTC+2, so local midnight is the previous day in UTC. Slicing the first ten characters looks safe and is wrong by a day for every timezone east of Greenwich, which marks the wrong cell and raises nothing. It has to go through local getters (`dayKey(new Date(day.date))`).
+
+**`react-native-ui-datepicker`'s header arrows change the month and tell nobody.** They call its internal `onChangeMonth`, which dispatches state; the `onMonthChange` prop fires only from the month _list_. Anything that has to stay in step with the displayed month therefore cannot be fetched per month — the day view reads a window of months instead. Its `month`/`year` props do not rescue this either: they are folded into state built once, and setting them left the grid on the old month (measured).
+
+**`classNames.day_cell` defaults to padding that eats the touch target.** `p-0.5` is 1.75dp a side on native, which took a 48.1dp column down to a 44.6dp pressable on both calendars — 60 targets under Android's floor. The cell's content is centred either way, so the padding costs the floor and buys nothing.
+
+**A custom `components.Day` replaces the library's cell content**, so `classNames.selected`, `classNames.today` **and `classNames.day` itself** never reach it — the library applies that className only in its default branch and hands the custom branch a `style` alone. The last one costs the touch target: `calendar.ts` writes `min-h-[48px]` there and 30 day cells still measured 42.5dp. Nor can the cell be grown from the inside, because its `Pressable` is `flex: 1` inside a parent whose height is a minimum, so content never pushes it. **The only lever is the `containerHeight` prop**: `dayCell.minHeight = (containerHeight - 25) / 6`, less the cell's `p-0.5`. The default 300 gives 42.3dp; `MonthCalendar` passes 340 for 49. A calendar with a custom day has to draw its own selection and size its own rows. It is also wrapped in the library's own `Pressable` with a hardcoded `accessibilityLabel` of the day number and no prop to override it, so a richer label has to sit on a node inside that wrapper — which makes every day **two** TalkBack stops. Measured on the device: both nodes are focusable with identical bounds.

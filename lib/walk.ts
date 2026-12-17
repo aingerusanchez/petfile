@@ -180,3 +180,51 @@ export function openWalkIn<T extends WalkLike>(
   }
   return open;
 }
+
+/**
+ * What the app says on the way out of the door.
+ *
+ * **From use, not from a spec:** more than once the household was three
+ * streets away before anyone noticed the treats or the bags were still at
+ * home. The app knows the exact moment that matters — the press on «Empezar
+ * paseo» — and until now it said nothing at it.
+ *
+ * **A list, because one sentence stops being read within a week**, and
+ * because this is where a reminder that depends on the day will go: a short
+ * walk when it is hot, a raincoat when it rains. Each entry takes the animal's
+ * name so the sentence is about him and not about "your pet".
+ */
+const WALK_REMINDERS: readonly ((name: string) => string)[] = [
+  (name) => `No te olvides de las bolsas de kaka y los premios para ${name} 😏`,
+  (name) => `¿Premios? ¿Bolsitas? Venga, que ${name} ya está en la puerta.`,
+  (name) =>
+    `Sin premios ${name} no negocia, y sin bolsitas no hay vecinos contentos.`,
+];
+
+/**
+ * The reminder for one start. `turn` is any counter that moves between walks;
+ * it wraps, so the caller never has to know how many sentences there are.
+ */
+export function walkReminder(name: string, turn: number): string {
+  const count = WALK_REMINDERS.length;
+  const index = ((Math.trunc(turn) % count) + count) % count;
+  return WALK_REMINDERS[index](name);
+}
+
+/**
+ * The counter `walkReminder` turns on: one step per half day.
+ *
+ * **Not the day plus the hour, which is what this first was.** With three
+ * sentences, any two walks a multiple of three hours apart landed on the same
+ * one — and 8:00 and 20:00 is exactly the routine of a dog walked twice a day.
+ * Counting half days makes the morning and the evening neighbours, and the
+ * evening and the next morning too, so no two walks in a row read alike
+ * however many sentences there are. Whole days since the epoch rather than the
+ * day of the month, so the count does not jump back on the 1st.
+ */
+export function walkTurn(now: Date): number {
+  const days = Math.round(
+    Date.UTC(now.getFullYear(), now.getMonth(), now.getDate()) / 86_400_000,
+  );
+  return days * 2 + (now.getHours() < 15 ? 0 : 1);
+}

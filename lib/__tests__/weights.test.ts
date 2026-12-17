@@ -1,4 +1,5 @@
 import {
+  chartScroll,
   formatChange,
   formatWeight,
   measuredKey,
@@ -120,5 +121,46 @@ describe("measuredKey", () => {
     expect(measuredKey(new Date(2026, 8, 11, 0, 30))).toBe("2026-09-11");
     expect(measuredKey(new Date(2026, 8, 11, 23, 30))).toBe("2026-09-11");
     expect(measuredKey(new Date(2026, 0, 1))).toBe("2026-01-01");
+  });
+});
+
+describe("chartScroll", () => {
+  const VIEWPORT = 342;
+  const EDGE = 32;
+
+  it("centres a stretch that fits", () => {
+    // 100..300 is 200 wide: its middle, 200, lands mid-viewport.
+    expect(chartScroll(100, 300, VIEWPORT, EDGE)).toBe(200 - VIEWPORT / 2);
+  });
+
+  it("keeps the recent end on screen when the stretch is wider than the viewport", () => {
+    const x = chartScroll(390, 872, VIEWPORT, EDGE);
+    // The latest point and its label box end inside the visible width.
+    expect(872 + EDGE).toBeLessThanOrEqual(x + VIEWPORT);
+    // And no further left than it has to be.
+    expect(x).toBe(872 + EDGE - VIEWPORT);
+  });
+
+  it("agrees with itself where the two rules meet", () => {
+    // A stretch exactly as wide as the viewport minus both edges.
+    const hi = 100 + VIEWPORT - 2 * EDGE;
+    expect(chartScroll(100, hi, VIEWPORT, EDGE)).toBe(100 - EDGE);
+  });
+
+  it("keeps the oldest end instead when asked, and never the recent one", () => {
+    // The list is at its bottom: the stretch starts at the first point.
+    expect(chartScroll(32, 493, VIEWPORT, EDGE, "oldest")).toBe(0);
+    // And further in, the oldest point keeps its label box.
+    expect(chartScroll(200, 700, VIEWPORT, EDGE, "oldest")).toBe(200 - EDGE);
+  });
+
+  it("centres a stretch that fits whichever end is kept", () => {
+    expect(chartScroll(100, 300, VIEWPORT, EDGE, "oldest")).toBe(
+      chartScroll(100, 300, VIEWPORT, EDGE),
+    );
+  });
+
+  it("never scrolls before the start", () => {
+    expect(chartScroll(32, 96, VIEWPORT, EDGE)).toBe(0);
   });
 });
