@@ -106,6 +106,8 @@ import {
   NO_RUNNING_WALKS,
   parseRunningWalk,
   walkOutcome,
+  walkReminder,
+  walkTurn,
   openWalkIn,
   WALK_STORAGE_KEY,
   withoutRunningWalk,
@@ -1751,6 +1753,7 @@ export default function Home() {
       .finally(() => setRunningId(null));
   }, [walkChecked, runningId, petId, events, fresh, logError, isToday]);
 
+  const petName = pet?.name ?? null;
   const start = useCallback(async () => {
     if (!petId || walkInFlight.current) return;
     walkInFlight.current = true;
@@ -1794,6 +1797,16 @@ export default function Home() {
       }
       setRunningId(id);
       setAttempt((n) => n + 1);
+      // **Only here, on a walk that starts now.** One typed in afterwards is
+      // already over, and a reminder to take the bags would be a joke at the
+      // tutor's expense. Which sentence it is turns with the half day: see
+      // `walkTurn`.
+      if (petName) {
+        toast.show({
+          variant: "info",
+          message: walkReminder(petName, walkTurn(new Date())),
+        });
+      }
     } finally {
       // **Last, so no committed render shows Empezar enabled over a walk that
       // is already written.** Busy clears in the same batch that sets
@@ -1801,7 +1814,7 @@ export default function Home() {
       walkInFlight.current = false;
       setWalkBusy(false);
     }
-  }, [petId, toast]);
+  }, [petId, petName, toast]);
 
   const stop = useCallback(async () => {
     if (!runningWalk || walkInFlight.current) return;

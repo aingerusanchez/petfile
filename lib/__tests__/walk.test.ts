@@ -4,6 +4,8 @@ import {
   NO_RUNNING_WALKS,
   parseRunningWalk,
   walkOutcome,
+  walkReminder,
+  walkTurn,
   withoutRunningWalk,
   withRunningWalk,
 } from "../walk";
@@ -201,5 +203,43 @@ describe("openWalkIn — el paseo que está pasando ahora", () => {
 
   it("sin eventos no hay paseo", () => {
     expect(openWalkIn([], DIEZ_Y_MEDIA)).toBe(null);
+  });
+});
+
+describe("walkReminder", () => {
+  it("names the animal in every sentence", () => {
+    for (let turn = 0; turn < 6; turn += 1) {
+      expect(walkReminder("Loki", turn)).toContain("Loki");
+    }
+  });
+
+  it("rotates, so two walks in a row do not read the same", () => {
+    expect(walkReminder("Loki", 0)).not.toBe(walkReminder("Loki", 1));
+  });
+
+  it("wraps instead of running out, in both directions", () => {
+    const seen = new Set(
+      Array.from({ length: 12 }, (_, turn) => walkReminder("Loki", turn)),
+    );
+    expect(seen.size).toBeGreaterThan(1);
+    expect(walkReminder("Loki", seen.size)).toBe(walkReminder("Loki", 0));
+    expect(walkReminder("Loki", -1)).toBe(walkReminder("Loki", seen.size - 1));
+  });
+});
+
+describe("walkTurn", () => {
+  const said = (y: number, m: number, d: number, h: number) =>
+    walkReminder("Loki", walkTurn(new Date(y, m, d, h, 0)));
+
+  it("gives the morning and the evening walk different sentences", () => {
+    expect(said(2026, 11, 17, 8)).not.toBe(said(2026, 11, 17, 20));
+  });
+
+  it("gives the evening and the next morning different sentences", () => {
+    expect(said(2026, 11, 17, 20)).not.toBe(said(2026, 11, 18, 8));
+  });
+
+  it("does not repeat across the end of a month", () => {
+    expect(said(2026, 11, 31, 20)).not.toBe(said(2027, 0, 1, 8));
   });
 });

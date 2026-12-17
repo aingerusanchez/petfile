@@ -16,6 +16,7 @@ import {
   seedSession,
 } from "./auth";
 import {
+  add,
   barFrames,
   clearDayViewPets,
   colourOf,
@@ -30,6 +31,7 @@ import {
   tickMoments,
   toneFrames,
   widthInFlight,
+  typeWalk,
   widthOf,
 } from "./home-helpers";
 import { colors } from "../components/ui/tokens";
@@ -82,6 +84,26 @@ test("lands a closed walk in the recorded tone, and clears the live segment", as
   // The row went with the mis-tap, so the day holds no walks and the bar has
   // nothing to cut.
   await expect(page.getByTestId("home-goal-cut")).toHaveCount(0);
+});
+
+test("reminds the tutor of the bags and the treats when a walk starts now", async ({
+  page,
+}) => {
+  test.skip(!ready, "requires 0006_events_weights_treatments.sql");
+
+  await seedSession(page);
+  await page.goto("/");
+
+  // A walk typed in afterwards is already over: nothing to remember for it.
+  await add(page, "walk");
+  await typeWalk(page, new Date(), 10);
+  await page.getByTestId("entry-save").click();
+  await expect(page.getByTestId("entry-title")).toHaveCount(0);
+  await expect(page.getByTestId("toast-info")).toHaveCount(0);
+
+  await page.getByTestId("home-goal-control").click();
+  await expect(page.getByTestId("home-goal-dot")).toBeVisible();
+  await expect(page.getByTestId("toast-info")).toBeVisible();
 });
 
 test("lands the minute a walk that was written on recorded", async ({

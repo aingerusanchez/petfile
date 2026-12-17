@@ -205,6 +205,13 @@ export function Toast({
       }
       entering={reduceMotion ? FadeIn : SlideInDown.duration(240)}
       exiting={reduceMotion ? FadeOut : SlideOutDown.duration(180)}
+      // **A toast with nothing to press lets the touch through.** It floats
+      // over the bottom of the screen, which is where the floating action
+      // lives, and for its four seconds it used to swallow every tap aimed at
+      // what was under it — tolerable while a toast on the day view meant a
+      // failure, not once one greets every walk. In the style, not as a prop:
+      // the prop form is deprecated and warns on every render.
+      style={{ pointerEvents: persist || action ? "auto" : "none" }}
       className={`overflow-hidden rounded-xl border bg-elevated ${spec.border}`}
     >
       <View className="flex-row items-start gap-3 p-4">
