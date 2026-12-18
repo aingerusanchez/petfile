@@ -18,6 +18,17 @@ Las versiones 0.3.0 y 0.4.x se anotan **en retrospectiva**: ese trabajo entró a
 `main` en un solo merge, antes de que este fichero existiera. De 0.5.0 en
 adelante cada entrada corresponde a lo que se construyó bajo ese número.
 
+## [v0.33.3] — 2026-12-18
+
+### Arreglado
+
+- **La primera vez que se abre la app, la ficha se pide tres veces y no
+  cinco.** Sin una mascota elegida todavía, la app apuntaba la más antigua
+  como elegida en cuanto la encontraba, y ese apunte —que no cambiaba nada en
+  pantalla— hacía que el diario y la barra de abajo volvieran a pedir la misma
+  ficha, con la primera petición del diario tirada a medio camino. Ahora la
+  elección se guarda para el siguiente arranque sin repetir nada en este.
+
 ## [v0.33.2] — 2026-12-17
 
 ### Arreglado
