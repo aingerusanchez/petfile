@@ -1036,3 +1036,88 @@ test("ve el paseo que empezó el otro tutor, y ofrece pararlo", async ({
   await expect(page.getByTestId("home-goal-dot")).toHaveCount(0);
   await expect(page.locator('[data-testid^="home-entry-"]')).toHaveCount(1);
 });
+
+/**
+ * **El paseo que cruza la medianoche, medido en casa el 18-12-2026.** Loki
+ * salió a las 23:32 y volvió pasada la medianoche. El diario solo buscaba el
+ * paseo en curso entre las filas del día en vista, y solo si ese día era hoy:
+ * el sábado no tenía la fila y el viernes ya no era hoy. Así que dijo «aún no
+ * ha salido», ofreció empezar otro, borró la nota del dispositivo, y la fila
+ * del viernes —leída como un paseo terminado— se abría con su salida en el
+ * campo HASTA. Corregirla ahí movía la salida a la vuelta.
+ *
+ * **Sembrado ayer a las 23:32, con la nota del dispositivo**, que es el paseo
+ * propio tal como queda cuando la app vuelve después de medianoche. Se salta
+ * en los primeros minutos del día, cuando no ha pasado ni uno, y a partir de
+ * las 23:31, cuando ese paseo pasaría de las 24 horas que acepta la columna.
+ */
+function nightWalk(): Date | null {
+  const now = new Date();
+  const started = new Date(now);
+  started.setDate(started.getDate() - 1);
+  started.setHours(23, 32, 0, 0);
+  const minutesToday = now.getHours() * 60 + now.getMinutes();
+  return minutesToday < 2 || minutesToday >= 23 * 60 + 31 ? null : started;
+}
+
+test("ve en curso el paseo que empezó antes de medianoche, y al pararlo lo parte en dos", async ({
+  page,
+}) => {
+  test.skip(!ready, "requires 0006_events_weights_treatments.sql");
+  const started = nightWalk();
+  test.skip(started === null, "too close to midnight for a walk from 23:32");
+
+  await resetE2EPets();
+  const petId = await seedE2EPet({ exercise_goal_minutes: 60 });
+  await seedRunningWalk(page, petId, started as Date);
+
+  await seedSession(page);
+  await page.goto("/");
+
+  // Hoy: el perro está fuera, y el control para en vez de empezar otro.
+  await expect(page.getByTestId("home-goal-measure")).toContainText("De paseo");
+  await expect(page.getByTestId("home-goal-dot")).toBeVisible();
+  await page.getByTestId("home-goal-control").click();
+  await expect(page.getByTestId("home-goal-dot")).toHaveCount(0);
+
+  // **Partido en la medianoche**: hoy recibe un paseo que empieza a las
+  // 00:00, con lo andado desde entonces…
+  const today = page.locator('[data-testid^="home-entry-"]');
+  await expect(today).toHaveCount(1);
+  await expect(today.first()).toContainText("00:00");
+  await expect(page.getByTestId("home-goal")).toContainText("en 1 paseo");
+
+  // …y ayer conserva su salida, las 23:32, con los 28 minutos hasta las doce.
+  await page.getByTestId("home-prev-day").click();
+  const yesterday = page.locator('[data-testid^="home-entry-"]');
+  await expect(yesterday).toHaveCount(1);
+  await expect(yesterday.first()).toContainText("23:32");
+  await expect(page.getByTestId("home-goal")).toContainText(
+    "28 min en 1 paseo",
+  );
+});
+
+test("abre el paseo de antes de medianoche por su salida, no como su vuelta", async ({
+  page,
+}) => {
+  test.skip(!ready, "requires 0006_events_weights_treatments.sql");
+  const started = nightWalk();
+  test.skip(started === null, "too close to midnight for a walk from 23:32");
+
+  await resetE2EPets();
+  const petId = await seedE2EPet({ exercise_goal_minutes: 60 });
+  await seedRunningWalk(page, petId, started as Date);
+
+  await seedSession(page);
+  await page.goto("/");
+  await expect(page.getByTestId("home-goal-measure")).toContainText("De paseo");
+
+  // El día en que empezó lo sigue viendo en curso…
+  await page.getByTestId("home-prev-day").click();
+  const row = page.locator('[data-testid^="home-entry-"]').first();
+  await expect(row).toContainText("En marcha");
+  // …y la hoja lo abre con las 23:32 donde van: en DESDE, con HASTA vacío.
+  await row.click();
+  await expect(page.getByTestId("entry-from")).toHaveValue("23:32");
+  await expect(page.getByTestId("entry-to")).toHaveValue("");
+});

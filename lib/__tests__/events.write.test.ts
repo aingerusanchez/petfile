@@ -1,4 +1,4 @@
-import { closeWalk, replayStop, startWalk } from "../events";
+import { closeWalk, eventsForDay, replayStop, startWalk } from "../events";
 import { START_WALK_REFUSED } from "../failures";
 import { supabase } from "../supabase";
 
@@ -262,5 +262,49 @@ describe("replayStop", () => {
     expect(
       await replayStop({ kind: "delete", id: "walk-1", pressedAt: PRESSED }),
     ).toBe("failed");
+  });
+});
+
+describe("eventsForDay", () => {
+  /**
+   * **A walk still open from before midnight comes back with today**, but
+   * apart from the day's rows. Measured on 18-12-2026: Loki went out at 23:32,
+   * and after midnight the diary read only the 19th, found no open walk,
+   * offered to start one and dropped the device's note. The rows of the day
+   * stay the day's — a carried walk is not in its log or its minutes.
+   */
+  it("carries a walk still open from yesterday apart from the day's rows", async () => {
+    const day = new Date(2026, 11, 19, 0, 41);
+    const open = {
+      id: "walk-night",
+      kind: "walk",
+      occurred_at: new Date(2026, 11, 18, 23, 32).toISOString(),
+      duration_minutes: null,
+    };
+    const meal = {
+      id: "meal",
+      kind: "meal",
+      occurred_at: new Date(2026, 11, 19, 0, 20).toISOString(),
+      duration_minutes: null,
+    };
+    const builder: Record<string, jest.Mock> = {};
+    for (const name of ["select", "eq", "lt", "or"])
+      builder[name] = jest.fn(() => builder);
+    builder.order = jest.fn().mockResolvedValue({
+      data: [open, meal],
+      error: null,
+    });
+    mockFrom.mockReturnValue(builder);
+
+    const result = await eventsForDay("pet-1", day, day);
+
+    expect(result.events.map((row) => row.id)).toEqual(["meal"]);
+    expect(result.carried.map((row) => row.id)).toEqual(["walk-night"]);
+    // The carry asks only for open walks, and only as far back as one can
+    // still be running.
+    const since = new Date(day.getTime() - 1440 * 60_000).toISOString();
+    expect(builder.or.mock.calls[0][0]).toContain(
+      `and(kind.eq.walk,duration_minutes.is.null,occurred_at.gte.${since})`,
+    );
   });
 });

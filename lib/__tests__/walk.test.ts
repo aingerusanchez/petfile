@@ -1,5 +1,6 @@
 import {
   elapsedMinutes,
+  midnightCut,
   openWalkIn,
   NO_RUNNING_WALKS,
   parseRunningWalk,
@@ -88,6 +89,31 @@ describe("elapsedMinutes", () => {
 
   it("never goes negative", () => {
     expect(elapsedMinutes(start, after(start, -5 * MINUTE))).toBe(0);
+  });
+});
+
+describe("midnightCut", () => {
+  it("cuts the 18-12 walk at midnight: 28 minutes on Friday, the rest on Saturday", () => {
+    expect(
+      midnightCut(at("2026-12-18T23:32:00"), at("2026-12-19T00:41:20")),
+    ).toEqual({ at: at("2026-12-19T00:00:00"), before: 28, after: 41 });
+  });
+
+  it("does not cut a walk that stayed inside one day", () => {
+    expect(
+      midnightCut(at("2026-12-18T22:10:00"), at("2026-12-18T23:59:00")),
+    ).toBeNull();
+  });
+
+  // A side of under a minute would be a row the column refuses (it takes 1 as
+  // its smallest length), so the walk stays whole on the day it mostly is.
+  it("does not cut when one side would be under a minute", () => {
+    expect(
+      midnightCut(at("2026-12-18T23:32:00"), at("2026-12-19T00:00:40")),
+    ).toBeNull();
+    expect(
+      midnightCut(at("2026-12-18T23:59:30"), at("2026-12-19T00:30:00")),
+    ).toBeNull();
   });
 });
 

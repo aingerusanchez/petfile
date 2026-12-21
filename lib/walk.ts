@@ -112,6 +112,41 @@ export function elapsedMinutes(startedAt: Date, now: Date): number {
   );
 }
 
+/**
+ * Where a walk that crossed midnight is cut, or null when it is kept whole.
+ *
+ * **From use, 18-12-2026:** Loki went out at 23:32 and came home on the 19th.
+ * The day's goal is counted per day, so the minutes before midnight belong to
+ * the Friday and the rest to the Saturday — one row that started on Friday
+ * credited all of it to a day that was already over. The stop saves the two
+ * halves as two walks, and this is the arithmetic of the cut.
+ *
+ * **Both halves floored, with the function the counter uses**, so neither
+ * claims a minute the block did not show. Only one midnight can fall inside a
+ * walk, because `walkOutcome` abandons anything past `MAX_WALK_MINUTES`.
+ *
+ * **No cut when a side would be under a minute**: the column takes 1 as its
+ * smallest length, and a 30-second half is not a walk on that day anyway.
+ *
+ * **Only the minutes are cut; the note and the stools stay on the row that
+ * started the walk.** Decided with the household on 21-12-2026: they check the
+ * day's usual three stools in the diary, and the night walk belongs to the day
+ * that ends at bedtime, not at 24:00 — a stool moved to the Saturday would read
+ * as two on Friday and four on Saturday. The minutes are cut anyway, because
+ * the goal bar is per calendar day.
+ */
+export function midnightCut(
+  startedAt: Date,
+  endedAt: Date,
+): { at: Date; before: number; after: number } | null {
+  const at = new Date(endedAt);
+  at.setHours(0, 0, 0, 0);
+  if (startedAt >= at) return null;
+  const before = elapsedMinutes(startedAt, at);
+  const after = elapsedMinutes(at, endedAt);
+  return before >= 1 && after >= 1 ? { at, before, after } : null;
+}
+
 export type WalkOutcome =
   | { action: "discard" }
   | { action: "close"; minutes: number }

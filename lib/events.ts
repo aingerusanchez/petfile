@@ -652,18 +652,43 @@ export async function replayStop(stop: PendingStop): Promise<StopOutcome> {
   }
 }
 
+/**
+ * The day's rows, and any walk still open from before the day began.
+ *
+ * **The carry is what a walk across midnight needed, measured on 18-12-2026:**
+ * Loki went out at 23:32, and after midnight this read only the 19th — so the
+ * diary found no open walk, offered to start one, dropped the device's note,
+ * and the row on the 18th, read as a finished entry, opened with its start in
+ * the HASTA field. One request rather than a second one, because every request
+ * on this screen is a draw on Supabase's latency tail (see `e2e/AGENTS.md`).
+ *
+ * **Carried rows are returned apart, never mixed into `events`**: they are not
+ * in this day's log and their minutes are not this day's. Only open walks are
+ * carried, and only as far back as one can still be running — `now` less
+ * `MAX_WALK_MINUTES` — so a past day asks for nothing it did not already.
+ */
 export async function eventsForDay(
   petId: string,
   day: Date,
-): Promise<{ events: PetEventRow[]; error: string | null }> {
+  now: Date = new Date(),
+): Promise<{
+  events: PetEventRow[];
+  carried: PetEventRow[];
+  error: string | null;
+}> {
   const { from, to } = dayBounds(day);
+  const since = new Date(
+    now.getTime() - MAX_WALK_MINUTES * 60_000,
+  ).toISOString();
 
   const query = supabase
     .from("pet_events")
     .select("*")
     .eq("pet_id", petId)
-    .gte("occurred_at", from)
     .lt("occurred_at", to)
+    .or(
+      `occurred_at.gte.${from},and(kind.eq.walk,duration_minutes.is.null,occurred_at.gte.${since})`,
+    )
     // Chronological, earliest first: the day view is read as a diary of what
     // has happened so far, and a diary runs forwards. Newest-first is the
     // right order for a feed the reader dips into, which this is not — the
@@ -673,10 +698,28 @@ export async function eventsForDay(
   try {
     const { data, error } = await withTimeout(query, "eventsForDay");
     if (error)
-      return { events: [], error: describeFailure(error, "eventsForDay") };
-    return { events: data ?? [], error: null };
+      return {
+        events: [],
+        carried: [],
+        error: describeFailure(error, "eventsForDay"),
+      };
+    const rows = data ?? [];
+    const start = new Date(from).getTime();
+    return {
+      events: rows.filter(
+        (row) => new Date(row.occurred_at).getTime() >= start,
+      ),
+      carried: rows.filter(
+        (row) => new Date(row.occurred_at).getTime() < start,
+      ),
+      error: null,
+    };
   } catch (cause) {
-    return { events: [], error: describeFailure(cause, "eventsForDay") };
+    return {
+      events: [],
+      carried: [],
+      error: describeFailure(cause, "eventsForDay"),
+    };
   }
 }
 
