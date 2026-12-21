@@ -60,6 +60,7 @@ import {
   eventDetail,
   deleteEvent,
   closeWalk,
+  dayBounds,
   endWithinDay,
   eventsForDay,
   eventsForMonths,
@@ -103,6 +104,7 @@ import {
   type PendingStop,
 } from "../../lib/pending";
 import {
+  midnightCut,
   NO_RUNNING_WALKS,
   parseRunningWalk,
   walkOutcome,
@@ -478,6 +480,12 @@ export default function Home() {
     /** The `attempt` this read answered, so a stale log can be told apart. */
     attempt: number;
     events: PetEventRow[];
+    /**
+     * **A walk still open from before this day began**, read with it and kept
+     * apart: not in the day's log, not in its minutes. It is the 23:32 walk
+     * that is still out after midnight — see `eventsForDay`.
+     */
+    carried: PetEventRow[];
     /**
      * Why this day could not be read, or null when it could.
      *
@@ -897,23 +905,29 @@ export default function Home() {
     pendingRef.current = next;
     setPending(next);
     if (uploaded.size > 0 || removed.size > 0) {
+      // **The carried walk too**: a stop queued for a walk that crossed
+      // midnight is settled here like any other, or the row would read as
+      // open again the moment the queue let go of it.
+      const settle = (rows: PetEventRow[]) =>
+        rows.flatMap((event) =>
+          removed.has(event.id)
+            ? []
+            : uploaded.has(event.id)
+              ? [
+                  {
+                    ...event,
+                    duration_minutes: uploaded.get(event.id) ?? null,
+                  },
+                ]
+              : [event],
+        );
       setLog((prev) =>
         prev === null
           ? prev
           : {
               ...prev,
-              events: prev.events.flatMap((event) =>
-                removed.has(event.id)
-                  ? []
-                  : uploaded.has(event.id)
-                    ? [
-                        {
-                          ...event,
-                          duration_minutes: uploaded.get(event.id) ?? null,
-                        },
-                      ]
-                    : [event],
-              ),
+              events: settle(prev.events),
+              carried: settle(prev.carried),
             },
       );
     }
@@ -1108,6 +1122,7 @@ export default function Home() {
                 petId: null,
                 attempt,
                 events: [],
+                carried: [],
                 error: unreadable,
               },
         );
@@ -1117,10 +1132,11 @@ export default function Home() {
 
       setPet(row);
       setPetError(null);
-      const { events: rows, error: eventError } = await eventsForDay(
-        row.id,
-        day,
-      );
+      const {
+        events: rows,
+        carried,
+        error: eventError,
+      } = await eventsForDay(row.id, day);
       if (cancelled) return;
       // Answered, as above.
       unanswered.current = null;
@@ -1150,6 +1166,7 @@ export default function Home() {
               petId: row.id,
               attempt,
               events: rows ?? [],
+              carried,
               error: eventError,
             },
       );
@@ -1563,6 +1580,7 @@ export default function Home() {
     log.day !== dayKey(day) ||
     (log.petId !== null && log.petId !== petId);
   const events = loading ? NO_EVENTS : log.events;
+  const carried = loading ? NO_EVENTS : log.carried;
   /** Not fatal: the header, the goal and the actions all still work. */
   const logError = loading ? null : log.error;
   /**
@@ -1715,20 +1733,44 @@ export default function Home() {
    * without going through the control. `openWalkIn` asks `walkOutcome` the
    * same question the effect below asks, so neither can drift from the other.
    */
-  const runningWalk = isToday
-    ? openWalkIn(
-        // **Un paseo cuyo parar está en cola no está en curso**, aunque la
-        // fila del servidor siga abierta: el parar no ha llegado todavía. La
-        // app ya tenía esta regla —el efecto de montaje la escribe para el
-        // id del dispositivo, y por la misma razón, que es no contar un
-        // paseo vivo *y* pendiente a la vez en la pantalla cuyo trabajo
-        // entero es un único total. Leer el servidor en vez del dispositivo
-        // no la deroga: la hereda.
-        events.filter((event) => !pending.some((stop) => stop.id === event.id)),
-        new Date(),
-      )
-    : null;
+  //
+  // **Ni solo hoy, ni solo las filas del día.** Las dos cosas se suponían y
+  // las dos fallaron el 18-12-2026: Loki salió a las 23:32 y, pasada la
+  // medianoche, hoy no tenía su fila y el viernes ya no era hoy, así que el
+  // paseo no estaba en curso en ninguna parte —«aún no ha salido», un botón
+  // de empezar otro, y la fila del viernes abriéndose con su salida en HASTA—.
+  // Ahora hoy mira también el paseo que sigue abierto desde antes de su
+  // medianoche (`carried`), y el día en que empezó lo sigue viendo en curso.
+  // Otros días no pueden tener uno: `openWalkIn` deja fuera cualquier fila
+  // abierta de hace más de `MAX_WALK_MINUTES`.
+  const runningWalk = openWalkIn(
+    // **Un paseo cuyo parar está en cola no está en curso**, aunque la fila
+    // del servidor siga abierta: el parar no ha llegado todavía. La app ya
+    // tenía esta regla —el efecto de montaje la escribe para el id del
+    // dispositivo, y por la misma razón, que es no contar un paseo vivo *y*
+    // pendiente a la vez en la pantalla cuyo trabajo entero es un único
+    // total. Leer el servidor en vez del dispositivo no la deroga: la hereda.
+    [...carried, ...events].filter(
+      (event) => !pending.some((stop) => stop.id === event.id),
+    ),
+    new Date(),
+  );
   const walkingSince = runningWalk ? new Date(runningWalk.occurred_at) : null;
+  /**
+   * **What today's bar counts of a walk that began yesterday: from midnight.**
+   * The stop saves the walk cut there (`midnightCut`), so the live segment
+   * draws the share that will land on this day and not the minutes that
+   * belong to the one before.
+   */
+  const liveSince =
+    walkingSince && isToday
+      ? new Date(
+          Math.max(
+            walkingSince.getTime(),
+            new Date(dayBounds(day).from).getTime(),
+          ),
+        )
+      : walkingSince;
 
   // Three ways a flag stops meaning anything, and all three drop it without
   // writing: the row is gone — deleted on the other phone — or it has been
@@ -1740,7 +1782,7 @@ export default function Home() {
   useEffect(() => {
     if (!walkChecked || !runningId || !petId) return;
     if (!fresh || logError || !isToday) return;
-    const row = events.find((event) => event.id === runningId);
+    const row = [...carried, ...events].find((event) => event.id === runningId);
     const stale =
       !row ||
       row.duration_minutes !== null ||
@@ -1757,7 +1799,16 @@ export default function Home() {
         // The row is the fact; the device's note is only a note.
       })
       .finally(() => setRunningId(null));
-  }, [walkChecked, runningId, petId, events, fresh, logError, isToday]);
+  }, [
+    walkChecked,
+    runningId,
+    petId,
+    events,
+    carried,
+    fresh,
+    logError,
+    isToday,
+  ]);
 
   const petName = pet?.name ?? null;
   const start = useCallback(async () => {
@@ -1860,20 +1911,46 @@ export default function Home() {
       // none was. **Read once, above the write**: the error branch queues the
       // intent and the success branch draws it, and two readings of `outcome`
       // could come to disagree about which walk was being saved.
+      //
+      // **A walk that crossed midnight is saved as two**, cut there
+      // (`midnightCut`): the row keeps its start and the minutes up to
+      // midnight, and a new walk at 00:00 takes the rest, so each day's goal
+      // counts what was walked on it. `added` is the row's own share.
+      const cut =
+        outcome.action === "close"
+          ? midnightCut(new Date(runningWalk.occurred_at), pressedAt)
+          : null;
       const added =
         outcome.action === "close"
-          ? outcome.minutes
+          ? (cut?.before ?? outcome.minutes)
           : outcome.action === "discard" && !untouched
             ? 1
             : null;
+      // **What the day on screen gains**, which is the other share when the
+      // day on screen is the one the walk ran into.
+      const shown = cut && dayKey(cut.at) === dayKey(day) ? cut.after : added;
+      // **The half after midnight is written first.** If it fails, nothing
+      // has been cut yet and the stop is queued whole — one walk across
+      // midnight, every minute kept, as the app saved it before the cut
+      // existed. The other order could lose that half for good: a row closed
+      // at midnight whose second half never arrived.
+      const second = cut
+        ? await logEvent(runningWalk.pet_id, {
+            kind: "walk",
+            occurredAt: cut.at,
+            durationMinutes: cut.after,
+          })
+        : null;
       const { error } =
-        outcome.action === "discard"
-          ? untouched
-            ? await deleteEvent(runningWalk.id)
-            : await closeWalk(runningWalk.id, 1)
-          : outcome.action === "close"
-            ? await closeWalk(runningWalk.id, outcome.minutes)
-            : { error: null };
+        second && second.error
+          ? second
+          : outcome.action === "discard"
+            ? untouched
+              ? await deleteEvent(runningWalk.id)
+              : await closeWalk(runningWalk.id, 1)
+            : outcome.action === "close"
+              ? await closeWalk(runningWalk.id, added ?? outcome.minutes)
+              : { error: null };
       if (error) {
         // **The walk was stopped; what is missing is the upload.** It used to
         // stay running so the tutor could press again, and the second press
@@ -1895,7 +1972,11 @@ export default function Home() {
             : {
                 kind: "close",
                 id: runningWalk.id,
-                minutes: added,
+                // The whole walk when its second half was not written.
+                minutes:
+                  second?.error && outcome.action === "close"
+                    ? outcome.minutes
+                    : added,
                 pressedAt: pressedAt.toISOString(),
               };
         const queued = enqueueStop(pending, intent);
@@ -1970,10 +2051,10 @@ export default function Home() {
       // the native module's round trip reproduced it exactly, with the close
       // firing at 59 of 60 minutes and drawing the previous walk's stretch
       // instead of the one that reached the goal.
-      if (added !== null) {
+      if (shown !== null) {
         setClosed({
           id: runningWalk.id,
-          minutes: added,
+          minutes: shown,
           // **The day before this walk joined it**, which is what lets the
           // bar draw the close without waiting for the reload: `walked` and
           // `walks` both count closed walks, and the one being announced is
@@ -2001,7 +2082,7 @@ export default function Home() {
         outcome.action === "close" &&
         isToday &&
         !celebrated &&
-        tierReached(walked + outcome.minutes, goal) === CELEBRATED_TIER
+        tierReached(walked + (shown ?? 0), goal) === CELEBRATED_TIER
       ) {
         celebrate(CELEBRATION_TONES);
       }
@@ -2202,7 +2283,7 @@ export default function Home() {
           walkMinutes={walkMinutes}
           goalMinutes={goal}
           durationFormat={settings.durationFormat}
-          walkingSince={walkingSince}
+          walkingSince={liveSince}
           // **The stop spans the gap between the write and the reload.**
           // `walkingSince` is read from the row, so it is null until the day
           // refetch answers — a gap bounded by the request timeout, not by a

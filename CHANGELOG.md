@@ -18,6 +18,19 @@ Las versiones 0.3.0 y 0.4.x se anotan **en retrospectiva**: ese trabajo entró a
 `main` en un solo merge, antes de que este fichero existiera. De 0.5.0 en
 adelante cada entrada corresponde a lo que se construyó bajo ese número.
 
+## [v0.33.4] — 2026-12-21
+
+### Arreglado
+
+- **Un paseo que pasa de la medianoche ya no se pierde.** Si salías a las
+  23:32 y volvías pasadas las doce, el diario dejaba de verlo en marcha: decía
+  que el perro aún no había salido, ofrecía empezar otro paseo, y al abrir el
+  del día anterior ponía su salida en el campo de la vuelta, así que
+  corregirlo la movía. Ahora el paseo sigue en marcha hoy y en el día en que
+  empezó, y al pararlo se guarda partido en la medianoche: el día de la salida
+  se queda con los minutos hasta las doce, sus notas y sus kakas, y el día
+  siguiente recibe un paseo desde las 00:00 con el resto.
+
 ## [v0.33.3] — 2026-12-18
 
 ### Arreglado
