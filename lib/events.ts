@@ -6,6 +6,7 @@ import {
   START_WALK_REFUSED,
   withTimeout,
 } from "./failures";
+import { readAllPages } from "./paging";
 import type { PendingStop, StopOutcome } from "./pending";
 import { supabase } from "./supabase";
 import { treatmentsSince, type PetTreatmentRow } from "./treatments";
@@ -788,10 +789,15 @@ export async function eventsForDay(
 /**
  * Every entry in a window of months, for the calendar's marks.
  *
- * One request for the whole window rather than one per month, let alone one
- * per day: thirty round trips to draw one calendar is the kind of thing that
+ * One read for the whole window rather than one per month, let alone one per
+ * day: thirty round trips to draw one calendar is the kind of thing that
  * works on a desk and not in a vet's waiting room — and a per-month fetch
  * cannot know when to run again, which is what `monthsBackBounds` explains.
+ *
+ * **A read, not a request**: the Data API caps a response at 1,000 rows and
+ * truncates without an error, so twelve busy months silently lost their
+ * marks. `readAllPages` asks a page at a time, in a total order (`id` breaks
+ * the ties) so a row on a boundary is neither repeated nor skipped.
  *
  * **The rows, not the summary.** The summary is `summariseMonth`'s job and it
  * also needs the treatments, which come from another table and arrive on
@@ -806,27 +812,21 @@ export async function eventsForMonths(
 ): Promise<{ events: PetEventRow[]; error: string | null }> {
   const { from, to } = monthsBackBounds(month, monthsBack);
 
-  const query = supabase
-    .from("pet_events")
-    .select("*")
-    .eq("pet_id", petId)
-    .gte("occurred_at", from)
-    .lt("occurred_at", to);
-
-  try {
-    const { data, error } = await withTimeout(query, "eventsForMonths");
-    if (error)
-      return {
-        events: [],
-        error: describeFailure(error, "eventsForMonths"),
-      };
-    return { events: data ?? [], error: null };
-  } catch (cause) {
-    return {
-      events: [],
-      error: describeFailure(cause, "eventsForMonths"),
-    };
-  }
+  // A builder is one request, so each page gets its own.
+  const { rows, error } = await readAllPages<PetEventRow>(
+    (start, end) =>
+      supabase
+        .from("pet_events")
+        .select("*")
+        .eq("pet_id", petId)
+        .gte("occurred_at", from)
+        .lt("occurred_at", to)
+        .order("occurred_at", { ascending: false })
+        .order("id", { ascending: false })
+        .range(start, end),
+    "eventsForMonths",
+  );
+  return { events: rows, error };
 }
 
 /**
