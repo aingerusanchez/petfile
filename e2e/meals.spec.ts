@@ -67,7 +67,7 @@ test("defines the plan on the profile, corrects it and takes it away", async ({
   await seedSession(page);
   await page.goto("/profile");
 
-  await expect(page.getByTestId("profile-meals-none")).toHaveText("Sin pauta");
+  await expect(page.getByTestId("profile-meals-none")).toHaveText("Sin dieta");
   await page.getByTestId("profile-edit-meals").click();
 
   // Nothing to save until something is typed, and the grams are asked for.
@@ -89,9 +89,7 @@ test("defines the plan on the profile, corrects it and takes it away", async ({
   await page.getByTestId("meal-slot-2-at").fill("10:00");
   await page.getByTestId("meal-plan-save").click();
 
-  await expect(page.getByTestId("profile-meals-kind")).toHaveText(
-    "Pienso + comida",
-  );
+  await expect(page.getByTestId("profile-meals-kind")).toHaveText("Mezcla");
   await expect(page.getByTestId("profile-meals-kibble")).toHaveText(
     "140 g al día · SP salmón",
   );
@@ -114,7 +112,7 @@ test("defines the plan on the profile, corrects it and takes it away", async ({
   await page.getByTestId("profile-edit-meals").click();
   await page.getByTestId("meal-plan-clear").click();
   await page.getByTestId("meal-plan-clear-confirm").click();
-  await expect(page.getByTestId("profile-meals-none")).toHaveText("Sin pauta");
+  await expect(page.getByTestId("profile-meals-none")).toHaveText("Sin dieta");
 });
 
 test("shows the plan's meals on an empty day and nothing on a day before it", async ({

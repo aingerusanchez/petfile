@@ -145,6 +145,9 @@ describe("dayTomas", () => {
 
   it("shows the marks of a day whose plan is gone", () => {
     expect(dayTomas(null, [mark()]).map((t) => t.name)).toEqual(["Desayuno"]);
+    // The diet is the plan's, so a meal the plan lost has none to show.
+    expect(dayTomas(null, [mark()])[0].kind).toBeNull();
+    expect(dayTomas(loki, [mark()])[0].kind).toBe("mixed");
     expect(dayTomas(null, [])).toEqual([]);
   });
 });
@@ -351,7 +354,7 @@ describe("the plan's form", () => {
 
   it("describes the plan for the profile, in the reader's clock", () => {
     expect(describePlan(loki, "24h")).toEqual({
-      kind: "Pienso + comida",
+      kind: "Mezcla",
       kibble: "140 g al día · SP salmón",
       fresh: "400 g al día · FfJ",
       slots: "Desayuno 10:00 · Cena 22:00",

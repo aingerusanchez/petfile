@@ -18,6 +18,7 @@ export { GoogleMark } from "./GoogleMark";
 export { Group } from "./Group";
 export { LoadingScreen } from "./LoadingScreen";
 export { MealEntry } from "./MealEntry";
+export { MEAL_KIND_ICONS } from "./mealIcons";
 export { MealPlanSection } from "./MealPlanSection";
 export { MealSheet } from "./MealSheet";
 export { MonthCalendar, type CalendarMark } from "./MonthCalendar";

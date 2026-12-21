@@ -57,6 +57,8 @@ export type Toma = {
   at: number | null;
   /** What the mark copied when there is one; the plan's otherwise. */
   ration: string | null;
+  /** The diet of the plan in force that day; null for a meal the plan lost. */
+  kind: MealKind | null;
   mark: MealMarkRow | null;
 };
 
@@ -71,7 +73,8 @@ const GRACE_MINUTES = 60;
 
 export const MEAL_KIND_LABELS: Record<MealKind, string> = {
   kibble: "Pienso",
-  mixed: "Pienso + comida",
+  // One word: «Pienso + comida» did not fit a third of the selector on a phone.
+  mixed: "Mezcla",
   fresh: "Comida",
 };
 
@@ -169,6 +172,7 @@ export function dayTomas(plan: MealPlan | null, marks: MealMarkRow[]): Toma[] {
       name: mark?.slot_name ?? slot.name,
       at: minutesOf(slot.at),
       ration: mark ? mark.ration : ration,
+      kind: plan?.kind ?? null,
       mark,
     };
   });
@@ -180,6 +184,7 @@ export function dayTomas(plan: MealPlan | null, marks: MealMarkRow[]): Toma[] {
       name: mark.slot_name,
       at: null,
       ration: mark.ration,
+      kind: null,
       mark,
     });
   }

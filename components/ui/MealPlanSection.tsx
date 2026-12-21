@@ -23,6 +23,7 @@ import {
 import { useSettings } from "../../lib/settings";
 import { Button } from "./Button";
 import { ErrorNote } from "./ErrorNote";
+import { MEAL_KIND_ICONS } from "./mealIcons";
 import { FieldLabel } from "./FieldLabel";
 import { Group } from "./Group";
 import { Segmented } from "./Segmented";
@@ -166,7 +167,7 @@ export function MealPlanSection({ petId }: { petId: string }) {
       toast.show({ variant: "error", message: error });
       return false;
     }
-    landed("Guardado. La pauta empieza hoy.");
+    landed("Guardado. La dieta empieza hoy.");
     return true;
   }, [draft, petId, toast, landed]);
 
@@ -177,7 +178,7 @@ export function MealPlanSection({ petId }: { petId: string }) {
       toast.show({ variant: "error", message: error });
       return false;
     }
-    landed("Hecho. Desde hoy no hay pauta.");
+    landed("Hecho. Desde hoy no hay dieta.");
     return true;
   }, [current, petId, toast, landed]);
 
@@ -195,6 +196,7 @@ export function MealPlanSection({ petId }: { petId: string }) {
           options={KINDS.map((kind) => ({
             value: kind,
             label: MEAL_KIND_LABELS[kind],
+            icon: MEAL_KIND_ICONS[kind],
             testID: `meal-kind-${kind}`,
           }))}
         />
@@ -207,7 +209,7 @@ export function MealPlanSection({ petId }: { petId: string }) {
                 label="Pienso"
                 value={draft.kibbleName}
                 onChangeText={(kibbleName) => edit({ kibbleName })}
-                placeholder="SP salmón"
+                placeholder="Orijen, Acana…"
                 maxLength={FOOD_NAME_LIMIT}
               />
             </View>
@@ -236,7 +238,7 @@ export function MealPlanSection({ petId }: { petId: string }) {
                 label="Comida"
                 value={draft.freshName}
                 onChangeText={(freshName) => edit({ freshName })}
-                placeholder="FfJ pollo"
+                placeholder="BARF, casera…"
                 maxLength={FOOD_NAME_LIMIT}
               />
             </View>
@@ -315,7 +317,7 @@ export function MealPlanSection({ petId }: { petId: string }) {
         ))}
 
         <Text className="-mt-1 mb-5 text-xs text-text-tertiary">
-          La hora solo ordena la toma en el diario. La pauta empieza hoy: los
+          La hora solo ordena la toma en el diario. La dieta empieza hoy: los
           días anteriores no cambian.
         </Text>
 
@@ -324,7 +326,7 @@ export function MealPlanSection({ petId }: { petId: string }) {
             <Button
               testID="meal-plan-save"
               variant="primary"
-              label="Guardar la pauta"
+              label="Guardar la dieta"
               disabled={!dirty}
               successLabel="Guardado"
               errorLabel="No se ha podido guardar"
@@ -370,7 +372,7 @@ export function MealPlanSection({ petId }: { petId: string }) {
                 testID="meal-plan-clear"
                 variant="link"
                 tone="danger"
-                label="Quitar la pauta"
+                label="Quitar la dieta"
                 onPress={() => setConfirmingClear(true)}
               />
             )}
@@ -429,13 +431,13 @@ export function MealPlanSection({ petId }: { petId: string }) {
           ) : (
             <>
               <Row
-                label="Pauta de comidas"
+                label="Dieta"
                 testID="profile-meals-none"
                 muted
-                value={mine ? "Sin pauta" : "…"}
+                value={mine ? "Sin dieta" : "…"}
               />
               <Text className="-mt-1 mb-5 text-xs text-text-tertiary">
-                Con una pauta, el diario pregunta por cada toma del día.
+                Con una dieta, el diario pregunta por cada toma del día.
               </Text>
             </>
           )}
@@ -444,11 +446,7 @@ export function MealPlanSection({ petId }: { petId: string }) {
               testID="profile-edit-meals"
               variant="outlined"
               icon={Pencil}
-              label={
-                current
-                  ? "Editar la pauta de comidas"
-                  : "Definir la pauta de comidas"
-              }
+              label={current ? "Editar la dieta" : "Definir la dieta"}
               disabled={!mine}
               onPress={open}
             />

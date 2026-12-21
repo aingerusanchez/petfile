@@ -13,6 +13,7 @@ import {
   type Toma,
 } from "../../lib/meals";
 import { Markdown } from "./Markdown";
+import { MEAL_KIND_ICONS } from "./mealIcons";
 import { Text } from "./Text";
 import { colors, TOUCH_TARGET } from "./tokens";
 
@@ -66,6 +67,9 @@ export function MealEntry({
   const status = (toma.mark?.status ?? null) as MealStatus | null;
   const mark = status ? MARKS[status] : null;
   const Glyph = mark?.icon ?? Circle;
+  // What is in the bowl, where the other rows say what kind of entry they
+  // are; a meal the plan has since lost keeps the log's own mark for a meal.
+  const Diet = toma.kind ? MEAL_KIND_ICONS[toma.kind] : UtensilsCrossed;
   const answered = status ? MEAL_STATUS_LABELS[status] : "Sin marcar";
 
   return (
@@ -85,7 +89,10 @@ export function MealEntry({
         style={{ minHeight: TOUCH_TARGET, minWidth: TOUCH_TARGET }}
         // The negative margins give the target its 48dp without moving the
         // glyph off the hour column's edge or the row off the log's rhythm.
-        className="-my-3 -mr-3 -ml-3 shrink-0 items-start gap-1 py-3 pl-3 active:opacity-70"
+        // **Padded on the right as well as pulled**: on the phone the 48dp
+        // minimum was wider than the hour column plus one padding, and the
+        // pull then dragged the title 6dp left of every other row's.
+        className="-my-3 -mr-3 -ml-3 shrink-0 items-start gap-1 px-3 py-3 active:opacity-70"
       >
         <Text
           aria-hidden
@@ -101,11 +108,7 @@ export function MealEntry({
           strokeWidth={2}
           color={mark?.color ?? colors.textTertiary}
         />
-        <UtensilsCrossed
-          size={18}
-          strokeWidth={2}
-          color={colors.textTertiary}
-        />
+        <Diet size={18} strokeWidth={2} color={colors.textTertiary} />
       </Pressable>
       <Pressable
         testID={`home-toma-row-${toma.slot}`}

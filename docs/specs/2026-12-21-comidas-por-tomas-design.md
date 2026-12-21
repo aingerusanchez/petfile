@@ -124,7 +124,7 @@ verídica, no lo da ninguna de las otras dos.
 Una por mascota, en Perfil, junto al objetivo de paseo. El ejemplo del tutor,
 que es el de Loki hoy:
 
-- **Qué come:** Pienso · Pienso + comida · Comida → _Pienso + comida_.
+- **Qué come:** Pienso · Mezcla · Comida → _Mezcla_.
 - **Cantidad diaria:** pienso 140 g, comida 400 g.
 - **Tomas:** 2, cada una con **una hora aproximada**: Desayuno hacia las
   10:00, Cena hacia las 22:00.
