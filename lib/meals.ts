@@ -549,16 +549,16 @@ export async function clearMealPlan(
   );
 }
 
-/** The answers given for one day's meals. */
+/** The answers given for one day's meals. `day` is the local `YYYY-MM-DD`. */
 export async function mealMarksFor(
   petId: string,
-  day: Date,
+  day: string,
 ): Promise<{ marks: MealMarkRow[]; error: string | null }> {
   const query = supabase
     .from("pet_meal_marks")
     .select("*")
     .eq("pet_id", petId)
-    .eq("day", dayKey(day));
+    .eq("day", day);
 
   try {
     const { data, error } = await withTimeout(query, "mealMarksFor");
@@ -585,7 +585,8 @@ export const SKIPPED_NEEDS_NOTE = "Cuenta qué ha pasado";
  */
 export async function markMeal(
   petId: string,
-  day: Date,
+  /** The local day, `YYYY-MM-DD`. */
+  day: string,
   toma: Toma,
   status: MealStatus,
   note: string | null,
@@ -597,7 +598,7 @@ export async function markMeal(
 
   const query = supabase.from("pet_meal_marks").insert({
     pet_id: petId,
-    day: dayKey(day),
+    day,
     slot: toma.slot,
     status,
     slot_name: toma.name,

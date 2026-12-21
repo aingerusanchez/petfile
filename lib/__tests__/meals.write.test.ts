@@ -35,7 +35,8 @@ const plan: MealPlan = {
   ],
 };
 const [breakfast] = dayTomas(plan, []);
-const day = new Date(2026, 11, 21);
+const day = "2026-12-21";
+const today = new Date(2026, 11, 21);
 
 describe("markMeal", () => {
   const inserting = (answer: unknown) => {
@@ -131,7 +132,7 @@ describe("saveMealPlan", () => {
   it("does not call the database with a plan it would refuse", async () => {
     const draft = { ...draftFromPlan(plan), kibbleGrams: "" };
 
-    expect(await saveMealPlan("pet-1", draft, day)).toEqual({
+    expect(await saveMealPlan("pet-1", draft, today)).toEqual({
       error: "¿Cuántos gramos al día?",
     });
     expect(mockRpc).not.toHaveBeenCalled();
@@ -140,7 +141,7 @@ describe("saveMealPlan", () => {
   it("starts the plan today", async () => {
     mockRpc.mockResolvedValue({ error: null });
 
-    expect(await saveMealPlan("pet-1", draftFromPlan(plan), day)).toEqual({
+    expect(await saveMealPlan("pet-1", draftFromPlan(plan), today)).toEqual({
       error: null,
     });
     expect(mockRpc).toHaveBeenCalledWith(
