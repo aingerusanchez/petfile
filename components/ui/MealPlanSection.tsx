@@ -38,7 +38,13 @@ const COUNTS = Array.from({ length: MAX_SLOTS }, (_, index) =>
   String(index + 1),
 );
 
-/** The profile's own row: a label and what it says, read as one item. */
+/**
+ * The profile's own row: a label and what it says, read as one item.
+ *
+ * A value given as a list takes a line each, right-aligned under the first:
+ * the meals of a day were one line joined by dots, which holds two of them
+ * and not four with real names.
+ */
 function Row({
   label,
   value,
@@ -46,14 +52,15 @@ function Row({
   testID,
 }: {
   label: string;
-  value: string;
+  value: string | string[];
   muted?: boolean;
   testID?: string;
 }) {
+  const lines = typeof value === "string" ? [value] : value;
   return (
     <View
       accessible
-      accessibilityLabel={`${label}: ${value}`}
+      accessibilityLabel={`${label}: ${lines.join(", ")}`}
       className="mb-4 flex-row items-baseline justify-between gap-4"
     >
       <Text className="font-semibold text-xs tracking-[0.05em] text-text-tertiary uppercase">
@@ -63,7 +70,7 @@ function Row({
         testID={testID}
         className={`flex-1 text-right ${muted ? "text-text-tertiary" : "text-text-primary"}`}
       >
-        {value}
+        {lines.join("\n")}
       </Text>
     </View>
   );
@@ -321,9 +328,14 @@ export function MealPlanSection({ petId }: { petId: string }) {
           </View>
         ))}
 
-        <Text className="-mt-1 mb-5 text-xs text-text-tertiary">
-          La hora solo ordena la toma en el diario. La dieta empieza hoy: los
-          días anteriores no cambian.
+        {/* Two sentences, a line each. Run together they broke where the
+            width ran out and left «días anteriores no cambian.» alone under
+            a full line. `text-balance` evens it on the web; the native
+            compiler drops it (see AvatarEditor), so the break is written. */}
+        <Text className="-mt-1 mb-5 text-xs text-balance text-text-tertiary">
+          {
+            "La hora solo ordena la toma en el diario.\nLa dieta empieza hoy: los días anteriores no\u00A0cambian."
+          }
         </Text>
 
         <FormActions

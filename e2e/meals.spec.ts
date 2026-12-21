@@ -99,7 +99,7 @@ test("defines the plan on the profile, corrects it and takes it away", async ({
     "400 g al día · FfJ",
   );
   await expect(page.getByTestId("profile-meals-slots")).toHaveText(
-    "Desayuno 10:00 · Cena 22:00",
+    "Desayuno · 10:00 Cena · 22:00",
   );
 
   // Saving again the same day corrects the plan: three meals, not a second plan.
@@ -108,7 +108,7 @@ test("defines the plan on the profile, corrects it and takes it away", async ({
   await expect(page.getByTestId("meal-slot-3-name")).toHaveValue("Comida");
   await page.getByTestId("meal-plan-save").click();
   await expect(page.getByTestId("profile-meals-slots")).toHaveText(
-    "Desayuno 10:00 · Comida 14:00 · Cena 22:00",
+    "Desayuno · 10:00 Comida · 14:00 Cena · 22:00",
   );
 
   await page.getByTestId("profile-edit-meals").click();

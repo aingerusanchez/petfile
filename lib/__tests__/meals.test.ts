@@ -387,11 +387,12 @@ describe("the plan's form", () => {
       kind: "Mezcla",
       kibble: "140 g al día · SP salmón",
       fresh: "400 g al día · FfJ",
-      slots: "Desayuno 10:00 · Cena 22:00",
+      slots: ["Desayuno · 10:00", "Cena · 22:00"],
     });
-    expect(describePlan(loki, "12h").slots).toBe(
-      "Desayuno 10:00 a.m. · Cena 10:00 p.m.",
-    );
+    expect(describePlan(loki, "12h").slots).toEqual([
+      "Desayuno · 10:00 a.m.",
+      "Cena · 10:00 p.m.",
+    ]);
     expect(
       describePlan(
         { ...loki, kind: "kibble", kibbleName: null, freshGrams: null },

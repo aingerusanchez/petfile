@@ -470,7 +470,8 @@ export function describePlan(
   kind: string;
   kibble: string | null;
   fresh: string | null;
-  slots: string;
+  /** One meal each, to be read as a list: four of them do not fit a line. */
+  slots: string[];
 } {
   const part = (grams: number | null, name: string | null) =>
     grams === null
@@ -483,13 +484,11 @@ export function describePlan(
       ? part(plan.kibbleGrams, plan.kibbleName)
       : null,
     fresh: hasFresh(plan.kind) ? part(plan.freshGrams, plan.freshName) : null,
-    slots: byHour(plan.slots)
-      .map((slot) => {
-        const minutes = minutesOf(slot.at) ?? 0;
-        const at = new Date(2000, 0, 1, Math.floor(minutes / 60), minutes % 60);
-        return `${slot.name} ${formatTimeOfDay(at, timeFormat)}`;
-      })
-      .join(" · "),
+    slots: byHour(plan.slots).map((slot) => {
+      const minutes = minutesOf(slot.at) ?? 0;
+      const at = new Date(2000, 0, 1, Math.floor(minutes / 60), minutes % 60);
+      return `${slot.name} · ${formatTimeOfDay(at, timeFormat)}`;
+    }),
   };
 }
 
