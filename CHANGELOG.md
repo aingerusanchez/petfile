@@ -18,6 +18,45 @@ Las versiones 0.3.0 y 0.4.x se anotan **en retrospectiva**: ese trabajo entró a
 `main` en un solo merge, antes de que este fichero existiera. De 0.5.0 en
 adelante cada entrada corresponde a lo que se construyó bajo ese número.
 
+## [v0.37.0] — 2026-12-21
+
+### Nuevo
+
+- **Las comidas, por tomas.** En Perfil hay un bloque nuevo, Alimentación,
+  donde se define la dieta: qué come (pienso, comida o mezcla, cada uno con su icono),
+  cuántos gramos al día y en cuántas tomas, cada una con su nombre y una hora
+  aproximada. Con la dieta puesta, el día se abre con una fila por toma y su
+  ración ya dividida, un alimento por línea, para que quien prepara el cuenco
+  no tenga que hacer la cuenta ni preguntar. Un toque en el círculo de la
+  derecha dice que ha comido, y otro lo deshace. Hasta ahora había que
+  apuntar cada comida a mano, y a las once de la noche nadie sabía si el otro
+  le había dado la cena sin preguntárselo.
+- **«Ha comido poco» y «No ha comido» tienen su sitio.** Tocar la fila abre
+  una hoja con las tres respuestas y una nota. «No ha comido» siempre pide
+  contar qué ha pasado. Soltar la respuesta elegida y guardar quita la marca.
+- **Una toma sin contestar no afirma nada.** Pasada una hora de la suya dice
+  «(sin confirmar)» junto al nombre y su círculo pasa a ser una interrogación,
+  no un «no ha comido»: que no comió lo tiene que decir alguien.
+- **Dos móviles, una marca.** Si los dos tutores confirman la misma toma queda
+  una sola; y si uno estaba escribiendo una nota mientras el otro marcaba, la
+  hoja se lo dice y le deja corregirla sin perder lo escrito.
+- **Sin dieta definida, todo sigue como estaba.** Las comidas se apuntan a mano desde
+  el botón flotante y un día sin nada se abre vacío: nadie tiene que rellenar
+  la alimentación para seguir usando el diario. Y las comidas siguen sin
+  marca en el calendario.
+
+### Cambiado
+
+- **El cumpleaños abre el registro del día.** La tarta violeta del calendario
+  y «Loki cumple 3 años» son ahora la primera línea del recuadro, haya o no
+  entradas; antes solo salía en un día vacío, que con dieta ya no existe.
+
+### Interno
+
+- Hace falta aplicar `supabase/migrations/0016_meal_plans.sql`. Sin ella la
+  app funciona igual que la v0.36.0: el diario no pinta tomas y el bloque de
+  Alimentación dice que no ha podido leer la dieta.
+
 ## [v0.36.0] — 2026-12-21
 
 ### Cambiado
