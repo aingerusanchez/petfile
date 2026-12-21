@@ -726,6 +726,12 @@ export async function eventsForDay(
   petId: string,
   day: Date,
   now: Date = new Date(),
+  // **`retry: false` for a read nobody waits on the answer of**: postgrest-js
+  // retries a failed GET three times, after 1, 2 and 4 s, which put seven
+  // seconds between «Empezar paseo» offline and its toast once the press
+  // began with a read (`start` in the day view). The diary's own read keeps
+  // the retries; a blip there is worth riding out.
+  options: { retry?: boolean } = {},
 ): Promise<{
   events: PetEventRow[];
   carried: PetEventRow[];
@@ -736,7 +742,7 @@ export async function eventsForDay(
     now.getTime() - MAX_WALK_MINUTES * 60_000,
   ).toISOString();
 
-  const query = supabase
+  const ordered = supabase
     .from("pet_events")
     .select("*")
     .eq("pet_id", petId)
@@ -749,6 +755,7 @@ export async function eventsForDay(
     // right order for a feed the reader dips into, which this is not — the
     // list is short, bounded by one day, and read whole.
     .order("occurred_at", { ascending: true });
+  const query = options.retry === false ? ordered.retry(false) : ordered;
 
   try {
     const { data, error } = await withTimeout(query, "eventsForDay");

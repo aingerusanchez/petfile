@@ -391,3 +391,29 @@ describe("closeSharedWalk — cerrar el paseo que otro dejó abierto", () => {
     expect(result.error).toBeTruthy();
   });
 });
+
+describe("eventsForDay — la lectura de antes de empezar", () => {
+  function wire() {
+    const retry = jest.fn().mockResolvedValue({ data: [], error: null });
+    const order = jest.fn(() => ({ retry, then: undefined }));
+    const or = jest.fn(() => ({ order }));
+    const lt = jest.fn(() => ({ or }));
+    const eq = jest.fn(() => ({ lt }));
+    mockFrom.mockReturnValue({ select: jest.fn(() => ({ eq })) });
+    return { retry };
+  }
+
+  /**
+   * postgrest-js reintenta un GET fallido tres veces (1, 2 y 4 s). Sin
+   * conexión eso eran siete segundos entre pulsar «Empezar» y el aviso; la
+   * lectura que solo decide si sale el diálogo no los vale.
+   */
+  it("puede pedirse sin reintentos", async () => {
+    const { retry } = wire();
+
+    const day = new Date(2026, 11, 21);
+    await eventsForDay("pet-1", day, day, { retry: false });
+
+    expect(retry).toHaveBeenCalledWith(false);
+  });
+});

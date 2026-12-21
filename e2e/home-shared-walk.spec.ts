@@ -156,7 +156,12 @@ test.describe("con el otro tutor", () => {
 
     await control(page).click();
 
-    await expect(page.getByTestId("shared-walk-title")).toHaveText(
+    // **Sin reintento, a propósito**: el nombre llega con el diálogo y no
+    // detrás de él, porque un lector de pantalla anuncia el primer título
+    // que ve, y «Loki ya está de paseo» sobre el paseo de Ane no dice quién.
+    const title = page.getByTestId("shared-walk-title");
+    await expect(title).toBeVisible();
+    expect(await title.textContent()).toBe(
       `Ane está paseando a Loki desde las ${clockTime(startedAt ?? new Date())}`,
     );
     await page.getByTestId("shared-walk-close").click();
@@ -257,18 +262,10 @@ test.describe("con el otro tutor", () => {
   });
 
   /**
-   * Caso 1: un cuidador no puede cerrar un paseo que no escribió, y la base de
-   * datos se lo ignora sin error. El diálogo dice quién está paseando y no
-   * ofrece terminarlo; antes, el botón abría un segundo paseo sin más.
-   *
    * La ficha es del invitado y la cuenta de la página es su cuidadora: la
    * única forma de sentar a un cuidador delante de la pantalla.
    */
-  test("a un cuidador le dice quién pasea y no le ofrece terminarlo", async ({
-    page,
-  }) => {
-    const startedAt = minutesAgo(3);
-    test.skip(startedAt === null, "the open walk would be yesterday's");
+  async function sitterOfKira() {
     const owner = await e2eOwner();
     const guest = await signInGuest();
     await named(guest, "Ane Prueba");
@@ -299,6 +296,20 @@ test.describe("con el otro tutor", () => {
       ).error,
     ).toBeNull();
 
+    return { owner, guest, kira };
+  }
+
+  /**
+   * Caso 1: un cuidador no puede cerrar un paseo que no escribió, y la base de
+   * datos se lo ignora sin error. El diálogo dice quién está paseando y no
+   * ofrece terminarlo; antes, el botón abría un segundo paseo sin más.
+   */
+  test("a un cuidador le dice quién pasea y no le ofrece terminarlo", async ({
+    page,
+  }) => {
+    const startedAt = minutesAgo(3);
+    test.skip(startedAt === null, "the open walk would be yesterday's");
+    const { owner, guest, kira } = await sitterOfKira();
     await openDiary(page);
     const theirs = await walkAs(guest, kira, startedAt ?? new Date());
 
@@ -315,6 +326,34 @@ test.describe("con el otro tutor", () => {
     expect(await walksOf(owner, kira)).toEqual([
       { id: theirs, duration_minutes: null, created_by: guest.userId },
     ]);
+  });
+  /**
+   * Si `pet_role` no contesta, el diálogo ofrece terminar y el cierre dice si
+   * se podía. Pero sin conexión ese cierre no puede ponerse en la cola: un
+   * cuidador lo vería salir de ella como hecho, porque la RLS lo ignora sin
+   * error, y el aviso le habría prometido algo que nunca pasa.
+   */
+  test("sin rol y sin conexión no se promete un cierre que quizá no se puede", async ({
+    page,
+  }) => {
+    const startedAt = minutesAgo(3);
+    test.skip(startedAt === null, "the open walk would be yesterday's");
+    const { guest, kira } = await sitterOfKira();
+    await page.route("**/rest/v1/rpc/pet_role*", (route) => route.abort());
+
+    await openDiary(page);
+    await walkAs(guest, kira, startedAt ?? new Date());
+    await refuseUpdates(page);
+
+    await control(page).click();
+    await page.getByTestId("shared-walk-close").click();
+
+    const toast = page.getByTestId("toast-error");
+    await expect(toast).toContainText("terminar el paseo");
+    await expect(toast).not.toContainText("cuando vuelva la conexión");
+    expect(
+      await page.evaluate(() => localStorage.getItem("petfile.pending.v1")),
+    ).toBeNull();
   });
 });
 

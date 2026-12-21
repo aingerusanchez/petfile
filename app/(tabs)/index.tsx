@@ -90,7 +90,11 @@ import {
   sharedWalkMinutes,
   sharedWalkTitle,
 } from "../../lib/sharedWalk";
-import { useWalkAuthorNames, walkTitle } from "../../lib/authors";
+import {
+  useWalkAuthorNames,
+  walkAuthorNames,
+  walkTitle,
+} from "../../lib/authors";
 import {
   describeTreatment,
   treatmentsFor,
@@ -1891,6 +1895,10 @@ export default function Home() {
   const [shared, setShared] = useState<{
     walk: PetEventRow;
     canClose: boolean;
+    /** False when `pet_role` did not answer and `canClose` is a guess. */
+    roleKnown: boolean;
+    /** The walker's first name, read with the dialog rather than after it. */
+    name: string | null;
   } | null>(null);
 
   /**
@@ -1918,11 +1926,17 @@ export default function Home() {
     setWalkBusy(true);
     try {
       const now = new Date();
-      const { events: rows, error } = await eventsForDay(petId, now);
+      const {
+        events: rows,
+        carried: before,
+        error,
+      } = await eventsForDay(petId, now, now, { retry: false });
+      // `carried` too: a walk still open from before midnight is as open as
+      // one from this morning, and `runningWalk` already counts it.
       const open = error
         ? null
         : openWalkIn(
-            rows.filter(
+            [...before, ...rows].filter(
               (row) => !pendingRef.current.some((stop) => stop.id === row.id),
             ),
             now,
@@ -1934,12 +1948,26 @@ export default function Home() {
       // Ours needs no question; anybody else's asks `pet_role`. A role that
       // did not arrive offers the close, and `closeSharedWalk` is then what
       // says whether it was allowed.
-      let canClose = me !== null && open.created_by === me;
-      if (!canClose) {
-        const { role, error: unread } = await myPetRole(petId);
-        canClose = unread !== null || canCloseWalk(role, open.created_by, me);
+      //
+      // **The name is asked for here, beside the role**, and not left to the
+      // diary's own reader: that one knows only the walks already on screen,
+      // so the dialog opened as «Loki ya está de paseo» and became «Ane está
+      // paseando a Loki» two round trips later — after a screen reader had
+      // announced the first one.
+      const mine = me !== null && open.created_by === me;
+      let canClose = mine;
+      let roleKnown = true;
+      let name: string | null = null;
+      if (!mine) {
+        const [{ role, error: unread }, { names }] = await Promise.all([
+          myPetRole(petId),
+          walkAuthorNames(petId),
+        ]);
+        roleKnown = unread === null;
+        canClose = !roleKnown || canCloseWalk(role, open.created_by, me);
+        name = open.created_by ? (names[open.created_by] ?? null) : null;
       }
-      setShared({ walk: open, canClose });
+      setShared({ walk: open, canClose, roleKnown, name });
       // The read behind the dialog goes on screen too, so «Déjalo» lands on
       // a diary that shows the walk, its stop control and its walker's name.
       keepDiaryOnFailedRead.current = true;
@@ -1967,9 +1995,10 @@ export default function Home() {
    *   the server, and half a «Sí» must not look like a whole one.
    */
   const closeAndBegin = useCallback(async () => {
-    const walk = shared?.walk;
+    const asked = shared;
     setShared(null);
-    if (!walk || walkInFlight.current) return;
+    if (!asked || walkInFlight.current) return;
+    const { walk } = asked;
     walkInFlight.current = true;
     setWalkBusy(true);
     try {
@@ -1983,7 +2012,11 @@ export default function Home() {
       keepDiaryOnFailedRead.current = true;
       setAttempt((n) => n + 1);
       setFailed((n) => n + 1);
-      if (outcome === "refused") {
+      // **Queued only when the role said the close is ours to make.** A
+      // queued close is replayed by `replayStop`, which cannot tell a close
+      // RLS ignored from one that landed: a sitter's would leave the queue as
+      // done, the walk would stay open, and the toast would have promised it.
+      if (outcome === "refused" || !asked.roleKnown) {
         toast.show({ variant: "error", message: error ?? "" });
         return;
       }
@@ -2767,7 +2800,8 @@ export default function Home() {
             className="mb-3 font-bold text-lg text-text-primary"
           >
             {sharedWalkTitle({
-              name: walkers[shared.walk.created_by ?? ""] ?? null,
+              name:
+                shared.name ?? walkers[shared.walk.created_by ?? ""] ?? null,
               mine: me !== null && shared.walk.created_by === me,
               petName: pet.name,
               since: new Date(shared.walk.occurred_at),
