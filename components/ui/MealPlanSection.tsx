@@ -1,4 +1,4 @@
-import { Pencil } from "lucide-react-native";
+import { Pencil, UtensilsCrossed } from "lucide-react-native";
 import { useCallback, useEffect, useState } from "react";
 import { View } from "react-native";
 import { formatClock, parseClock } from "../../lib/clock";
@@ -23,6 +23,7 @@ import {
 import { useSettings } from "../../lib/settings";
 import { Button } from "./Button";
 import { ErrorNote } from "./ErrorNote";
+import { FormActions } from "./FormActions";
 import { MEAL_KIND_ICONS } from "./mealIcons";
 import { FieldLabel } from "./FieldLabel";
 import { Group } from "./Group";
@@ -187,7 +188,11 @@ export function MealPlanSection({ petId }: { petId: string }) {
     const fresh = draft.kind !== "kibble";
 
     return (
-      <Group testID="profile-group-meals" title="Alimentación">
+      <Group
+        testID="profile-group-meals"
+        title="Alimentación"
+        icon={UtensilsCrossed}
+      >
         <FieldLabel>Qué come</FieldLabel>
         <Segmented
           label="Qué come"
@@ -321,25 +326,15 @@ export function MealPlanSection({ petId }: { petId: string }) {
           días anteriores no cambian.
         </Text>
 
-        <View className="mt-1 flex-row items-center gap-4">
-          <View className="flex-1">
-            <Button
-              testID="meal-plan-save"
-              variant="primary"
-              label="Guardar la dieta"
-              disabled={!dirty}
-              successLabel="Guardado"
-              errorLabel="No se ha podido guardar"
-              onPress={save}
-            />
-          </View>
-          <Button
-            testID="meal-plan-cancel"
-            variant="link"
-            label="Cancelar"
-            onPress={close}
-          />
-        </View>
+        <FormActions
+          saveTestID="meal-plan-save"
+          cancelTestID="meal-plan-cancel"
+          saveLabel="Guardar la dieta"
+          errorLabel="No se ha podido guardar"
+          disabled={!dirty}
+          onSave={save}
+          onCancel={close}
+        />
 
         {current ? (
           <View className="mt-6 border-t border-border-default pt-4">
@@ -386,7 +381,11 @@ export function MealPlanSection({ petId }: { petId: string }) {
   const described = current ? describePlan(current, settings.timeFormat) : null;
 
   return (
-    <Group testID="profile-group-meals" title="Alimentación">
+    <Group
+      testID="profile-group-meals"
+      title="Alimentación"
+      icon={UtensilsCrossed}
+    >
       {mine?.error && !current ? (
         <>
           <ErrorNote testID="profile-meals-error" message={mine.error} />
