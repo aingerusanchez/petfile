@@ -174,6 +174,9 @@ REGISTRO
   el kong de media tarde, que se apunta como comida libre.
 - **Un día con pauta no enseña el estado vacío del registro**: sale un check
   por cada toma.
+- **Sin pauta, el día sigue como hoy.** Quien no la ha rellenado apunta las
+  comidas a mano desde el botón flotante, y un día sin nada se abre con el
+  estado vacío de siempre. Confirmado por el tutor el 21-12-2026.
 - **El día del cumpleaños, la tarta violeta está en el recuadro del
   registro.** Es la del calendario: el icono `Cake` en `accent-focus`. El
   tutor: «para que el día siga mostrando algo especial». Sin esto, el saludo
