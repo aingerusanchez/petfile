@@ -33,7 +33,12 @@ import {
   type SearchHit,
   type SearchKind,
 } from "../lib/search";
-import { lastSearch, rememberSearch, type DiaryRead } from "../lib/searchCache";
+import {
+  cachedRead,
+  lastSearch,
+  rememberSearch,
+  type DiaryRead,
+} from "../lib/searchCache";
 
 const EVENT_KINDS: EventKind[] = ["walk", "meal", "medication", "incident"];
 
@@ -66,7 +71,12 @@ export default function SearchScreen() {
   const [restored] = useState(lastSearch);
   const [text, setText] = useState(restored.text);
   const [chosenKind, setChosenKind] = useState(restored.kind);
-  const [read, setRead] = useState<DiaryRead | null>(null);
+  // **A reopened search paints at once** from the session's read when the
+  // pet is already known; the effect below still resolves the pet and
+  // replaces it with the same read, or with the right one.
+  const [read, setRead] = useState<DiaryRead | null>(() =>
+    activePetId ? cachedRead(activePetId) : null,
+  );
   const [error, setError] = useState<string | null>(null);
   const [attempt, setAttempt] = useState(0);
   const [refreshing, setRefreshing] = useState(false);
@@ -252,11 +262,10 @@ export default function SearchScreen() {
         </Text>
       ) : read === null ? (
         <TreatmentSkeleton testID="search-loading" />
-      ) : hits.length === 0 ? (
-        <Text testID="search-empty" className="text-text-tertiary">
-          {emptyLine}
-        </Text>
       ) : (
+        // **Mounted with no hits too**, the empty line as its empty component:
+        // «Nada con…» is exactly when the tutor pulls, to bring in what
+        // another phone just wrote, and the gesture belongs to the list.
         <SectionList
           testID="search-list"
           style={{ flex: 1 }}
@@ -268,12 +277,18 @@ export default function SearchScreen() {
           showsVerticalScrollIndicator={false}
           refreshControl={
             <RefreshControl
+              testID="search-refresh"
               refreshing={refreshing}
               onRefresh={() => void refresh()}
               colors={[colors.accent]}
               tintColor={colors.accent}
               progressBackgroundColor={colors.surface}
             />
+          }
+          ListEmptyComponent={
+            <Text testID="search-empty" className="text-text-tertiary">
+              {emptyLine}
+            </Text>
           }
           renderSectionHeader={({ section }) => (
             <Text

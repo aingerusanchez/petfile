@@ -308,6 +308,42 @@ test("offers no treatment chip to a relative", async ({ page }) => {
   await expect(page.getByTestId("search-kind-treatment")).toHaveCount(0);
 });
 
+/**
+ * **The search is over what was downloaded**, so what another phone writes
+ * is not found until the tutor pulls the list down — and «Nada con…» is the
+ * moment they would. The gesture itself cannot be driven here:
+ * react-native-web's `RefreshControl` drops `onRefresh` and draws a bare
+ * `View` (see `e2e/AGENTS.md`). What can be pinned is that the control is
+ * mounted on the empty result, as `offers the pull-to-refresh on the diary
+ * and nowhere else` does for the diary; that a pull reads again is for the
+ * device.
+ */
+test("refreshes from an empty result", async ({ page }) => {
+  await openDiary(page);
+  await openSearch(page);
+  await page.getByTestId("search-field").fill("gorbea");
+  await expect(page.getByTestId("search-empty")).toHaveText(
+    "Nada con «gorbea».",
+  );
+
+  // Written on the other phone after this one read the diary.
+  await seedE2EEvents(petId, [
+    {
+      kind: "walk",
+      occurredAt: daysAgo(4),
+      durationMinutes: 150,
+      note: "Subida al Gorbea",
+    },
+  ]);
+  await page.getByTestId("search-kind-walk").click();
+  await expect(page.getByTestId("search-empty")).toHaveText(
+    "Nada con «gorbea» en los paseos.",
+  );
+
+  await expect(page.getByTestId("search-list")).toBeAttached();
+  await expect(page.getByTestId("search-refresh")).toBeAttached();
+});
+
 test("restores the last search on reopening", async ({ page }) => {
   const [id] = await seedE2EEvents(petId, [
     {
