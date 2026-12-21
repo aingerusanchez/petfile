@@ -114,6 +114,12 @@ export const FAILURE_ACTIONS: Record<string, string> = {
   deleteTreatment: "borrar el tratamiento",
   treatmentsFor: "leer los tratamientos",
   saveVet: "guardar el veterinario",
+  mealPlansFor: "leer la pauta de comidas",
+  saveMealPlan: "guardar la pauta de comidas",
+  mealMarksFor: "leer las tomas",
+  markMeal: "guardar la toma",
+  updateMealMark: "guardar la toma",
+  deleteMealMark: "desmarcar la toma",
 };
 
 /**
@@ -261,3 +267,11 @@ export const START_WALK_REFUSED =
  */
 export const CLOSE_SHARED_WALK_REFUSED =
   "No se ha terminado: solo quien lo empezó o un tutor puede terminar ese paseo.";
+
+/**
+ * A meal's check, refused by the policies: a relative reads the diary and
+ * writes none of it. `START_WALK_REFUSED`'s sentence, for the other thing a
+ * reader of the ficha can press.
+ */
+export const MARK_MEAL_REFUSED =
+  "No se ha marcado: con tu acceso a esta ficha no se puede apuntar. Quien la abrió puede cambiarlo.";
