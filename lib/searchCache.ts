@@ -26,6 +26,15 @@ export type DiaryRead = {
 
 const reads = new Map<string, DiaryRead>();
 
+/**
+ * Bumped by every `forgetReads()`. **A read in flight when a write lands must
+ * not be cached**: it may have left the server before the write and would be
+ * served, without the entry just written, until the next refresh — and the
+ * replay queue can finish a write at any moment. `readDiary` notes this before
+ * reading and keeps its result only if it has not moved.
+ */
+let generation = 0;
+
 const EMPTY_SEARCH: SearchQuery = { text: "", kind: null };
 let search: SearchQuery = EMPTY_SEARCH;
 
@@ -39,6 +48,11 @@ export function rememberRead(read: DiaryRead): void {
 
 export function forgetReads(): void {
   reads.clear();
+  generation += 1;
+}
+
+export function readGeneration(): number {
+  return generation;
 }
 
 /** The text and chip the screen was left with, so reopening it restores them. */
@@ -48,4 +62,14 @@ export function lastSearch(): SearchQuery {
 
 export function rememberSearch(query: SearchQuery): void {
   search = query;
+}
+
+/**
+ * Everything this module holds, gone: for a session that ended or changed
+ * hands, however that happened, so another account on the same phone never
+ * sees the last one's diary or what it typed.
+ */
+export function forgetSearchSession(): void {
+  forgetReads();
+  search = EMPTY_SEARCH;
 }

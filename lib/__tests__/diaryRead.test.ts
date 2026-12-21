@@ -1,4 +1,5 @@
-import { signOut } from "../auth";
+import type { Session } from "@supabase/supabase-js";
+import { forgetOnAccountChange, signOut } from "../auth";
 import { readDiary } from "../diaryRead";
 import { logEvent, replayStop } from "../events";
 import {
@@ -161,6 +162,32 @@ describe("readDiary", () => {
     expect(mockRpc).toHaveBeenCalledTimes(2);
   });
 
+  it("does not cache a read that a write overtook", async () => {
+    let answerRole: (value: Answer) => void = () => {};
+    mockRpc.mockReturnValueOnce(
+      new Promise<Answer>((resolve) => {
+        answerRole = resolve;
+      }),
+    );
+    const pending = readDiary("pet-1");
+
+    expect(
+      await logEvent("pet-1", {
+        kind: "medication",
+        occurredAt: new Date(Date.now() - 60_000),
+        details: { medication: "Apoquel" },
+      }),
+    ).toEqual({ error: null });
+    answerRole({ data: "owner", error: null });
+
+    // The caller still gets what it read…
+    expect((await pending).read?.events).toEqual([{ id: "e1" }]);
+    // …but it is not kept, so the next read asks the server again.
+    expect(cachedRead("pet-1")).toBeNull();
+    await readDiary("pet-1");
+    expect(mockRpc).toHaveBeenCalledTimes(2);
+  });
+
   it("forgets the read when this phone writes", async () => {
     await readDiary("pet-1");
     answers.pet_events = { data: null, error: null };
@@ -236,6 +263,48 @@ describe("the last search", () => {
     expect(lastSearch()).toEqual({ text: "", kind: null });
     rememberSearch({ text: "gorbea", kind: "walk" });
     expect(lastSearch()).toEqual({ text: "gorbea", kind: "walk" });
+  });
+});
+
+describe("a session that ends or changes hands without signOut", () => {
+  const as = (id: string) => ({ user: { id } }) as unknown as Session;
+
+  /** A read and a search to lose, then whether this change lost them. */
+  async function forgets(change: () => void): Promise<boolean> {
+    await readDiary("pet-1");
+    rememberSearch({ text: "gorbea", kind: "walk" });
+    change();
+    const forgotten = cachedRead("pet-1") === null;
+    expect(lastSearch()).toEqual(
+      forgotten ? { text: "", kind: null } : { text: "gorbea", kind: "walk" },
+    );
+    return forgotten;
+  }
+
+  it("keeps the memory while the account stays the same", async () => {
+    expect(
+      await forgets(() =>
+        expect(forgetOnAccountChange("TOKEN_REFRESHED", as("a"), "a")).toBe(
+          "a",
+        ),
+      ),
+    ).toBe(false);
+  });
+
+  it("forgets on SIGNED_OUT, which is how expiry and revocation arrive", async () => {
+    expect(
+      await forgets(() =>
+        expect(forgetOnAccountChange("SIGNED_OUT", null, "a")).toBeNull(),
+      ),
+    ).toBe(true);
+  });
+
+  it("forgets when another account signs in with no sign-out between", async () => {
+    expect(
+      await forgets(() =>
+        expect(forgetOnAccountChange("SIGNED_IN", as("b"), "a")).toBe("b"),
+      ),
+    ).toBe(true);
   });
 });
 

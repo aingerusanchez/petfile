@@ -1,6 +1,11 @@
 import { allEventsFor } from "./events";
 import { myPetRole } from "./pets";
-import { cachedRead, rememberRead, type DiaryRead } from "./searchCache";
+import {
+  cachedRead,
+  readGeneration,
+  rememberRead,
+  type DiaryRead,
+} from "./searchCache";
 import { treatmentsFor } from "./treatments";
 
 /**
@@ -15,7 +20,9 @@ import { treatmentsFor } from "./treatments";
  * **The three reads run together and only a whole one is kept.** The first
  * error wins in a fixed order — diary, treatments, role — so the sentence does
  * not depend on which request lost the race; a partial read would give a
- * wrong count, which is worse than none.
+ * wrong count, which is worse than none. A read that a write from this phone
+ * overtook is returned but not kept (`readGeneration`), so the next one asks
+ * the server and finds what was just written.
  */
 export async function readDiary(
   petId: string,
@@ -26,6 +33,7 @@ export async function readDiary(
     if (cached) return { read: cached, error: null };
   }
 
+  const since = readGeneration();
   const [diary, treatments, role] = await Promise.all([
     allEventsFor(petId),
     treatmentsFor(petId),
@@ -40,6 +48,6 @@ export async function readDiary(
     treatments: treatments.treatments,
     role: role.role,
   };
-  rememberRead(read);
+  if (readGeneration() === since) rememberRead(read);
   return { read, error: null };
 }

@@ -1,4 +1,4 @@
-import type { Session } from "@supabase/supabase-js";
+import type { AuthChangeEvent, Session } from "@supabase/supabase-js";
 import * as Linking from "expo-linking";
 import * as WebBrowser from "expo-web-browser";
 import {
@@ -6,12 +6,13 @@ import {
   useContext,
   useEffect,
   useMemo,
+  useRef,
   useState,
   type ReactNode,
 } from "react";
 import { Platform } from "react-native";
 import { describeFailure, withTimeout } from "./failures";
-import { forgetReads, rememberSearch } from "./searchCache";
+import { forgetSearchSession } from "./searchCache";
 import { supabase } from "./supabase";
 
 /**
@@ -93,9 +94,26 @@ export function accountFromSession(session: Session | null): Account {
 export async function signOut(): Promise<boolean> {
   const { error } = await supabase.auth.signOut();
   if (error) return false;
-  forgetReads();
-  rememberSearch({ text: "", kind: null });
+  forgetSearchSession();
   return true;
+}
+
+/**
+ * The same forgetting for a session that ended or changed hands without
+ * `signOut`: expired, revoked or signed out elsewhere (`SIGNED_OUT`), or a
+ * sign-in as another account with no sign-out in between (a different user
+ * id). Returns the account to compare the next change against.
+ */
+export function forgetOnAccountChange(
+  event: AuthChangeEvent,
+  session: Session | null,
+  previousUserId: string | null,
+): string | null {
+  const userId = session?.user.id ?? null;
+  if (event === "SIGNED_OUT" || userId !== previousUserId) {
+    forgetSearchSession();
+  }
+  return userId;
 }
 
 type AuthValue = {
@@ -116,6 +134,8 @@ const AuthContext = createContext<AuthValue | null>(null);
 export function AuthProvider({ children }: { children: ReactNode }) {
   const [session, setSession] = useState<Session | null>(null);
   const [loading, setLoading] = useState(true);
+  // Whose session the search's memory belongs to; see `forgetOnAccountChange`.
+  const userId = useRef<string | null>(null);
 
   useEffect(() => {
     // Bounded: `getSession` reads the stored session and, when it has expired,
@@ -136,7 +156,14 @@ export function AuthProvider({ children }: { children: ReactNode }) {
       });
 
     const { data: subscription } = supabase.auth.onAuthStateChange(
-      (_event, nextSession) => setSession(nextSession),
+      (event, nextSession) => {
+        userId.current = forgetOnAccountChange(
+          event,
+          nextSession,
+          userId.current,
+        );
+        setSession(nextSession);
+      },
     );
 
     return () => subscription.subscription.unsubscribe();
