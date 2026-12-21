@@ -95,7 +95,7 @@ export function dayTomas(plan: MealPlan | null, marks: MealMarkRow[]): Toma[];
 export type LogRow =
   { type: "event"; event: PetEventRow } | { type: "toma"; toma: Toma };
 export function mergeLog(events: PetEventRow[], tomas: Toma[]): LogRow[];
-export function tomaDetail(
+export function tomaLine(
   toma: Toma,
   when: { past: boolean; nowMinutes: number },
 ): string | null;
@@ -121,7 +121,7 @@ export function describePlan(plan: MealPlan): {
 - `planOn`: la de `startsOn` más reciente que no sea posterior a `day`; `null` si no hay o si no tiene tomas.
 - `dayTomas`: las tomas de la pauta en orden de hora, cada una con su marca por posición; después, las marcas huérfanas con `at: null`.
 - `mergeLog`: cada toma va delante de la primera entrada cuya hora local es posterior a la suya; las huérfanas, al final.
-- `tomaDetail`: confirmada → la nota, o la ración; poco → «Ha comido poco · » + nota o ración; no → «No ha comido · » + nota; sin marcar → ración, con «Sin confirmar · » delante si `past` o `nowMinutes >= at + 60`.
+- `tomaLine`: confirmada → la nota, o la ración; poco → «Ha comido poco · » + nota o ración; no → «No ha comido · » + nota; sin marcar → ración, con «Sin confirmar · » delante si `past` o `nowMinutes >= at + 60`.
 - `defaultSlots`: 1 «Comida» 09:00 · 2 «Desayuno» 09:00, «Cena» 21:00 · 3 añade «Comida» 14:00 · 4 añade «Merienda» 18:00.
 
 - [ ] Tests primero (cada regla de arriba, más los dos primeros de Review Focus), verlos fallar, implementar, verlos pasar.
@@ -180,7 +180,7 @@ export const MARK_MEAL_REFUSED: string; // en lib/failures.ts
 
 ### Task 4: la pauta en el perfil
 
-**Files:** Create `components/ui/MealPlanForm.tsx`; Modify `components/ui/index.ts`, `app/(tabs)/profile.tsx`; Test `e2e/meals.spec.ts`.
+**Files:** Create `components/ui/MealPlanSection.tsx`; Modify `components/ui/index.ts`, `app/(tabs)/profile.tsx`; Test `e2e/meals.spec.ts`.
 
 - Grupo «Alimentación» tras «Salud y actividad». Leído: filas «Qué come», «Pienso», «Comida», «Tomas» (hora en el formato del ajuste), o «Sin pauta». Botón «Definir la pauta de comidas» / «Editar la pauta de comidas».
 - Editando (`Section` gana `"meals"`): `Segmented` del tipo, nombre y gramos diarios de cada componente, `Segmented` del número de tomas (1–4), y por toma nombre + hora (`TextField` con `TimePicker`, 24 h, se ordena al salir del campo). Nota: «Empieza hoy. Los días anteriores no cambian.» `SectionActions`. Con pauta, enlace «Quitar la pauta» con su «¿La quito?».
