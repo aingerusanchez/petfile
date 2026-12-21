@@ -102,7 +102,9 @@ const NOTHING_KNOWN: Known = { petId: null, asked: [], names: {} };
  *
  * **Kept with the ficha they belong to**, so switching pets never shows one
  * dog's walkers on another's diary for a frame. A failed read changes nothing,
- * and is not retried until the set of unknown authors changes: the titles say
+ * and is tried again on the next day read that changes the pet the rows
+ * belong to — every day change passes through «no rows yet» — or the set of
+ * unknown authors; a pull on the same day does not retry it. The titles say
  * «Paseo» meanwhile, which is true.
  */
 export function useWalkAuthorNames(

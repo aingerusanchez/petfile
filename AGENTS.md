@@ -63,7 +63,7 @@ Specs go in `docs/specs/AAAA-MM-DD-tema-design.md` and plans in `docs/plans/AAAA
 
 All database access goes through `lib/supabase.ts`; screens never import `@supabase/supabase-js` directly. The one legitimate exception lives outside app code: `e2e/auth.ts` builds its own client to seed the Playwright session and reset test data. Pet creation is atomic via a `security definer` Postgres function (`create_pet_with_owner`) that writes both the `pets` row and its `pet_owners` membership in one transaction, so a pet can never exist without an owner.
 
-**The sharing model, the photo Storage policies and the migration history behind them (`0007`–`0013`) are written up in `supabase/AGENTS.md`** — read it before touching `supabase/migrations/`, an RLS or Storage policy, or `lib/photos.ts`. Three rules that hold everywhere:
+**The sharing model, the photo Storage policies and the migration history behind them (`0007`–`0015`) are written up in `supabase/AGENTS.md`** — read it before touching `supabase/migrations/`, an RLS or Storage policy, or `lib/photos.ts`. Three rules that hold everywhere:
 
 - **Every write to `pet_owners` goes through a `security definer` function** (`create_pet_with_owner`, `grant_pet_access`, `revoke_pet_access`); the table's own policies permit none, because an `UPDATE` policy would let a sitter raise their own role. Four roles — `owner`, `tutor`, `sitter`, `relative` — plus an `expires_at` an `owner` may never have. `pet_role(pet_id)` returns the effective role with the expiry already discounted, so nothing else compares `expires_at` to `now()`.
 - **`pets.photo_url` holds an object path, not a URL.** The `pet-photos` bucket is private; `lib/photos.ts` signs a one-hour URL at render time.

@@ -100,8 +100,8 @@ también el título de sus paseos antiguos.
 ## Lo que necesita del tutor
 
 **La migración se aplica a mano** (SQL Editor, `docs/supabase-setup.md`): ni
-la app ni la suite e2e pueden aplicarla, y las pruebas e2e del nombre fallan
-hasta que esté aplicada.
+la app ni la suite e2e pueden aplicarla, y las pruebas e2e del nombre se saltan,
+diciendo por qué, hasta que esté aplicada.
 
 ## Pruebas
 
