@@ -126,12 +126,17 @@ export const FAILURE_ACTIONS: Record<string, string> = {
  * the native manipulator fail on the device — so "no hay conexión para…"
  * would be a lie about where the fault is, and the honest version is a
  * sentence about the phone that nothing else in the app says yet.
+ *
+ * `walkAuthorNames` throws its sentence away too: a walk whose author's name
+ * did not arrive is titled «Paseo», which is true, so there is nothing to tell
+ * the tutor and no reader to name it to.
  */
 export const UNNAMED_FAILURES = [
   "getSession",
   "signedPhotoUrl",
   "pickPetPhoto",
   "cropToSquare",
+  "walkAuthorNames",
 ] as const;
 
 /**
