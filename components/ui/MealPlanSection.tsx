@@ -339,10 +339,13 @@ export function MealPlanSection({ petId }: { petId: string }) {
             the hour and nobody stopped on it, so it stands apart with the
             mark Ajustes uses for a note, one step brighter than a hint. Grey
             and not amber: amber is medication, here and on the calendar. The
-            glyph is hidden from a reader — the sentence carries the meaning. */}
-        <View className="mb-5 flex-row items-start gap-2">
+            glyph is hidden from a reader — the sentence carries the meaning.
+
+            **Centred on the text, not nudged from the top.** Ajustes pads its
+            glyph by two pixels because its note runs to three lines; on one
+            line that left the glyph visibly lower than the words. */}
+        <View className="mb-5 flex-row items-center gap-2">
           <View
-            className="pt-[2px]"
             accessibilityElementsHidden
             importantForAccessibility="no-hide-descendants"
             aria-hidden
