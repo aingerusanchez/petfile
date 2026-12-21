@@ -178,7 +178,26 @@ type WalkLike = {
   kind: string;
   occurred_at: string;
   duration_minutes: number | null;
+  /** `jsonb`, so it arrives as `Json`; only `ended` is read here. */
+  details?: unknown;
 };
+
+/**
+ * Whether the sheet wrote this walk as already over.
+ *
+ * **A walk typed in with only HASTA has the shape of one in progress**: the
+ * hour it came back and no length. Without the mark it read as «De paseo» and
+ * offered a stop nobody needed, and the shared-walk dialog would have offered
+ * to close it. Walks saved before the mark existed stay ambiguous, and only
+ * for their first 24 hours, after which `walkOutcome` abandons them anyway.
+ */
+export function walkEnded(details: unknown): boolean {
+  return (
+    typeof details === "object" &&
+    details !== null &&
+    (details as Record<string, unknown>).ended === true
+  );
+}
 
 /**
  * El paseo que está pasando ahora mismo, según las filas del día.
@@ -209,6 +228,7 @@ export function openWalkIn<T extends WalkLike>(
   let open: T | null = null;
   for (const event of events) {
     if (event.kind !== "walk" || event.duration_minutes !== null) continue;
+    if (walkEnded(event.details)) continue;
     if (walkOutcome(new Date(event.occurred_at), now).action === "abandon")
       continue;
     if (open === null || event.occurred_at > open.occurred_at) open = event;

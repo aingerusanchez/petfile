@@ -1,5 +1,6 @@
 import type { Database } from "./database.types";
 import {
+  CLOSE_SHARED_WALK_REFUSED,
   describeFailure,
   isAccessRefusal,
   START_WALK_REFUSED,
@@ -574,6 +575,60 @@ export async function closeWalk(
 }
 
 /**
+ * Closes the walk somebody else left open, for the shared-walk dialog, and
+ * says whether it is closed now — not whether this call closed it.
+ *
+ * **Conditional on the walk still being open**, as `replayStop`'s close is:
+ * both tutors confirming at once write once, and the second close finds the
+ * first one's length and leaves it. That is `done`, not an error — what the
+ * press asked for is true — and so is a row deleted on the other phone.
+ *
+ * **What `replayStop` cannot tell apart, this has to.** A write that matches
+ * nothing is also what RLS does to a sitter closing a walk it did not write:
+ * no error, no row. So the row is read again, and one still open is a
+ * refusal. Only that read costs a round trip, and neither ordinary case
+ * reaches it.
+ */
+export async function closeSharedWalk(
+  id: string,
+  minutes: number,
+): Promise<{ outcome: "done" | "refused" | "failed"; error: string | null }> {
+  try {
+    const { data, error } = await withTimeout(
+      supabase
+        .from("pet_events")
+        .update({
+          duration_minutes: minutes,
+          updated_at: new Date().toISOString(),
+        })
+        .eq("id", id)
+        .is("duration_minutes", null)
+        .select("id"),
+      "closeWalk",
+    );
+    if (error)
+      return { outcome: "failed", error: describeFailure(error, "closeWalk") };
+    if ((data?.length ?? 0) > 0) return { outcome: "done", error: null };
+
+    const { data: rows, error: unreadable } = await withTimeout(
+      supabase.from("pet_events").select("id, duration_minutes").eq("id", id),
+      "closeWalk",
+    );
+    if (unreadable)
+      return {
+        outcome: "failed",
+        error: describeFailure(unreadable, "closeWalk"),
+      };
+    const stillOpen = (rows ?? []).some((row) => row.duration_minutes === null);
+    return stillOpen
+      ? { outcome: "refused", error: CLOSE_SHARED_WALK_REFUSED }
+      : { outcome: "done", error: null };
+  } catch (cause) {
+    return { outcome: "failed", error: describeFailure(cause, "closeWalk") };
+  }
+}
+
+/**
  * Writes a stop the phone has been holding, and says which of three things
  * happened to it. This is the writer `flushPending` is handed; the rules
  * about what to do with each answer are in `lib/pending.ts`.
@@ -671,6 +726,12 @@ export async function eventsForDay(
   petId: string,
   day: Date,
   now: Date = new Date(),
+  // **`retry: false` for a read nobody waits on the answer of**: postgrest-js
+  // retries a failed GET three times, after 1, 2 and 4 s, which put seven
+  // seconds between «Empezar paseo» offline and its toast once the press
+  // began with a read (`start` in the day view). The diary's own read keeps
+  // the retries; a blip there is worth riding out.
+  options: { retry?: boolean } = {},
 ): Promise<{
   events: PetEventRow[];
   carried: PetEventRow[];
@@ -681,7 +742,7 @@ export async function eventsForDay(
     now.getTime() - MAX_WALK_MINUTES * 60_000,
   ).toISOString();
 
-  const query = supabase
+  const ordered = supabase
     .from("pet_events")
     .select("*")
     .eq("pet_id", petId)
@@ -694,6 +755,7 @@ export async function eventsForDay(
     // right order for a feed the reader dips into, which this is not — the
     // list is short, bounded by one day, and read whole.
     .order("occurred_at", { ascending: true });
+  const query = options.retry === false ? ordered.retry(false) : ordered;
 
   try {
     const { data, error } = await withTimeout(query, "eventsForDay");

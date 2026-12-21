@@ -59,6 +59,7 @@ import {
   dayKey,
   eventDetail,
   deleteEvent,
+  closeSharedWalk,
   closeWalk,
   dayBounds,
   endWithinDay,
@@ -82,8 +83,18 @@ import {
 } from "../../lib/events";
 import { barProgress, barStateAt } from "../../lib/goalbar";
 import { useActivePet } from "../../lib/pet";
-import { getMyPet, type PetRow } from "../../lib/pets";
-import { useWalkAuthorNames, walkTitle } from "../../lib/authors";
+import { getMyPet, myPetRole, type PetRow } from "../../lib/pets";
+import { useAuth } from "../../lib/auth";
+import {
+  canCloseWalk,
+  sharedWalkMinutes,
+  sharedWalkTitle,
+} from "../../lib/sharedWalk";
+import {
+  useWalkAuthorNames,
+  walkAuthorNames,
+  walkTitle,
+} from "../../lib/authors";
 import {
   describeTreatment,
   treatmentsFor,
@@ -1817,59 +1828,168 @@ export default function Home() {
   ]);
 
   const petName = pet?.name ?? null;
+  /**
+   * Opens a walk now. The press handling — the in-flight guard, the busy
+   * state — belongs to the two callers, `start` and `closeAndBegin`, so that
+   * the shared-walk dialog can close the other walk and open this one inside
+   * a single busy span.
+   */
+  const begin = useCallback(async () => {
+    if (!petId) return;
+    // The write comes first and the state follows it. A block that says "De
+    // paseo" over a walk the server never accepted is worse than a tap that
+    // visibly did nothing.
+    const { id, error } = await startWalk(petId);
+    if (error || !id) {
+      toast.show({
+        variant: "error",
+        message: error ?? "No se ha podido empezar el paseo",
+      });
+      // **And the day is reloaded on the way out.** `withTimeout` abandons
+      // the request after twelve seconds; the insert may well have
+      // committed on the other side of it. The tutor reads the error and
+      // presses start again, and now there are two open walks — the first
+      // one invisible until something else happens to trigger a read. It is
+      // visible and deletable the moment the log says it exists.
+      keepDiaryOnFailedRead.current = true;
+      setAttempt((n) => n + 1);
+      setFailed((n) => n + 1);
+      return;
+    }
+    // **The device's note is best-effort; the row is the fact.** A storage
+    // failure here must not escape, or the row exists and the flag does not
+    // and the block offers Empezar over a live walk. The walk runs for this
+    // session either way.
+    try {
+      await AsyncStorage.setItem(
+        WALK_STORAGE_KEY,
+        withRunningWalk(
+          await AsyncStorage.getItem(WALK_STORAGE_KEY),
+          petId,
+          id,
+        ),
+      );
+    } catch {
+      // Not worth interrupting a walk for.
+    }
+    setRunningId(id);
+    setAttempt((n) => n + 1);
+    // **Only here, on a walk that starts now.** One typed in afterwards is
+    // already over, and a reminder to take the bags would be a joke at the
+    // tutor's expense. Which sentence it is turns with the half day: see
+    // `walkTurn`.
+    if (petName) {
+      toast.show({
+        variant: "info",
+        message: walkReminder(petName, walkTurn(new Date())),
+      });
+    }
+  }, [petId, petName, toast]);
+
+  const { session } = useAuth();
+  const me = session?.user.id ?? null;
+  /**
+   * The walk the server says is open when this screen offered «Empezar», and
+   * whether this account may close it. Null while there is no dialog.
+   */
+  const [shared, setShared] = useState<{
+    walk: PetEventRow;
+    canClose: boolean;
+    /** False when `pet_role` did not answer and `canClose` is a guess. */
+    roleKnown: boolean;
+    /** The walker's first name, read with the dialog rather than after it. */
+    name: string | null;
+    /**
+     * What «Terminarlo» goes on to do: `begin` from «Empezar» on a stale
+     * screen, `stop` from «Terminar paseo» on somebody else's walk.
+     */
+    then: "begin" | "stop";
+  } | null>(null);
+
+  /**
+   * Raises the dialog over `open`: whose walk, whether this account may close
+   * it, and the walker's name.
+   *
+   * Ours needs no question; anybody else's asks `pet_role`. A role that did
+   * not arrive offers the close, and `closeSharedWalk` is then what says
+   * whether it was allowed.
+   *
+   * **The name is asked for here, beside the role**, and not left to the
+   * diary's own reader: that one knows only the walks already on screen, so
+   * the dialog opened as «Loki ya está de paseo» and became «Ane está
+   * paseando a Loki» two round trips later — after a screen reader had
+   * announced the first one.
+   */
+  const ask = useCallback(
+    async (open: PetEventRow, then: "begin" | "stop") => {
+      if (!petId) return;
+      const mine = me !== null && open.created_by === me;
+      let canClose = mine;
+      let roleKnown = true;
+      let name: string | null = null;
+      if (!mine) {
+        const [{ role, error: unread }, { names }] = await Promise.all([
+          myPetRole(petId),
+          walkAuthorNames(petId),
+        ]);
+        roleKnown = unread === null;
+        canClose = !roleKnown || canCloseWalk(role, open.created_by, me);
+        name = open.created_by ? (names[open.created_by] ?? null) : null;
+      }
+      setShared({ walk: open, canClose, roleKnown, name, then });
+    },
+    [petId, me],
+  );
+
+  /**
+   * «Empezar paseo», asked of the server rather than of the screen.
+   *
+   * **The screen can be ten minutes old.** The diary re-reads on focus, on
+   * return and on pull, not while a phone lies open on the table, so the
+   * other tutor's walk may be open on the server and nowhere here. Starting
+   * blind opened a second walk and counted the minutes twice. So the day is
+   * read again first, and an open walk raises the shared-walk dialog
+   * (`docs/specs/2026-12-21-paseo-compartido-design.md`) instead.
+   *
+   * **A walk whose stop is in this phone's queue is not open**, though its
+   * row still is: that is the case that took `0014` down, and the same rule
+   * `runningWalk` keeps. `pendingRef`, because this callback may be older
+   * than the last stop.
+   *
+   * **A read that fails starts as before**, and offline that start fails with
+   * the sentence it always had: the dialog is a courtesy over a fresh read,
+   * never a gate in front of the primary action.
+   */
   const start = useCallback(async () => {
     if (!petId || walkInFlight.current) return;
     walkInFlight.current = true;
     setWalkBusy(true);
     try {
-      // The write comes first and the state follows it. A block that says "De
-      // paseo" over a walk the server never accepted is worse than a tap that
-      // visibly did nothing.
-      const { id, error } = await startWalk(petId);
-      if (error || !id) {
-        toast.show({
-          variant: "error",
-          message: error ?? "No se ha podido empezar el paseo",
-        });
-        // **And the day is reloaded on the way out.** `withTimeout` abandons
-        // the request after twelve seconds; the insert may well have
-        // committed on the other side of it. The tutor reads the error and
-        // presses start again, and now there are two open walks — the first
-        // one invisible until something else happens to trigger a read. It is
-        // visible and deletable the moment the log says it exists.
-        keepDiaryOnFailedRead.current = true;
-        setAttempt((n) => n + 1);
-        setFailed((n) => n + 1);
+      const now = new Date();
+      const {
+        events: rows,
+        carried: before,
+        error,
+      } = await eventsForDay(petId, now, now, { retry: false });
+      // `carried` too: a walk still open from before midnight is as open as
+      // one from this morning, and `runningWalk` already counts it.
+      const open = error
+        ? null
+        : openWalkIn(
+            [...before, ...rows].filter(
+              (row) => !pendingRef.current.some((stop) => stop.id === row.id),
+            ),
+            now,
+          );
+      if (!open) {
+        await begin();
         return;
       }
-      // **The device's note is best-effort; the row is the fact.** A storage
-      // failure here must not escape, or the row exists and the flag does not
-      // and the block offers Empezar over a live walk. The walk runs for this
-      // session either way.
-      try {
-        await AsyncStorage.setItem(
-          WALK_STORAGE_KEY,
-          withRunningWalk(
-            await AsyncStorage.getItem(WALK_STORAGE_KEY),
-            petId,
-            id,
-          ),
-        );
-      } catch {
-        // Not worth interrupting a walk for.
-      }
-      setRunningId(id);
+      await ask(open, "begin");
+      // The read behind the dialog goes on screen too, so «Déjalo» lands on
+      // a diary that shows the walk, its stop control and its walker's name.
+      keepDiaryOnFailedRead.current = true;
       setAttempt((n) => n + 1);
-      // **Only here, on a walk that starts now.** One typed in afterwards is
-      // already over, and a reminder to take the bags would be a joke at the
-      // tutor's expense. Which sentence it is turns with the half day: see
-      // `walkTurn`.
-      if (petName) {
-        toast.show({
-          variant: "info",
-          message: walkReminder(petName, walkTurn(new Date())),
-        });
-      }
     } finally {
       // **Last, so no committed render shows Empezar enabled over a walk that
       // is already written.** Busy clears in the same batch that sets
@@ -1877,239 +1997,380 @@ export default function Home() {
       walkInFlight.current = false;
       setWalkBusy(false);
     }
-  }, [petId, petName, toast]);
+  }, [petId, ask, begin]);
 
-  const stop = useCallback(async () => {
-    if (!runningWalk || walkInFlight.current) return;
+  /**
+   * «Terminarlo y salgo yo»: the open walk closed whole, then ours opened.
+   *
+   * Three answers, and only one of them starts a walk:
+   * - **done** — closed by us, or already closed or deleted by the other
+   *   phone. What was asked for is true, so there is no error to show, and
+   *   ours starts.
+   * - **refused** — the access changed since the dialog asked. Said, and
+   *   nothing starts.
+   * - **failed** — no connection, most likely. The close is queued like any
+   *   stop, with the hour pressed, and ours is **not** attempted: it needs
+   *   the server, and half a «Sí» must not look like a whole one.
+   */
+  const closeAndBegin = useCallback(async () => {
+    const asked = shared;
+    setShared(null);
+    if (!asked || walkInFlight.current) return;
+    const { walk } = asked;
     walkInFlight.current = true;
     setWalkBusy(true);
     try {
-      // **One reading of the clock, held.** It is the hour the tutor pressed,
-      // and it is what `outcome.minutes` is measured against — so a stop that
-      // has to be queued stores that same instant rather than the clock as it
-      // reads twelve seconds later, when the request finally gives up. See
-      // `pressedAt` in `lib/pending.ts`.
       const pressedAt = new Date();
-      const outcome = walkOutcome(new Date(runningWalk.occurred_at), pressedAt);
-      // **The rule is "untouched", not "under a minute".** A start and a stop
-      // inside the same minute is a mis-tap and the honest record of a
-      // mis-tap is nothing — but the live row is in the log as soon as the
-      // reload lands, the sheet opens on it, and a note and stool chips can
-      // be written into it immediately. Deleting that row would throw away
-      // something the tutor typed, silently and with no way back. So a row
-      // anybody has written on is closed at one minute instead: the smallest
-      // length the column accepts, and honest about a walk that did happen.
-      // The fetched row can be a save behind, so `writtenToId` stands in for
-      // whatever the sheet has written that the row does not show yet.
-      // `details` is `jsonb`, so it arrives as `Json` and needs the same cast
-      // `eventDetail` makes.
-      const details = runningWalk.details as Record<string, unknown> | null;
-      const untouched =
-        !runningWalk.note &&
-        Object.keys(details ?? {}).length === 0 &&
-        writtenToId !== runningWalk.id;
-      // **What this stop writes, which is the only thing the bar has to say
-      // and now the only thing the queue has to carry.** `outcome.minutes`
-      // for a close; one minute for a discard that had been written on, which
-      // is closed at a minute rather than deleted for the reason above; and
-      // nothing at all for a deleted row or an abandon, which add no minutes
-      // — a bar that moved for them would be claiming a walk was saved when
-      // none was. **Read once, above the write**: the error branch queues the
-      // intent and the success branch draws it, and two readings of `outcome`
-      // could come to disagree about which walk was being saved.
-      //
-      // **A walk that crossed midnight is saved as two**, cut there
-      // (`midnightCut`): the row keeps its start and the minutes up to
-      // midnight, and a new walk at 00:00 takes the rest, so each day's goal
-      // counts what was walked on it. `added` is the row's own share.
-      const cut =
-        outcome.action === "close"
-          ? midnightCut(new Date(runningWalk.occurred_at), pressedAt)
-          : null;
-      const added =
-        outcome.action === "close"
-          ? (cut?.before ?? outcome.minutes)
-          : outcome.action === "discard" && !untouched
-            ? 1
-            : null;
-      // **What the day on screen gains**, which is the other share when the
-      // day on screen is the one the walk ran into.
-      const shown = cut && dayKey(cut.at) === dayKey(day) ? cut.after : added;
-      // **The half after midnight is written first.** If it fails, nothing
-      // has been cut yet and the stop is queued whole — one walk across
-      // midnight, every minute kept, as the app saved it before the cut
-      // existed. The other order could lose that half for good: a row closed
-      // at midnight whose second half never arrived.
-      const second = cut
-        ? await logEvent(runningWalk.pet_id, {
-            kind: "walk",
-            occurredAt: cut.at,
-            durationMinutes: cut.after,
-          })
-        : null;
-      const { error } =
-        second && second.error
-          ? second
-          : outcome.action === "discard"
-            ? untouched
-              ? await deleteEvent(runningWalk.id)
-              : await closeWalk(runningWalk.id, 1)
-            : outcome.action === "close"
-              ? await closeWalk(runningWalk.id, added ?? outcome.minutes)
-              : { error: null };
-      if (error) {
-        // **The walk was stopped; what is missing is the upload.** It used to
-        // stay running so the tutor could press again, and the second press
-        // wrote *that* hour — twenty minutes of lift and stairs went into the
-        // record as walking. The toast and the shake stay, because the tutor
-        // has to know there was no network, and the intent is kept with the
-        // hour the phone recorded.
-        toast.show({ variant: "error", message: error });
-        // The intent is the write that just failed, said again: a close with
-        // its minutes, or the delete a clean mis-tap gets. An abandon writes
-        // nothing and so cannot arrive here.
-        const intent: PendingStop =
-          added === null
-            ? {
-                kind: "delete",
-                id: runningWalk.id,
-                pressedAt: pressedAt.toISOString(),
-              }
-            : {
-                kind: "close",
-                id: runningWalk.id,
-                // The whole walk when its second half was not written.
-                minutes:
-                  second?.error && outcome.action === "close"
-                    ? outcome.minutes
-                    : added,
-                pressedAt: pressedAt.toISOString(),
-              };
-        const queued = enqueueStop(pending, intent);
-        setPending(queued);
-        // The replay reads the queue from here, because it runs from
-        // callbacks made before this press: see `pendingRef`.
-        pendingRef.current = queued;
-        // **Released, and its minutes change hands in the same commit.** The
-        // live segment goes with `runningId`, and `walked` counts the queue,
-        // so the bar is painted at the same width on both sides of this.
-        setRunningId(null);
-        // **Bumped here, in the run that clears `walkBusy`.** No `await`
-        // separates this from the `finally` below, so the shake and the
-        // control coming back from its spinner are one commit.
-        setFailed((n) => n + 1);
-        // **And the day is reloaded on the way out**, as a failed start does:
-        // `withTimeout` abandons the request after twelve seconds and the
-        // update may well have committed on the other side of it. The diary
-        // is kept if that read fails too — a failed *action* is not a failed
-        // *navigation*, and the rows on screen are what the day's minutes,
-        // pending ones included, are counted from.
-        keepDiaryOnFailedRead.current = true;
-        setAttempt((n) => n + 1);
-        // **Disk below the `set…` calls, for the reason `setClosed` sits
-        // below its own `await`:** an `await` ends the window React coalesces
-        // updates in, and a render committed in the middle would show the
-        // walk released with nothing counting its minutes — the backwards
-        // frame, for as long as the storage round trip takes.
-        //
-        // **The queue goes down before the note is cleared**, so a process
-        // killed between the two leaves a walk that is queued and still
-        // marked as running, which the running walk's read resolves, rather than one
-        // that is neither. Both writes are best-effort, as everywhere else
-        // here: the queue in memory is what this session counts.
-        try {
-          await AsyncStorage.setItem(
-            PENDING_STORAGE_KEY,
-            serialisePending(queued),
-          );
-        } catch {
-          // Not worth a second failure on top of the one being reported.
-        }
-        try {
-          await clearRunningWalk(petId);
-        } catch {
-          // See above.
-        }
+      const minutes = sharedWalkMinutes(new Date(walk.occurred_at), pressedAt);
+      const { outcome, error } = await closeSharedWalk(walk.id, minutes);
+      if (outcome === "done") {
+        await begin();
         return;
       }
-      // Best-effort, as in `start`: if the flag outlives the walk, the row has
-      // a length (or is gone) by the next load and the staleness effect drops
-      // it.
-      try {
-        await clearRunningWalk(petId);
-      } catch {
-        // See above.
-      }
-      // **The row's id goes with the minutes**, because that is what makes
-      // the animation fire once per close: two walks of the same length are
-      // two animations, and a value check would swallow the second.
-      //
-      // **Below the `await`, and that is not tidiness.** It has to be set in
-      // the same batch as `setAttempt`, because the gate the animation waits
-      // on is "the rows answer the current request" and bumping `attempt` is
-      // what shuts it. An `await` ends the window React coalesces updates in,
-      // so recording the close above the storage write let a render commit
-      // between the two: `attempt` not yet bumped, the gate open, and the
-      // animation computed from the total from *before* this walk — which
-      // then marks itself played and swallows the real one. **Measured**: on
-      // the web the storage write resolves in a microtask and the batch held,
-      // which is why every test passed over it; standing a 50 ms tick in for
-      // the native module's round trip reproduced it exactly, with the close
-      // firing at 59 of 60 minutes and drawing the previous walk's stretch
-      // instead of the one that reached the goal.
-      if (shown !== null) {
-        setClosed({
-          id: runningWalk.id,
-          minutes: shown,
-          // **The day before this walk joined it**, which is what lets the
-          // bar draw the close without waiting for the reload: `walked` and
-          // `walks` both count closed walks, and the one being announced is
-          // not among them yet. The block cannot work this out for itself —
-          // by the time it sees the close, whether its own total already
-          // contains this walk depends on a request still in flight.
-          before: { minutes: walked, walks },
-          day: dayKey(day),
-          pet: petId,
-        });
-      }
-      setRunningId(null);
+      keepDiaryOnFailedRead.current = true;
       setAttempt((n) => n + 1);
-
-      // The same threshold the sheet's `onSaved` crosses, with simpler
-      // arithmetic: a running walk contributes null to `walked`, so there is
-      // no old value to take out before the new one goes in. `isToday` is what
-      // stops a walk closed after midnight throwing confetti over a day nobody
-      // is looking at.
-      //
-      // **The threshold is the top tier now, and it is read off the bar's own
-      // scale.** A walk that merely reaches the goal turns the bar Aqua and
-      // says so under it, and that is all it gets: see `CELEBRATED_TIER`.
-      if (
-        outcome.action === "close" &&
-        isToday &&
-        !celebrated &&
-        tierReached(walked + (shown ?? 0), goal) === CELEBRATED_TIER
-      ) {
-        celebrate(CELEBRATION_TONES);
+      setFailed((n) => n + 1);
+      // **Queued only when the role said the close is ours to make.** A
+      // queued close is replayed by `replayStop`, which cannot tell a close
+      // RLS ignored from one that landed: a sitter's would leave the queue as
+      // done, the walk would stay open, and the toast would have promised it.
+      if (outcome === "refused" || !asked.roleKnown) {
+        toast.show({ variant: "error", message: error ?? "" });
+        return;
+      }
+      const queued = enqueueStop(pendingRef.current, {
+        kind: "close",
+        id: walk.id,
+        minutes,
+        pressedAt: pressedAt.toISOString(),
+      });
+      setPending(queued);
+      pendingRef.current = queued;
+      toast.show({
+        variant: "error",
+        message:
+          "No se ha podido terminar el otro paseo: se cerrará cuando vuelva la conexión. El tuyo, empiézalo entonces.",
+      });
+      try {
+        await AsyncStorage.setItem(
+          PENDING_STORAGE_KEY,
+          serialisePending(queued),
+        );
+      } catch {
+        // The queue in memory is what this session counts; see `stop`.
       }
     } finally {
       walkInFlight.current = false;
       setWalkBusy(false);
     }
-  }, [
-    runningWalk,
-    petId,
-    writtenToId,
-    toast,
-    celebrate,
-    isToday,
-    goal,
-    celebrated,
-    pending,
-    walked,
-    walks,
-    day,
-  ]);
+  }, [shared, begin, toast]);
+
+  /**
+   * Stops the running walk. `asked` is set when the walk is somebody else's
+   * and the dialog has been answered: see `pressStop`.
+   */
+  const stop = useCallback(
+    async (asked?: { id: string; roleKnown: boolean }) => {
+      if (!runningWalk || walkInFlight.current) return;
+      // The dialog was about one walk; a reload under it may have closed that
+      // one already, and this press is not about whatever runs now.
+      if (asked && asked.id !== runningWalk.id) {
+        setAttempt((n) => n + 1);
+        return;
+      }
+      walkInFlight.current = true;
+      setWalkBusy(true);
+      try {
+        // **One reading of the clock, held.** It is the hour the tutor pressed,
+        // and it is what `outcome.minutes` is measured against — so a stop that
+        // has to be queued stores that same instant rather than the clock as it
+        // reads twelve seconds later, when the request finally gives up. See
+        // `pressedAt` in `lib/pending.ts`.
+        const pressedAt = new Date();
+        const outcome = walkOutcome(
+          new Date(runningWalk.occurred_at),
+          pressedAt,
+        );
+        // **The rule is "untouched", not "under a minute".** A start and a stop
+        // inside the same minute is a mis-tap and the honest record of a
+        // mis-tap is nothing — but the live row is in the log as soon as the
+        // reload lands, the sheet opens on it, and a note and stool chips can
+        // be written into it immediately. Deleting that row would throw away
+        // something the tutor typed, silently and with no way back. So a row
+        // anybody has written on is closed at one minute instead: the smallest
+        // length the column accepts, and honest about a walk that did happen.
+        // The fetched row can be a save behind, so `writtenToId` stands in for
+        // whatever the sheet has written that the row does not show yet.
+        // `details` is `jsonb`, so it arrives as `Json` and needs the same cast
+        // `eventDetail` makes.
+        const details = runningWalk.details as Record<string, unknown> | null;
+        // **Somebody else's walk is never deleted**: under a minute it is closed
+        // at one, because it is not ours to erase (`sharedWalkMinutes`).
+        const untouched =
+          !asked &&
+          !runningWalk.note &&
+          Object.keys(details ?? {}).length === 0 &&
+          writtenToId !== runningWalk.id;
+        // **What this stop writes, which is the only thing the bar has to say
+        // and now the only thing the queue has to carry.** `outcome.minutes`
+        // for a close; one minute for a discard that had been written on, which
+        // is closed at a minute rather than deleted for the reason above; and
+        // nothing at all for a deleted row or an abandon, which add no minutes
+        // — a bar that moved for them would be claiming a walk was saved when
+        // none was. **Read once, above the write**: the error branch queues the
+        // intent and the success branch draws it, and two readings of `outcome`
+        // could come to disagree about which walk was being saved.
+        //
+        // **A walk that crossed midnight is saved as two**, cut there
+        // (`midnightCut`): the row keeps its start and the minutes up to
+        // midnight, and a new walk at 00:00 takes the rest, so each day's goal
+        // counts what was walked on it. `added` is the row's own share.
+        //
+        // **Somebody else's is closed whole**, as «Empezar» over it closes it
+        // (`sharedWalkMinutes`): the half after midnight would be a new row,
+        // and a new row is authored by whoever writes it — «Paseo con» the
+        // wrong person, or a row left behind when the close is refused.
+        const cut =
+          outcome.action === "close" && !asked
+            ? midnightCut(new Date(runningWalk.occurred_at), pressedAt)
+            : null;
+        const added =
+          outcome.action === "close"
+            ? (cut?.before ?? outcome.minutes)
+            : outcome.action === "discard" && !untouched
+              ? 1
+              : null;
+        // **What the day on screen gains**, which is the other share when the
+        // day on screen is the one the walk ran into.
+        const shown = cut && dayKey(cut.at) === dayKey(day) ? cut.after : added;
+        // **The half after midnight is written first.** If it fails, nothing
+        // has been cut yet and the stop is queued whole — one walk across
+        // midnight, every minute kept, as the app saved it before the cut
+        // existed. The other order could lose that half for good: a row closed
+        // at midnight whose second half never arrived.
+        const second = cut
+          ? await logEvent(runningWalk.pet_id, {
+              kind: "walk",
+              occurredAt: cut.at,
+              durationMinutes: cut.after,
+            })
+          : null;
+        // **Somebody else's walk closes conditionally**, through
+        // `closeSharedWalk`: `0009` ignores a sitter's update on a row it did
+        // not write *without an error*, and the unconditional `closeWalk` took
+        // that silence for success — the walk was released here, its minutes
+        // counted, and it came back running on the next read. A refusal keeps
+        // it on screen and says so; so does a failure nobody can promise to
+        // replay, because `replayStop` cannot tell the two apart either.
+        let sharedError: string | null = null;
+        if (asked && added !== null) {
+          const shared = await closeSharedWalk(runningWalk.id, added);
+          if (
+            shared.outcome === "refused" ||
+            (shared.outcome === "failed" && !asked.roleKnown)
+          ) {
+            toast.show({ variant: "error", message: shared.error ?? "" });
+            keepDiaryOnFailedRead.current = true;
+            setAttempt((n) => n + 1);
+            setFailed((n) => n + 1);
+            return;
+          }
+          sharedError = shared.outcome === "failed" ? shared.error : null;
+        }
+        const { error } = asked
+          ? { error: sharedError }
+          : second && second.error
+            ? second
+            : outcome.action === "discard"
+              ? untouched
+                ? await deleteEvent(runningWalk.id)
+                : await closeWalk(runningWalk.id, 1)
+              : outcome.action === "close"
+                ? await closeWalk(runningWalk.id, added ?? outcome.minutes)
+                : { error: null };
+        if (error) {
+          // **The walk was stopped; what is missing is the upload.** It used to
+          // stay running so the tutor could press again, and the second press
+          // wrote *that* hour — twenty minutes of lift and stairs went into the
+          // record as walking. The toast and the shake stay, because the tutor
+          // has to know there was no network, and the intent is kept with the
+          // hour the phone recorded.
+          toast.show({ variant: "error", message: error });
+          // The intent is the write that just failed, said again: a close with
+          // its minutes, or the delete a clean mis-tap gets. An abandon writes
+          // nothing and so cannot arrive here.
+          const intent: PendingStop =
+            added === null
+              ? {
+                  kind: "delete",
+                  id: runningWalk.id,
+                  pressedAt: pressedAt.toISOString(),
+                }
+              : {
+                  kind: "close",
+                  id: runningWalk.id,
+                  // The whole walk when its second half was not written.
+                  minutes:
+                    second?.error && outcome.action === "close"
+                      ? outcome.minutes
+                      : added,
+                  pressedAt: pressedAt.toISOString(),
+                };
+          const queued = enqueueStop(pending, intent);
+          setPending(queued);
+          // The replay reads the queue from here, because it runs from
+          // callbacks made before this press: see `pendingRef`.
+          pendingRef.current = queued;
+          // **Released, and its minutes change hands in the same commit.** The
+          // live segment goes with `runningId`, and `walked` counts the queue,
+          // so the bar is painted at the same width on both sides of this.
+          setRunningId(null);
+          // **Bumped here, in the run that clears `walkBusy`.** No `await`
+          // separates this from the `finally` below, so the shake and the
+          // control coming back from its spinner are one commit.
+          setFailed((n) => n + 1);
+          // **And the day is reloaded on the way out**, as a failed start does:
+          // `withTimeout` abandons the request after twelve seconds and the
+          // update may well have committed on the other side of it. The diary
+          // is kept if that read fails too — a failed *action* is not a failed
+          // *navigation*, and the rows on screen are what the day's minutes,
+          // pending ones included, are counted from.
+          keepDiaryOnFailedRead.current = true;
+          setAttempt((n) => n + 1);
+          // **Disk below the `set…` calls, for the reason `setClosed` sits
+          // below its own `await`:** an `await` ends the window React coalesces
+          // updates in, and a render committed in the middle would show the
+          // walk released with nothing counting its minutes — the backwards
+          // frame, for as long as the storage round trip takes.
+          //
+          // **The queue goes down before the note is cleared**, so a process
+          // killed between the two leaves a walk that is queued and still
+          // marked as running, which the running walk's read resolves, rather than one
+          // that is neither. Both writes are best-effort, as everywhere else
+          // here: the queue in memory is what this session counts.
+          try {
+            await AsyncStorage.setItem(
+              PENDING_STORAGE_KEY,
+              serialisePending(queued),
+            );
+          } catch {
+            // Not worth a second failure on top of the one being reported.
+          }
+          try {
+            await clearRunningWalk(petId);
+          } catch {
+            // See above.
+          }
+          return;
+        }
+        // Best-effort, as in `start`: if the flag outlives the walk, the row has
+        // a length (or is gone) by the next load and the staleness effect drops
+        // it.
+        try {
+          await clearRunningWalk(petId);
+        } catch {
+          // See above.
+        }
+        // **The row's id goes with the minutes**, because that is what makes
+        // the animation fire once per close: two walks of the same length are
+        // two animations, and a value check would swallow the second.
+        //
+        // **Below the `await`, and that is not tidiness.** It has to be set in
+        // the same batch as `setAttempt`, because the gate the animation waits
+        // on is "the rows answer the current request" and bumping `attempt` is
+        // what shuts it. An `await` ends the window React coalesces updates in,
+        // so recording the close above the storage write let a render commit
+        // between the two: `attempt` not yet bumped, the gate open, and the
+        // animation computed from the total from *before* this walk — which
+        // then marks itself played and swallows the real one. **Measured**: on
+        // the web the storage write resolves in a microtask and the batch held,
+        // which is why every test passed over it; standing a 50 ms tick in for
+        // the native module's round trip reproduced it exactly, with the close
+        // firing at 59 of 60 minutes and drawing the previous walk's stretch
+        // instead of the one that reached the goal.
+        if (shown !== null) {
+          setClosed({
+            id: runningWalk.id,
+            minutes: shown,
+            // **The day before this walk joined it**, which is what lets the
+            // bar draw the close without waiting for the reload: `walked` and
+            // `walks` both count closed walks, and the one being announced is
+            // not among them yet. The block cannot work this out for itself —
+            // by the time it sees the close, whether its own total already
+            // contains this walk depends on a request still in flight.
+            before: { minutes: walked, walks },
+            day: dayKey(day),
+            pet: petId,
+          });
+        }
+        setRunningId(null);
+        setAttempt((n) => n + 1);
+
+        // The same threshold the sheet's `onSaved` crosses, with simpler
+        // arithmetic: a running walk contributes null to `walked`, so there is
+        // no old value to take out before the new one goes in. `isToday` is what
+        // stops a walk closed after midnight throwing confetti over a day nobody
+        // is looking at.
+        //
+        // **The threshold is the top tier now, and it is read off the bar's own
+        // scale.** A walk that merely reaches the goal turns the bar Aqua and
+        // says so under it, and that is all it gets: see `CELEBRATED_TIER`.
+        if (
+          outcome.action === "close" &&
+          isToday &&
+          !celebrated &&
+          tierReached(walked + (shown ?? 0), goal) === CELEBRATED_TIER
+        ) {
+          celebrate(CELEBRATION_TONES);
+        }
+      } finally {
+        walkInFlight.current = false;
+        setWalkBusy(false);
+      }
+    },
+    [
+      runningWalk,
+      petId,
+      writtenToId,
+      toast,
+      celebrate,
+      isToday,
+      goal,
+      celebrated,
+      pending,
+      walked,
+      walks,
+      day,
+    ],
+  );
+
+  /**
+   * «Terminar paseo», which asks first when the walk is not ours.
+   *
+   * **A tap cut the other tutor's walk.** Once the screen has read it, the
+   * control over somebody else's walk is a stop, and one press closed it with
+   * nobody asked — noticed on 21-12-2026 with Laura out with Loki and the
+   * button a thumb away. Ours still stop in one tap: the question is for the
+   * walk the person holding the phone did not start, and it is the same
+   * dialog «Empezar» raises over a stale screen. For a sitter it is also the
+   * fix: `0009` would have ignored the close, and the dialog does not offer
+   * it.
+   */
+  const pressStop = useCallback(async () => {
+    if (!runningWalk || (me !== null && runningWalk.created_by === me)) {
+      await stop();
+      return;
+    }
+    if (walkInFlight.current) return;
+    walkInFlight.current = true;
+    setWalkBusy(true);
+    try {
+      await ask(runningWalk, "stop");
+    } finally {
+      walkInFlight.current = false;
+      setWalkBusy(false);
+    }
+  }, [runningWalk, me, stop, ask]);
 
   if (petError && !pet) {
     return (
@@ -2314,7 +2575,11 @@ export default function Home() {
           }
           onStart={isToday && !runningId ? start : undefined}
           onStop={
-            walkingSince || (isToday && runningId !== null) ? stop : undefined
+            walkingSince || (isToday && runningId !== null)
+              ? () => {
+                  void pressStop();
+                }
+              : undefined
           }
           // **The close animates on the tap, and the gate that made it wait
           // is gone.** It used to be held until `fresh` — "the rows on screen
@@ -2623,6 +2888,64 @@ export default function Home() {
           timeMeans={editingRunning ? "start" : "end"}
           running={editingRunning}
         />
+      ) : null}
+      {shared ? (
+        <Sheet onClose={() => setShared(null)} testID="shared-walk">
+          <Text
+            testID="shared-walk-title"
+            accessibilityRole="header"
+            className="mb-3 font-bold text-lg text-text-primary"
+          >
+            {sharedWalkTitle({
+              name:
+                shared.name ?? walkers[shared.walk.created_by ?? ""] ?? null,
+              mine: me !== null && shared.walk.created_by === me,
+              petName: pet.name,
+              since: new Date(shared.walk.occurred_at),
+              format: settings.timeFormat,
+            })}
+          </Text>
+          <Text
+            testID="shared-walk-body"
+            className="mb-6 text-base text-text-secondary"
+          >
+            {!shared.canClose
+              ? "Solo quien lo empezó o un tutor puede terminarlo."
+              : shared.then === "begin"
+                ? "Si lo terminas, se apunta entero hasta ahora y empieza el tuyo."
+                : "Si lo terminas, se apunta entero hasta ahora."}
+          </Text>
+          {shared.canClose ? (
+            <View className="mb-3">
+              <Button
+                testID="shared-walk-close"
+                variant="primary"
+                label={
+                  shared.then === "begin"
+                    ? "Terminarlo y salgo yo"
+                    : "Terminarlo"
+                }
+                onPress={() => {
+                  if (shared.then === "begin") {
+                    void closeAndBegin();
+                    return;
+                  }
+                  setShared(null);
+                  void stop({
+                    id: shared.walk.id,
+                    roleKnown: shared.roleKnown,
+                  });
+                }}
+              />
+            </View>
+          ) : null}
+          <Button
+            testID="shared-walk-keep"
+            variant="secondary"
+            label={shared.canClose ? "Déjalo" : "Vale"}
+            onPress={() => setShared(null)}
+          />
+        </Sheet>
       ) : null}
     </Screen>
   );
@@ -3304,6 +3627,11 @@ function EntrySheet({
         ...(spec.field && value.trim() ? { what: value.trim() } : {}),
         // Absent rather than empty on a walk with none — see `writeStools`.
         ...(isWalk ? writeStools(stools) : {}),
+        // **Only HASTA and no length is a walk that is over**, and it has the
+        // shape of one in progress: the mark is the only thing that tells
+        // them apart (`walkEnded`). DESDE and no length is the live walk, or
+        // one across midnight, and gets none.
+        ...(isWalk && walkMinutes === null && !start ? { ended: true } : {}),
       },
     };
 

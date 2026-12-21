@@ -1,4 +1,4 @@
-import { createPet, type PetDraft } from "../pets";
+import { createPet, myPetRole, type PetDraft } from "../pets";
 import { supabase } from "../supabase";
 
 // `jest.mock` is hoisted above the imports, so `createPet` sees the mock even
@@ -129,5 +129,31 @@ describe("createPet", () => {
 
     const payload = mockRpc.mock.calls[0][1].pet;
     expect(payload.breed_secondary).toBe("Beagle");
+  });
+});
+
+describe("myPetRole", () => {
+  beforeEach(() => mockRpc.mockReset());
+
+  it("pregunta a pet_role por la ficha y devuelve el papel efectivo", async () => {
+    mockRpc.mockResolvedValue({ data: "sitter", error: null });
+
+    expect(await myPetRole("pet-1")).toEqual({ role: "sitter", error: null });
+    expect(mockRpc).toHaveBeenCalledWith("pet_role", { p_pet_id: "pet-1" });
+  });
+
+  it("sin acceso no hay papel", async () => {
+    mockRpc.mockResolvedValue({ data: null, error: null });
+
+    expect((await myPetRole("pet-1")).role).toBeNull();
+  });
+
+  it("un fallo no inventa un papel", async () => {
+    mockRpc.mockResolvedValue({ data: null, error: { message: "boom" } });
+
+    const result = await myPetRole("pet-1");
+
+    expect(result.role).toBeNull();
+    expect(result.error).toBeTruthy();
   });
 });

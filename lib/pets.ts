@@ -480,3 +480,27 @@ export async function getMyPet(storedId: string | null = null): Promise<{
     return { pet: null, error: describeFailure(cause, "getMyPet") };
   }
 }
+
+/**
+ * This account's effective role on a ficha, as `pet_role` computes it — the
+ * expiry already discounted, so nothing here compares `expires_at` to now.
+ *
+ * **Read only by the shared-walk dialog**, to decide whether to offer closing
+ * somebody else's walk. A failure is a null role and its sentence is thrown
+ * away: the dialog then offers the button and `closeSharedWalk`, which asks
+ * the database what actually happened, is the authority.
+ */
+export async function myPetRole(
+  petId: string,
+): Promise<{ role: string | null; error: string | null }> {
+  try {
+    const { data, error } = await withTimeout(
+      supabase.rpc("pet_role", { p_pet_id: petId }),
+      "petRole",
+    );
+    if (error) return { role: null, error: describeFailure(error, "petRole") };
+    return { role: data ?? null, error: null };
+  } catch (cause) {
+    return { role: null, error: describeFailure(cause, "petRole") };
+  }
+}

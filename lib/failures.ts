@@ -129,7 +129,9 @@ export const FAILURE_ACTIONS: Record<string, string> = {
  *
  * `walkAuthorNames` throws its sentence away too: a walk whose author's name
  * did not arrive is titled «Paseo», which is true, so there is nothing to tell
- * the tutor and no reader to name it to.
+ * the tutor and no reader to name it to. `petRole` likewise: a role that did
+ * not arrive only means the dialog offers the close, and the close itself
+ * says whether it was allowed.
  */
 export const UNNAMED_FAILURES = [
   "getSession",
@@ -137,6 +139,7 @@ export const UNNAMED_FAILURES = [
   "pickPetPhoto",
   "cropToSquare",
   "walkAuthorNames",
+  "petRole",
 ] as const;
 
 /**
@@ -244,3 +247,17 @@ export function isAccessRefusal(cause: unknown): boolean {
  */
 export const START_WALK_REFUSED =
   "El paseo no ha empezado: con tu acceso a esta ficha no se puede apuntar. Quien la abrió puede cambiarlo.";
+
+/**
+ * What the app says when the walk somebody else left open could not be
+ * closed from here.
+ *
+ * **RLS does not say no to an `update`, it matches nothing**: a sitter's
+ * close on a walk it did not write returns no error and no row, which is why
+ * `closeSharedWalk` reads the row again rather than trusting the silence. The
+ * dialog already withholds the button from a sitter; this is the sentence for
+ * the access that changed between the dialog opening and the press. No
+ * "vuelve a intentarlo", for the reason `START_WALK_REFUSED` gives.
+ */
+export const CLOSE_SHARED_WALK_REFUSED =
+  "No se ha terminado: solo quien lo empezó o un tutor puede terminar ese paseo.";
