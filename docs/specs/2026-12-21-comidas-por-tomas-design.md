@@ -174,6 +174,10 @@ REGISTRO
   el kong de media tarde, que se apunta como comida libre.
 - **Un día con pauta no enseña el estado vacío del registro**: sale un check
   por cada toma.
+- **El día del cumpleaños, la tarta violeta está en el recuadro del
+  registro.** Es la del calendario: el icono `Cake` en `accent-focus`. El
+  tutor: «para que el día siga mostrando algo especial». Sin esto, el saludo
+  que hoy vive en el estado vacío se perdería con la pauta.
 - La proteína del día y cualquier otro detalle van en la nota.
 - **«Comida» sigue en el botón flotante** para lo que no es una toma: el kong,
   la zanahoria, los palitos.
@@ -315,9 +319,21 @@ filas de `pet_events`, y el tutor la confirmó el 21-12-2026.
 - **Una toma sin marcar no dice nada hasta que se le pasa la hora.** El
   círculo vacío basta; «Pendiente» era otra explicación de lo normal. Una hora
   después de la suya, y en los días pasados, dice «Sin confirmar».
-- **El saludo de cumpleaños necesita otro sitio.** Hoy vive en el estado vacío
-  del registro (`home-empty`), que con pauta ya no sale. El plan tiene que
-  ponerlo encima del registro para no perderlo.
+- **La tarta del cumpleaños abre el recuadro, con la frase que hoy dice el
+  estado vacío**: la tarta y «Loki cumple 3 años», en la primera línea, encima
+  de las tomas. La cabecera del día ya dice «Cumpleaños de Loki»; los años
+  solo los dice esa frase (`home-empty`), y con ella no se pierden.
+- **La línea sale en cualquier cumpleaños que se mire**, de hoy o pasado, haya
+  pauta o no y haya entradas o no. Hoy el saludo desaparece al apuntar lo
+  primero; una regla sola es más fácil de construir y de explicar que «solo
+  con tomas». Como hoy, no sale el día del nacimiento.
+- **La invitación al paseo se queda donde está**: «¿Un paseo por la playa o
+  montaña para celebrarlo?» solo sale cuando el recuadro no tiene nada más,
+  que con pauta es nunca.
+- **La tarta es adorno y no se pulsa.** El lector de pantalla dice la frase y
+  calla el icono, igual que con los emojis de la cabecera. La que vuelve a
+  tirar el confeti es la del perfil. El color llega de `tokens.ts`, como en el
+  calendario; el tamaño lo fija el plan y se comprueba en el teléfono.
 - **«Aún no ha salido» no cambia**: es la cabecera del paseo, no el registro.
 - **Sin color de alarma en ningún estado.** El rojo y el ámbar son del
   calendario, y las comidas no lo marcan. «Ha comido poco» y «No ha comido»
