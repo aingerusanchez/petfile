@@ -1,6 +1,7 @@
 import AsyncStorage from "@react-native-async-storage/async-storage";
 import { useFocusEffect, useLocalSearchParams, useRouter } from "expo-router";
 import {
+  Cake,
   CalendarDays,
   ChevronLeft,
   ChevronRight,
@@ -26,6 +27,8 @@ import {
   Markdown,
   MarkdownHelp,
   LogSkeleton,
+  MealEntry,
+  MealSheet,
   MonthCalendar,
   Screen,
   Sheet,
@@ -42,6 +45,8 @@ import {
   useToast,
 } from "../../components/ui";
 import { NOTE_LIMIT } from "../../lib/limit";
+import { useDayMeals } from "../../lib/dayMeals";
+import { mergeLog, tomaLine, type Toma } from "../../lib/meals";
 import {
   birthdayMilestone,
   markCelebrated,
@@ -1294,6 +1299,22 @@ export default function Home() {
   const birthdayYears = birthdayOn(day, pet?.birth_date ?? null);
   const petId = pet?.id ?? null;
   /**
+   * The plan's meals for the day on screen, and the sheet open on one.
+   *
+   * Read beside the log and not inside it: they are another table on another
+   * schedule, and `lib/dayMeals.ts` owns both the reads and the rule that a
+   * pet with no plan costs the diary nothing.
+   */
+  const {
+    tomas,
+    expecting: expectingMeals,
+    nowMinutes: mealClock,
+    reread: rereadMeals,
+    rereadMarks,
+    tick: tickMeal,
+  } = useDayMeals({ petId, day, unasked });
+  const [mealOpen, setMealOpen] = useState<Toma | null>(null);
+  /**
    * **Whether `runningId` has been read for the pet on screen.** Derived, not
    * an effect keeping one state in step with another: the read below records
    * which pet it answered for, and this compares.
@@ -1519,6 +1540,9 @@ export default function Home() {
    */
   const reload = useCallback(() => {
     void readTreatments(() => false);
+    // The meals ride along like the treatments, and like them are not part
+    // of the answer: a failed read of theirs draws nothing.
+    rereadMeals();
     // The resolver goes in **before** the bump: the effect run that the bump
     // causes claims it on the way past. See `awaitingReload`.
     const superseded = awaitingReload.current;
@@ -1530,7 +1554,7 @@ export default function Home() {
     superseded?.settle(false);
     setAttempt((n) => n + 1);
     return settled;
-  }, [readTreatments]);
+  }, [readTreatments, rereadMeals]);
 
   /**
    * Pulling the diary down reads it again, and says so while it does.
@@ -2397,6 +2421,47 @@ export default function Home() {
   if (!pet) return <LoadingScreen />;
 
   /**
+   * The log as it is drawn: the day's entries with the plan's meals among
+   * them, each at the height of its approximate hour.
+   */
+  const logRows = mergeLog(events, tomas ?? []);
+  /**
+   * **The log waits for the meals only where drawing without them would be
+   * taken back a moment later.** An empty day would say «Todavía no hay nada
+   * registrado» and then swap it for two checks; a pet known to have a plan
+   * would draw its entries and then push them apart. A day with entries, for
+   * a pet nobody knows a plan for yet, draws at once — that is every pet
+   * without a plan, and the first paint of the session.
+   */
+  const mealsPending =
+    tomas === null && (events.length === 0 || expectingMeals);
+  /**
+   * The birthday's own line: the cake the calendar marks the day with, and
+   * the one sentence that says how old.
+   *
+   * It used to live in the empty state alone, which a pet with a plan never
+   * shows. It opens the log's box now on any birthday, entries or none — the
+   * header says whose day it is, and this is the only place that says the
+   * years.
+   */
+  const birthdayLine =
+    birthdayYears !== null && birthdayYears > 0
+      ? `${pet.name} cumple ${birthdayYears} ${birthdayYears === 1 ? "año" : "años"}`
+      : null;
+  /** An hour in the reader's format, for the meals' column: see `MealEntry`. */
+  const timeSample = formatTimeOfDay(
+    new Date(2000, 0, 1, 10, 0),
+    settings.timeFormat,
+  );
+  const pressMealCircle = async (toma: Toma) => {
+    const outcome = await tickMeal(toma);
+    if (outcome === "open-sheet") setMealOpen(toma);
+    else if (outcome !== "done") {
+      toast.show({ variant: "error", message: outcome.error });
+    }
+  };
+
+  /**
    * **The birthday takes the headline over "Hoy" or the weekday.**
    *
    * Once a year the day has a name worth more than the one it would otherwise
@@ -2682,7 +2747,7 @@ export default function Home() {
           The waiting state fills the slots the rows will fill: see
           `LogSkeleton`. The title is the real word, because it is true before
           the rows land. */}
-      {loading ? (
+      {loading || (logError === null && mealsPending) ? (
         <Group testID="home-log-skeleton" title="Registro">
           <LogSkeleton />
         </Group>
@@ -2701,18 +2766,24 @@ export default function Home() {
             />
           </View>
         </Group>
-      ) : events.length === 0 ? (
+      ) : logRows.length === 0 ? (
         <Group testID="home-empty">
           {/* A past day is not still going, so it cannot say "todavía" — and
               on a birthday the emptiest moment of the day is the one worth
-              saying something warm in. */}
-          <Text className="mb-2 font-semibold text-text-primary">
-            {birthdayYears !== null && birthdayYears > 0
-              ? `${pet.name} cumple ${birthdayYears} ${birthdayYears === 1 ? "año" : "años"}`
-              : isToday
+              saying something warm in.
+
+              **Still here for a pet with no plan.** A household that never
+              filled one in logs its meals by hand from the floating action,
+              and a day with nothing in it opens on this, as it always did. */}
+          {birthdayLine ? (
+            <BirthdayLine text={birthdayLine} className="mb-2" />
+          ) : (
+            <Text className="mb-2 font-semibold text-text-primary">
+              {isToday
                 ? "Todavía no hay nada registrado"
                 : "Ese día no se apuntó nada"}
-          </Text>
+            </Text>
+          )}
           <Text className="mb-5 text-balance text-text-tertiary">
             {birthdayYears !== null && birthdayYears > 0
               ? isToday
@@ -2730,18 +2801,40 @@ export default function Home() {
           // title reading "hoy" over Tuesday's entries contradicts it.
           title={isToday ? "Registro de hoy" : "Registro"}
         >
-          {events.map((event) => (
-            <Entry
-              key={event.id}
-              event={event}
-              running={event.id === runningWalk?.id}
-              pending={pendingById.get(event.id) ?? null}
-              walkers={walkers}
-              onPress={() =>
-                setEditing({ kind: event.kind as EventKind, event })
-              }
-            />
-          ))}
+          {birthdayLine ? <BirthdayLine text={birthdayLine} /> : null}
+          {logRows.map((row) =>
+            row.type === "event" ? (
+              <Entry
+                key={row.event.id}
+                event={row.event}
+                running={row.event.id === runningWalk?.id}
+                pending={pendingById.get(row.event.id) ?? null}
+                walkers={walkers}
+                onPress={() =>
+                  setEditing({
+                    kind: row.event.kind as EventKind,
+                    event: row.event,
+                  })
+                }
+              />
+            ) : (
+              <MealEntry
+                key={`toma-${row.toma.slot}`}
+                toma={row.toma}
+                line={tomaLine(row.toma, {
+                  past: !isToday,
+                  nowMinutes: mealClock,
+                })}
+                timeSample={timeSample}
+                onTick={() => void pressMealCircle(row.toma)}
+                // A press still on its way to the server has no mark to open
+                // yet: the row waits for the read that follows it.
+                onPress={() => {
+                  if (!row.toma.pending) setMealOpen(row.toma);
+                }}
+              />
+            ),
+          )}
         </Group>
       )}
 
@@ -2889,6 +2982,20 @@ export default function Home() {
           running={editingRunning}
         />
       ) : null}
+      {mealOpen ? (
+        <MealSheet
+          toma={mealOpen}
+          petId={pet.id}
+          day={dayKey(day)}
+          dayLabel={isToday ? null : `${headline}, ${formatDayDate(day)}`}
+          onClose={() => setMealOpen(null)}
+          onSaved={() => {
+            setMealOpen(null);
+            rereadMarks();
+          }}
+          onFailed={(message) => toast.show({ variant: "error", message })}
+        />
+      ) : null}
       {shared ? (
         <Sheet onClose={() => setShared(null)} testID="shared-walk">
           <Text
@@ -2948,6 +3055,38 @@ export default function Home() {
         </Sheet>
       ) : null}
     </Screen>
+  );
+}
+
+/**
+ * The birthday's line in the log's box: the calendar's cake, and the years.
+ *
+ * **The cake is ornament and is not pressed.** The reader is told the
+ * sentence and not the glyph, the split the header's emojis already make; the
+ * cake that throws the confetti again is the profile's. Violet because that
+ * is the colour the calendar draws this same day's cake in.
+ */
+function BirthdayLine({
+  text,
+  className = "mb-5",
+}: {
+  text: string;
+  className?: string;
+}) {
+  return (
+    <View
+      testID="home-birthday"
+      className={`flex-row items-center gap-2 ${className}`}
+    >
+      <View
+        accessibilityElementsHidden
+        importantForAccessibility="no-hide-descendants"
+        aria-hidden
+      >
+        <Cake size={20} strokeWidth={2} color={colors.accentFocus} />
+      </View>
+      <Text className="shrink font-semibold text-text-primary">{text}</Text>
+    </View>
   );
 }
 

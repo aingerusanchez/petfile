@@ -4,7 +4,9 @@ import {
   e2eOwner,
   eventsTableExists,
   resetE2EPets,
+  localDayKey,
   seedE2EEvents,
+  seedE2EMealPlan,
   seedE2EPet,
   seedE2ETreatments,
   seedE2EWeights,
@@ -14,6 +16,7 @@ import {
   grantPetAccess,
   guestConfigured,
   guestSkipReason,
+  mealsReady,
   nameAccount,
   orphanedPhotosReady,
   type PetRole,
@@ -1996,5 +1999,253 @@ test.describe("quién pasea — los nombres", () => {
     });
     expect(error).toBeNull();
     expect(data).toEqual([]);
+  });
+});
+
+/**
+ * Las comidas (`0016`): quién lee la pauta, quién la cambia y quién marca.
+ *
+ * La matriz es la del diario y no una nueva: la pauta es un plan, como los
+ * tratamientos, y la marca es un hecho, como una entrada. Así que un cuidador
+ * marca y no toca la pauta, un familiar lee las dos cosas y no escribe
+ * ninguna, y a un extraño no le llega nada.
+ */
+test.describe("las comidas — quién lee y quién marca", () => {
+  test.skip(!guestConfigured(), guestSkipReason());
+
+  let sharing = { ready: false, why: "" };
+  let meals = { ready: false, why: "" };
+
+  test.beforeAll(async () => {
+    sharing = await sharingReady();
+    meals = await mealsReady();
+  });
+
+  test.beforeEach(async () => {
+    test.skip(!sharing.ready, sharing.why);
+    test.skip(!meals.ready, meals.why);
+    await resetE2EPets();
+  });
+
+  test.afterAll(async () => {
+    await resetE2EPets();
+  });
+
+  const UNIQUE = "23505";
+  const CHECK = "23514";
+  const today = localDayKey();
+
+  /** Una ficha con pauta, el desayuno marcado por quien la abrió, y un invitado. */
+  async function stage(role: PetRole | null) {
+    const owner = await e2eOwner();
+    const guest = await signInGuest();
+    const petId = await seedE2EPet({ name: "Loki" });
+    await seedE2EMealPlan(petId);
+    const marked = await mark(owner.client, petId, 1);
+    expect(marked.error).toBeNull();
+    if (role) {
+      const granted = await grantPetAccess(owner.client, {
+        petId,
+        userId: guest.userId,
+        role,
+        expiresAt: null,
+      });
+      expect(granted.error).toBeNull();
+    }
+    return { owner, guest, petId, ownerMarkId: marked.data?.id as string };
+  }
+
+  function mark(
+    client: Client,
+    petId: string,
+    slot: number,
+    extra: { status?: string; note?: string | null } = {},
+  ) {
+    return client
+      .from("pet_meal_marks")
+      .insert({
+        pet_id: petId,
+        day: today,
+        slot,
+        status: extra.status ?? "eaten",
+        slot_name: slot === 1 ? "Desayuno" : "Cena",
+        ration: "200 g FfJ + 70 g SP salmón",
+        note: extra.note ?? null,
+      })
+      .select("id, created_by")
+      .single();
+  }
+
+  function savePlan(client: Client, petId: string, startsOn: string) {
+    return client.rpc("save_meal_plan", {
+      p_pet_id: petId,
+      p_starts_on: startsOn,
+      p_kind: "kibble",
+      p_kibble_name: "Otro pienso",
+      p_kibble_grams: 300,
+      p_fresh_name: null,
+      p_fresh_grams: null,
+      p_slots: [{ name: "Comida", at: "13:00" }],
+    });
+  }
+
+  async function markStatus(client: Client, id: string) {
+    const { data, error } = await client
+      .from("pet_meal_marks")
+      .select("status")
+      .eq("id", id);
+    if (error) throw new Error(error.message);
+    return data[0]?.status ?? null;
+  }
+
+  async function kibbleGrams(client: Client, petId: string) {
+    const { data, error } = await client
+      .from("pet_meal_plans")
+      .select("kibble_grams")
+      .eq("pet_id", petId);
+    if (error) throw new Error(error.message);
+    return data.map((row) => row.kibble_grams);
+  }
+
+  test("un extraño no lee la pauta ni las marcas, y no marca", async () => {
+    const { guest, petId } = await stage(null);
+
+    for (const table of [
+      "pet_meal_plans",
+      "pet_meal_plan_slots",
+      "pet_meal_marks",
+    ] as const) {
+      const { data, error } = await guest.client.from(table).select("*");
+      expect(error).toBeNull();
+      expect(data).toEqual([]);
+    }
+
+    expect((await mark(guest.client, petId, 2)).error?.code).toBe(REFUSED);
+    expect((await savePlan(guest.client, petId, today)).error?.code).toBe(
+      REFUSED,
+    );
+  });
+
+  test("un familiar lee la pauta y las marcas y no escribe ninguna", async () => {
+    const { owner, guest, petId, ownerMarkId } = await stage("relative");
+
+    const plans = await guest.client
+      .from("pet_meal_plans")
+      .select("id, pet_meal_plan_slots(name)")
+      .eq("pet_id", petId);
+    expect(plans.error).toBeNull();
+    expect(plans.data).toHaveLength(1);
+    expect(plans.data?.[0].pet_meal_plan_slots).toHaveLength(2);
+    expect(await markStatus(guest.client, ownerMarkId)).toBe("eaten");
+
+    expect((await mark(guest.client, petId, 2)).error?.code).toBe(REFUSED);
+    expect((await savePlan(guest.client, petId, today)).error?.code).toBe(
+      REFUSED,
+    );
+
+    // Las dos escrituras calladas: sin fila que tocar no hay error, así que
+    // lo que se mira es que la fila sigue como estaba.
+    await guest.client
+      .from("pet_meal_marks")
+      .update({ status: "partial" })
+      .eq("id", ownerMarkId);
+    await guest.client.from("pet_meal_marks").delete().eq("id", ownerMarkId);
+    expect(await markStatus(owner.client, ownerMarkId)).toBe("eaten");
+  });
+
+  test("un cuidador marca, corrige lo suyo y no toca ni lo ajeno ni la pauta", async () => {
+    const { owner, guest, petId, ownerMarkId } = await stage("sitter");
+
+    // Lo que hace falta el fin de semana que el perro está en otra casa.
+    const mine = await mark(guest.client, petId, 2);
+    expect(mine.error).toBeNull();
+    // El autor es quien escribe, lo declare quien lo declare (`0010`).
+    expect(mine.data?.created_by).toBe(guest.userId);
+    const mineId = mine.data?.id as string;
+
+    await guest.client
+      .from("pet_meal_marks")
+      .update({ status: "partial" })
+      .eq("id", mineId);
+    expect(await markStatus(owner.client, mineId)).toBe("partial");
+
+    await guest.client
+      .from("pet_meal_marks")
+      .update({ status: "partial" })
+      .eq("id", ownerMarkId);
+    await guest.client.from("pet_meal_marks").delete().eq("id", ownerMarkId);
+    expect(await markStatus(owner.client, ownerMarkId)).toBe("eaten");
+
+    // Quien abrió la ficha sí corrige la del cuidador.
+    await owner.client
+      .from("pet_meal_marks")
+      .update({ status: "eaten" })
+      .eq("id", mineId);
+    expect(await markStatus(owner.client, mineId)).toBe("eaten");
+
+    // Y la pauta es un plan: se consulta, no se decide.
+    expect((await savePlan(guest.client, petId, today)).error?.code).toBe(
+      REFUSED,
+    );
+    expect(await kibbleGrams(owner.client, petId)).toEqual([140]);
+  });
+
+  test("un tutor cambia la pauta, y sigue siendo una sola", async () => {
+    const { owner, guest, petId } = await stage("tutor");
+
+    expect((await savePlan(guest.client, petId, today)).error).toBeNull();
+    // Guardar dos veces el mismo día corrige la pauta de ese día.
+    expect(await kibbleGrams(owner.client, petId)).toEqual([300]);
+    const slots = await owner.client
+      .from("pet_meal_plan_slots")
+      .select("name, pet_meal_plans!inner(pet_id)")
+      .eq("pet_meal_plans.pet_id", petId);
+    expect(slots.error).toBeNull();
+    expect(slots.data?.map((slot) => slot.name)).toEqual(["Comida"]);
+  });
+
+  test("una toma se marca una vez, y «no ha comido» dice por qué", async () => {
+    const { owner, petId } = await stage(null);
+
+    // El desayuno ya está marcado: el segundo se rechaza, no lo pisa.
+    expect(
+      (await mark(owner.client, petId, 1, { status: "partial" })).error?.code,
+    ).toBe(UNIQUE);
+
+    expect(
+      (await mark(owner.client, petId, 2, { status: "skipped" })).error?.code,
+    ).toBe(CHECK);
+    expect(
+      (await mark(owner.client, petId, 2, { status: "skipped", note: "   " }))
+        .error?.code,
+    ).toBe(CHECK);
+    expect(
+      (
+        await mark(owner.client, petId, 2, {
+          status: "skipped",
+          note: "Ha vomitado",
+        })
+      ).error,
+    ).toBeNull();
+  });
+
+  test("una pauta empieza hoy: ni se reescribe el pasado ni se agenda", async () => {
+    const { owner, petId } = await stage(null);
+
+    const shifted = (days: number) => {
+      const at = new Date();
+      at.setDate(at.getDate() + days);
+      return localDayKey(at);
+    };
+
+    // Los dos días que la función rechaza por sí misma, antes de la RLS: una
+    // pauta con fecha de hace un mes cambiaría lo que «tocaba» en días que ya
+    // se leyeron.
+    for (const day of [shifted(-30), shifted(30)]) {
+      expect((await savePlan(owner.client, petId, day)).error?.code).toBe(
+        NOT_A_VALUE,
+      );
+    }
+    expect(await kibbleGrams(owner.client, petId)).toEqual([140]);
   });
 });

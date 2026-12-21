@@ -178,6 +178,9 @@ components/ui/            → primitivos del sistema de diseño que componen las
   VetCard.tsx             → las dos clínicas en una tarjeta, con un selector entre ellas
   WeightLine.tsx          → el peso como forma, espaciado por fecha y no por índice
   WeightSheet.tsx         → apuntar o corregir una pesada
+  MealPlanSection.tsx     → la dieta en el perfil: leerla, definirla y quitarla
+  MealEntry.tsx           → una toma en el registro del día: el círculo que la confirma y la fila que abre su hoja
+  MealSheet.tsx           → cuánto ha comido y una nota; «no ha comido» siempre dice por qué
   GoogleMark.tsx          → la «G» oficial de Google, en sus cuatro colores
   Button.tsx              → botón: primario / outlined / secundario / link, con tono danger
   LoadingScreen.tsx       → estado de carga a pantalla completa
@@ -192,6 +195,8 @@ lib/                      → lógica de dominio y acceso a datos
   pets.ts                 → validación, creación, edición y borrado de la mascota
   photos.ts               → foto de la mascota: elegir, subir y firmar la URL de lectura
   events.ts               → el registro del día: paseos, comidas, medicación e incidencias, en una sola tabla
+  meals.ts                → la dieta y las tomas del día: qué tocaba, qué se contestó y qué dice cada fila
+  dayMeals.ts             → las tomas del día para el diario: dos lecturas, y el toque que marca antes de que conteste el servidor
   weights.ts              → la línea de peso: una fecha y no un instante, y un valor por día
   trend.ts                → qué dice un historial de pesadas sobre sí mismo: una regla, dos presentaciones
   treatments.ts           → vacunas, desparasitación y antiparasitarios, y cuándo toca la siguiente
@@ -213,7 +218,7 @@ lib/                      → lógica de dominio y acceso a datos
   changelog.generated.ts  → `CHANGELOG.md` hecho módulo por `scripts/changelog.mjs`; no se edita
   database.types.ts       → los tipos del esquema, generados por `supabase gen types`; se regenera, no se parchea
 supabase/migrations/      → esquema Postgres, RLS, funciones RPC
-supabase/AGENTS.md        → notas para agentes: el modelo de reparto, las políticas de Storage y la historia de `0007`–`0015`
+supabase/AGENTS.md        → notas para agentes: el modelo de reparto, las políticas de Storage y la historia de `0007`–`0016`
 e2e/                       → specs de Playwright + helpers de sign-in
 e2e/AGENTS.md              → notas para agentes: cómo se escriben los specs, por qué hay los workers que hay y cada fallo intermitente medido
 ```
@@ -243,7 +248,9 @@ El modelo de datos en Postgres no tiene concepto de "household": `pets` pertenec
 
 **Lo único del reparto que ya se ve es quién da cada paseo** (v0.34.0). `0015_walk_author_names.sql` añade `walk_author_names(pet_id)`, una función `security definer` que devuelve el **nombre de pila** de cada autor de un paseo de esa ficha, y solo a quien tiene acceso a ella; a cualquier otro le devuelve cero filas, lo mismo que una ficha sin paseos, así que no sirve para saber si una ficha existe. Lee `profiles` —legible solo por su dueño— y, si ahí no hay nombre, el que Google dejó en `auth.users`, sin ampliar ninguna política. El diario titula el paseo «De paseo con Mikel» o «Paseo con Mikel» (`lib/authors.ts`).
 
-Un apunte para quien siga: **`lib/database.types.ts` se regenera, no se parchea a mano** —lee el esquema vivo—. Su cabecera dice contra qué está generado: el esquema del 05-11-2026, con las migraciones `0001` a `0013` aplicadas, **más un parche a mano para `walk_author_names` (`0015`)**, que la próxima regeneración debería reproducir; la misma cabecera trae el comando y avisa de que hay que volver a pegarla, porque el generador reemplaza el fichero entero.
+**Las comidas por tomas tienen sus propias tablas** (v0.37.0, `0016_meal_plans.sql`). `pet_meal_plans` guarda la dieta —qué come y cuántos gramos al día— con el día en que empieza, `pet_meal_plan_slots` sus tomas con una hora aproximada, y `pet_meal_marks` lo que se contestó de cada toma de cada día. **La dieta tiene historia y la marca copia lo que tocaba**: cambiar la dieta no reescribe los días ya vividos, porque cada día lee la dieta vigente en su fecha y cada marca guarda el nombre de la toma y la ración del momento en que se hizo. Una dieta solo se guarda con fecha de hoy (`save_meal_plan` rechaza cualquier otra) y guardarla dos veces el mismo día la corrige en vez de apilarla. **Dos móviles que marcan la misma toma dejan una sola fila**: `unique (pet_id, day, slot)` rechaza la segunda, y la app lo lee como «ya estaba» y vuelve a leer, no como un error. La matriz de permisos es la del diario: un cuidador marca y corrige lo suyo, la dieta solo la cambian quien abrió la ficha y los tutores, y un familiar lee las dos cosas. Las marcas no van en `pet_events` porque la app calcula con ellas —qué tomas espera el día y cuáles faltan— y porque un evento tiene una hora y una toma no: tiene un hueco.
+
+Un apunte para quien siga: **`lib/database.types.ts` se regenera, no se parchea a mano** —lee el esquema vivo—. Su cabecera dice contra qué está generado: el esquema del 05-11-2026, con las migraciones `0001` a `0013` aplicadas, **más dos parches a mano, `walk_author_names` (`0015`) y las tres tablas y la función de las comidas (`0016`)**, que la próxima regeneración debería reproducir; la misma cabecera trae el comando y avisa de que hay que volver a pegarla, porque el generador reemplaza el fichero entero.
 
 ## Compilación de producción
 

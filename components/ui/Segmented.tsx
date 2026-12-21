@@ -43,7 +43,12 @@ export function Segmented<T extends string>({
   className = "mb-5",
 }: {
   options: { value: T; label: string; icon?: LucideIcon; testID?: string }[];
-  value: T;
+  /**
+   * Null is «nothing chosen yet», for a question that may go unanswered: the
+   * meal's sheet opens that way on a meal nobody has marked. The caller
+   * decides whether pressing the chosen one releases it.
+   */
+  value: T | null;
   onChange: (value: T) => void;
   /** Names the group for a screen reader: the setting, not the options. */
   label: string;
@@ -58,9 +63,15 @@ export function Segmented<T extends string>({
       // rounded box.
       className={`flex-row overflow-hidden rounded-xl border border-border-strong ${className}`}
     >
-      {options.map((option) => {
+      {options.map((option, index) => {
         const selected = option.value === value;
         const Icon = option.icon;
+        // **A rule only between two segments that are both unfilled.** The
+        // fill boundary is the divider wherever there is one; three options,
+        // or none chosen, leave neighbours with nothing between them and they
+        // read as one label. Two options with one always chosen never draw it.
+        const divided =
+          index > 0 && !selected && options[index - 1].value !== value;
 
         return (
           <Pressable
@@ -75,7 +86,7 @@ export function Segmented<T extends string>({
             style={{ minHeight: TOUCH_TARGET }}
             className={`flex-1 flex-row items-center justify-center gap-2 px-3 py-3 active:opacity-70 ${
               selected ? "bg-accent" : "bg-surface"
-            }`}
+            } ${divided ? "border-l border-border-strong" : ""}`}
           >
             {Icon ? (
               <Icon

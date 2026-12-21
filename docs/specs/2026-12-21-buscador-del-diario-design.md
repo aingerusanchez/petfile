@@ -1,0 +1,286 @@
+# El buscador del diario — diseño
+
+Estado: acordado el 21-12-2026, en conversación con el tutor. Sin plan todavía.
+
+## El porqué
+
+El diario solo se recorre por fechas. Para encontrar algo por lo que se
+escribió hay dos caminos y los dos son a ciegas: pasar meses de calendario
+buscando un punto rojo, o las cinco últimas incidencias que lista Salud.
+
+Lo que el tutor quiere encontrar, con sus palabras: la última vez que subieron
+a cierto monte, las veces del año o la última vez que vomitó o tuvo diarrea,
+el nombre de otro perro en la nota de un paseo, y el nombre de un pienso o una
+comida «para comprobar cuándo probó cierta comida o cuándo fue la última vez
+que comió pienso de alguna marca».
+
+**El fin es encontrar un día.** La lista de resultados contesta por sí sola
+«cuántas veces» y «cuándo fue la última»; cada fila es una puerta al día.
+
+## Lo que hay hoy
+
+- Ninguna búsqueda en el diario. La única de la app está en
+  `app/treatments.tsx`: un campo y chips por tipo sobre la lista entera, ya
+  descargada, sin distinguir acentos ni mayúsculas (`searchTreatments` y
+  `fold`, en `lib/treatments.ts`).
+- `/?day=AAAA-MM-DD` abre el diario en un día. Lo usa Salud desde sus
+  incidencias.
+- El texto de una entrada vive en `pet_events.note` (Markdown), en
+  `details.what` (comida, medicación, incidencia) y, en los paseos, en
+  `details.stools`: una lista de valores del 1 al 5 cuya palabra («Diarrea»)
+  pone la app desde `lib/stools.ts`.
+- Tamaño real el 21-12-2026: 584 entradas y 14.540 letras en unos 105 días de
+  uso. Unas 2.000 filas y 50 KB de texto al año. 104 de 388 paseos llevan nota.
+
+## Decisiones anteriores que toca
+
+- **«Finding an entry by its words is a separate tool» (PRODUCT.md,
+  10-09-2026).** Una lista de resultados a pantalla completa, no parte del
+  calendario, porque meterla allí duplicaba esa feature y dejaba las marcas a
+  medias. **Se respeta**: el calendario solo aloja la puerta.
+- **Spec de enfermedades, respuesta 1 (16-10-2026).** El tutor aceptó que una
+  incidencia se encuentra por el punto rojo hasta que exista la búsqueda por
+  texto. Esto es esa búsqueda.
+- **«Several per walk, only on walks, and nothing on the calendar»
+  (11-09-2026).** Las kakas no marcan el calendario. Aquí sí se encuentran por
+  su palabra, que es una lectura y no una marca.
+- **«An empty state may never stand in for a failed read» (19-10-2026).**
+  «No hay resultados» es una afirmación sobre el diario y no puede salir de una
+  lectura que falló.
+- **«A treatment is read in the diary, marked as medication, and never
+  written there» (16-10-2026).** **Se respeta**: los tratamientos se
+  encuentran aquí y se leen; su fila lleva al día, y se corrigen en Salud.
+- **`0009_role_aware_policies.sql`.** Cualquier rol con acceso vigente lee
+  `pet_events`, familiar incluido; `pet_treatments` no lo lee un familiar.
+
+## Objetivos
+
+- Encontrar una entrada del diario por cualquier trozo de lo que se escribió.
+- Encontrar igual los tratamientos, que el día ya enseña en su sección.
+- Que la lista diga cuántas veces y cuándo fue la última sin abrir nada.
+- Llegar al día de un resultado con un toque.
+- Filtrar por tipo de entrada, con o sin texto.
+
+## No-objetivos
+
+- **Buscar pesos o datos de la ficha.**
+- **Sustituir el buscador de Tratamientos de Salud.** Aquel filtra por los
+  tres tipos de tratamiento y se queda como está.
+- **Buscar enfermedades.** Entrarán cuando existan, porque se leerán en el
+  diario; no antes.
+- **Buscar por fecha** («noviembre», «el martes»). Para eso está el calendario.
+- **Ordenar por relevancia.** El orden es el del tiempo.
+- **Filtrar el calendario por tipo.** «One calendar, and health is an agenda»
+  (11-09-2026) deja abierta esa lente; no es esta feature.
+- **Editar desde los resultados.** Se corrige en el día, como siempre.
+
+## Anti-objetivos
+
+- **Un resultado que no se encuentra estando escrito.** «pic» tiene que
+  encontrar «Picart» y «vomito» tiene que encontrar «vómito». Un buscador que
+  falla una vez deja de usarse.
+- **Una lista vacía que en realidad es una lectura fallida o a medias.**
+- **Una segunda pantalla del día.** Los resultados enseñan lo justo para
+  reconocer la entrada; lo demás está en su día.
+
+## Enfoques
+
+Cómo se consulta la base. El tutor eligió A.
+
+|                                      | Cómo busca                                                                                 | Base de datos                                                  | Qué cuesta                                                                                                     |
+| ------------------------------------ | ------------------------------------------------------------------------------------------ | -------------------------------------------------------------- | -------------------------------------------------------------------------------------------------------------- |
+| **A. En el móvil**                   | Se lee el diario de la ficha y se filtra con una función pura en `lib/`.                   | Sin migración y sin índice nuevo.                              | Descarga el diario al abrir el buscador: 0,15 MB hoy, medio MB más por año.                                    |
+| **B. En el servidor, sin índice**    | Una función SQL con `ilike` sobre `note` y `details->>'what'`, sin acentos con `unaccent`. | Migración con la función y la extensión.                       | Una petición por búsqueda, nada sin cobertura, y las palabras de la app («diarrea», «paseo») repetidas en SQL. |
+| **C. En el servidor, con trigramas** | Como B, con un índice GIN de `pg_trgm`.                                                    | Migración, extensión e índice sobre una expresión sin acentos. | Escrituras más caras y complejidad para un volumen que no existe.                                              |
+
+Descartada la búsqueda de texto completo (`tsvector`): corta por palabras y no
+encuentra «pic» dentro de «picart».
+
+**Por qué A.** Las palabras del tipo y de las kakas las pone la app, así que
+se buscan donde ya están. Filtra mientras se escribe y sigue funcionando sin
+cobertura una vez leído. Es lo que ya hace el buscador de tratamientos.
+
+**Cuándo pasar a B.** Cuando el diario de una ficha pase de unas 10.000 filas
+(unos cinco años al ritmo actual) o la lectura tarde más de dos segundos en el
+móvil. B se escribiría como función `security invoker`, por la lección de
+`supabase/AGENTS.md`.
+
+## Lo decidido
+
+### Dónde se entra
+
+Una fila «Buscar en el diario» en la hoja del calendario (la que baja al tocar
+la fecha del diario), arriba, sobre el mes. Abre una pantalla completa. La
+cabecera del diario no cambia. Elegido por el tutor frente a una lupa en la
+cabecera: el calendario ya es donde se va a encontrar un día.
+
+### La pantalla
+
+```
+‹ Buscar
+┌──────────────────────────────┐
+│ 🔍 vomit                     │
+└──────────────────────────────┘
+[Todos] [Paseo] [Comida] [Medicación] [Incidencia] [Tratamiento]
+
+2026 · 4
+23 nov  ⚠ Ha vuelto a vomitar
+          De nuevo líquido amarillo con…
+22 nov  ⚠ Ha vomitado
+          Era todo muy líquido, amarillo…
+14 oct  ⚠ Ha vomitado
+          …toda la cena junto la pastilla…
+```
+
+- **Un campo y chips por tipo**, con la forma de `app/treatments.tsx`. «Todos»
+  es un chip más.
+- **Una fila por entrada, la más reciente arriba**, agrupadas por año. Cada
+  cabecera de año lleva su recuento.
+- **Cada fila enseña** el día, el glifo y el color del tipo (los de `KINDS`),
+  el título (`details.what`, o la palabra del tipo si no hay) y el trozo de
+  nota donde está la coincidencia.
+- **Tocar una fila abre ese día en el diario** y cierra el buscador.
+
+### Los tratamientos también
+
+Decidido por el tutor el 21-12-2026, tras la revisión en frío. El día enseña
+los tratamientos en su sección, así que para quien busca están en el diario; y
+cuando Medicación salga del botón, un Nexgard nuevo solo existirá como
+tratamiento. Sin esto, «nexgard» encontraría los antiguos y no los nuevos.
+
+- **Se mira** en el nombre, en la nota y en la palabra del tipo
+  (`treatmentLabel`): lo mismo que mira `searchTreatments`.
+- **La fila no lleva hora**, porque `administered_on` es una fecha. Lleva el
+  glifo del tipo en ámbar y el título de `describeTreatment`, como
+  `TreatmentEntry` en el día.
+- **Tocarla abre su día en el diario**, no la hoja de Salud: el fin es
+  encontrar el día, y desde su sección se llega a Salud con un toque más.
+- **Un solo chip, «Tratamiento»**, para los tres tipos. Distinguirlos es
+  trabajo del buscador de Salud.
+
+### Qué coincide
+
+- **Por trozos, sin acentos ni mayúsculas.** `fold` sale de
+  `lib/treatments.ts` a un sitio que compartan los dos buscadores.
+- **Varias palabras: tienen que estar todas**, en cualquier orden y en
+  cualquier campo de la misma entrada. «ffj pavo» encuentra «200 FfJ Pavo + 70
+  pienso».
+- **Dónde se mira**, por entrada: `details.what`, `note`, la palabra del tipo
+  («Paseo», «Comida», «Medicación», «Incidencia») y, en un paseo, las palabras
+  de sus kakas (`STOOL_SCALE[].label`). Así «diarrea» encuentra la incidencia
+  y los paseos marcados con Diarrea.
+- **Un chip sin texto es una búsqueda válida**: todas las entradas de ese tipo.
+  Es la lista de incidencias completa que Salud no da.
+- **«Todos» sin texto no lista nada.**
+
+### Cómo se lee
+
+- Al abrir la pantalla se lee el diario entero de la ficha activa:
+  `id, kind, occurred_at, note, details`, ordenado por `occurred_at`
+  descendente, **en páginas de 1.000**. La API de Supabase de este proyecto
+  corta en 1.000 filas por petición (comprobado por el tutor en el panel el
+  21-12-2026); sin paginar, la búsqueda perdería las entradas más antiguas sin
+  decirlo.
+- El índice que ya existe, `pet_events_pet_occurred_idx (pet_id, occurred_at
+desc)`, sirve esa lectura. No hay índice nuevo.
+- Los tratamientos se leen con `treatmentsFor`, que ya trae el historial
+  entero en una petición: son unas dieciséis filas al año.
+- Se lee cada vez que se abre la pantalla. No hay caché entre aperturas.
+- **No se enseña ningún resultado hasta tener todas las páginas**: una lista a
+  medias daría mal el recuento.
+
+### Fichas compartidas y RLS
+
+- La lectura pasa por la política de lectura de `pet_events` (`0009`):
+  `pet_role(pet_id) is not null`. Todo rol con acceso vigente busca en el
+  diario; un acceso caducado no recibe filas. Ninguna política nueva.
+- Solo se busca en la ficha activa.
+- Los tratamientos pasan por su propia política: los leen dueño, tutor y
+  cuidador. A un familiar la base le devuelve cero filas, sin error, así que
+  su búsqueda simplemente no los contiene. No hay que filtrar por rol en el
+  móvil.
+- Cuando entren las enfermedades habrá que repetir la pregunta con su tabla.
+
+## Decisiones del autor
+
+No las tomó el tutor; están aquí para que las revise.
+
+- **En un mismo día, el tratamiento va antes que las entradas con hora**,
+  como en el día, donde su sección está sobre el registro.
+- **Las dos lecturas tienen que salir bien.** Si falla la de tratamientos, la
+  pantalla enseña el error y no una lista sin ellos.
+- **La paginación para en una página vacía**, avanzando por las filas
+  recibidas y no por las pedidas. Así sigue siendo correcta si alguien cambia
+  el tope de la API, que hoy vale 1.000.
+- **La lectura trae también `duration_minutes`**, y la fila de un paseo enseña
+  su duración como la enseña el día: es lo que distingue la subida al monte de
+  la vuelta a la manzana.
+- **Una fila dice por qué ha salido.** Si la coincidencia está en la nota, el
+  fragmento. Si está en las kakas de un paseo, sus palabras («Diarrea ·
+  Blanda»). Si está en el título o en el tipo, el arranque de la nota si la
+  hay. Siempre una cosa de las tres, nunca la entrada entera.
+- **Mientras se lee: el esqueleto de la lista**, con el campo y los chips ya
+  utilizables, como en Tratamientos.
+- **Lectura fallida: `ErrorNote` y un botón Reintentar debajo**, como en
+  `app/treatments.tsx`; nunca el estado vacío.
+- **Sin coincidencias:** una frase que repite lo buscado.
+- **Antes de escribir:** una línea con ejemplos de lo que se puede buscar. Ni
+  historial de búsquedas ni entradas recientes.
+- **El trozo de nota se enseña como texto llano**, sin las marcas de Markdown,
+  centrado en la primera coincidencia y en dos líneas como mucho.
+- **El chip de Medicación existe mientras el tipo exista en `KINDS`.** Su
+  final lo decide el plan de enfermedades
+  (`2026-12-21-medicacion-y-tratamientos-sin-duplicados-design.md`).
+- **Al tocar un resultado se pierde la búsqueda.** Volver a ella es abrir el
+  buscador y escribir otra vez. La lista ya dice fecha, título y fragmento,
+  que es lo que hace falta para contar.
+- **El campo recibe el foco al abrir.**
+
+## Lo que hay que respetar al construirlo
+
+- **`?day=` solo se aplica cuando su valor cambia** (`app/(tabs)/index.tsx`,
+  donde se compara con `appliedParam`), y nada lo limpia. Tocar un resultado,
+  moverse con las flechas, buscar otra vez y tocar el mismo día no haría nada.
+  El plan tiene que limpiar el parámetro una vez aplicado, como Salud limpia
+  `?treatment=`.
+- **Las palabras de cada tipo viven hoy en `KINDS`, una constante privada de
+  la ruta** que además lleva iconos y colores. La búsqueda es pura y está en
+  `lib/`, así que las palabras tienen que salir a `lib/`; iconos y colores se
+  quedan. Paseo y Comida no tienen color propio: van en el tono de la columna,
+  como en el día.
+- La función de búsqueda y la que arma el fragmento son puras, viven en `lib/`
+  y llevan tests: acentos, varias palabras, kakas, tipo, y una nota cuya
+  coincidencia está al final.
+- La lectura por páginas lleva un test que falle si deja de paginar.
+- Todo lo de `AGENTS.md` y `components/AGENTS.md`: `Text` y colores de
+  `components/ui`, `TOUCH_TARGET`, `pl-4 pr-4` en el campo, nada de
+  `@supabase/supabase-js` fuera de `lib/`, versión y entrada en `CHANGELOG.md`.
+- Los fallos nombran lo que falló («…para leer el diario»), como el resto.
+- Se comprueba en el móvil, no solo en el navegador.
+
+## Entrega y modelo de datos
+
+- **Una entrega.** Pantalla, función de búsqueda sobre entradas y
+  tratamientos, lectura paginada y la fila en la hoja del calendario.
+- **No toca el modelo de datos.** Sin migración, sin índice, sin políticas.
+
+## Lo que este documento no decide
+
+- El texto exacto de la fila del calendario, del campo, de los ejemplos y de
+  los estados.
+- La ruta de la pantalla y cómo se vuelve de ella al día.
+- Si la coincidencia se resalta dentro del fragmento.
+
+## Defecto latente encontrado de paso
+
+**El calendario pide doce meses de entradas en una sola petición, sin orden y
+sin paginar** (`eventsForMonths`, en `lib/events.ts`). Con el tope de 1.000
+filas de la API, una ficha que pase de 1.000 entradas en la ventana pierde
+marcas sin ningún error. Al ritmo actual, unas 170 filas al mes, eso llega
+hacia marzo de 2027. **Verificado el 21-12-2026:** el tutor comprobó en el
+panel de Supabase que el tope de la Data API es 1.000 filas.
+
+**No forma parte de esta entrega.** Es un arreglo aparte, con su propia
+versión. Conviene que vaya antes, porque la lectura por páginas que necesita
+es la misma que usará el buscador; si no ha ido, el plan del buscador escribe
+esa lectura y el arreglo del calendario la adopta después.

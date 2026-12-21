@@ -1,11 +1,20 @@
+import type { LucideIcon } from "lucide-react-native";
 import type { ReactNode } from "react";
 import { View, type LayoutChangeEvent } from "react-native";
 import { Text } from "./Text";
+import { colors } from "./tokens";
 
 type GroupProps = {
   children: ReactNode;
   /** Optional section heading, for a group whose purpose is not self-evident. */
   title?: string;
+  /**
+   * A glyph before the title, for a screen with several blocks: it is what
+   * lets the eye tell them apart before reading a heading. It names the
+   * block, so it lives here and not on the block's edit button, where a
+   * glyph says what the button does.
+   */
+  icon?: LucideIcon;
   className?: string;
   /** Reports the group's offset within its parent, for scroll-to-field. */
   onLayout?: (event: LayoutChangeEvent) => void;
@@ -37,6 +46,7 @@ type GroupProps = {
 export function Group({
   children,
   title,
+  icon: Icon,
   className = "mb-5",
   onLayout,
   testID,
@@ -62,9 +72,20 @@ export function Group({
           and the met-goal bar wear, so this spends no new colour — and the
           uppercase tracking keeps it from reading as a link. */}
       {title ? (
-        <Text className="mb-5 font-semibold text-xs tracking-[0.05em] text-accent uppercase">
-          {title}
-        </Text>
+        <View className="mb-5 flex-row items-center gap-2">
+          {Icon ? (
+            <View
+              accessibilityElementsHidden
+              importantForAccessibility="no-hide-descendants"
+              aria-hidden
+            >
+              <Icon size={16} strokeWidth={2} color={colors.accent} />
+            </View>
+          ) : null}
+          <Text className="font-semibold text-xs tracking-[0.05em] text-accent uppercase">
+            {title}
+          </Text>
+        </View>
       ) : null}
       {children}
     </View>

@@ -1,5 +1,6 @@
 import { useRouter } from "expo-router";
 import {
+  Activity,
   Mars,
   Pencil,
   Settings,
@@ -20,8 +21,10 @@ import {
   colors,
   DateField,
   ErrorNote,
+  FormActions,
   Group,
   LoadingScreen,
+  MealPlanSection,
   NavRow,
   PetSwitcher,
   Screen,
@@ -1102,7 +1105,11 @@ export default function Profile() {
         </Group>
       ) : null}
 
-      <Group testID="profile-group-health" title="Salud y actividad">
+      <Group
+        testID="profile-group-health"
+        title="Salud y actividad"
+        icon={Activity}
+      >
         {editing === "health" ? (
           <>
             <ChipGroup label="¿Esterilizado?">
@@ -1210,6 +1217,12 @@ export default function Profile() {
           </>
         )}
       </Group>
+
+      {/* **Its own block with its own save**, not a third section of this
+          screen's form: the plan is not a column of the pet's row, so it has
+          no part in `edit` or `dirty`. `key` gives each dog its own form, so a
+          half-typed plan cannot follow the switcher to another animal. */}
+      <MealPlanSection key={pet.id} petId={pet.id} />
 
       {/* **Always here, even with one pet** — with a single dog it is the only
           way a second one can ever exist, and hiding it until there are two
@@ -1350,7 +1363,8 @@ function EditButton({
  *
  * The primary stays disabled until the form differs from the stored row, which
  * is the same promise the button made when it was the only one on the screen:
- * it says "there is nothing to save" instead of inviting an empty write.
+ * it says "there is nothing to save" instead of inviting an empty write. The
+ * pair itself, and which side each is on, is `FormActions`'s.
  */
 function SectionActions({
   dirty,
@@ -1365,24 +1379,14 @@ function SectionActions({
   onCancel: () => void;
 }) {
   return (
-    <View className="mt-1 flex-row items-center gap-4">
-      <View className="flex-1">
-        <Button
-          testID="profile-save"
-          variant="primary"
-          label="Guardar cambios"
-          disabled={!dirty}
-          successLabel="Guardado"
-          errorLabel={errorLabel}
-          onPress={onSave}
-        />
-      </View>
-      <Button
-        testID="profile-cancel"
-        variant="link"
-        label="Cancelar"
-        onPress={onCancel}
-      />
-    </View>
+    <FormActions
+      saveTestID="profile-save"
+      cancelTestID="profile-cancel"
+      saveLabel="Guardar cambios"
+      errorLabel={errorLabel}
+      disabled={!dirty}
+      onSave={onSave}
+      onCancel={onCancel}
+    />
   );
 }
