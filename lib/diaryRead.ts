@@ -1,0 +1,45 @@
+import { allEventsFor } from "./events";
+import { myPetRole } from "./pets";
+import { cachedRead, rememberRead, type DiaryRead } from "./searchCache";
+import { treatmentsFor } from "./treatments";
+
+/**
+ * Everything the search screen searches, for one ficha: the whole diary, the
+ * treatments and this account's role (which decides whether a relative is
+ * offered the «Tratamiento» chip).
+ *
+ * **The session's read is served unless `fresh`**: reopening the screen shows
+ * the search where it was left, and a pull to refresh is what brings in what
+ * another phone wrote. A fresh read that succeeds replaces the cached one.
+ *
+ * **The three reads run together and only a whole one is kept.** The first
+ * error wins in a fixed order — diary, treatments, role — so the sentence does
+ * not depend on which request lost the race; a partial read would give a
+ * wrong count, which is worse than none.
+ */
+export async function readDiary(
+  petId: string,
+  options: { fresh?: boolean } = {},
+): Promise<{ read: DiaryRead | null; error: string | null }> {
+  if (!options.fresh) {
+    const cached = cachedRead(petId);
+    if (cached) return { read: cached, error: null };
+  }
+
+  const [diary, treatments, role] = await Promise.all([
+    allEventsFor(petId),
+    treatmentsFor(petId),
+    myPetRole(petId),
+  ]);
+  const error = diary.error ?? treatments.error ?? role.error;
+  if (error) return { read: null, error };
+
+  const read: DiaryRead = {
+    petId,
+    events: diary.events,
+    treatments: treatments.treatments,
+    role: role.role,
+  };
+  rememberRead(read);
+  return { read, error: null };
+}

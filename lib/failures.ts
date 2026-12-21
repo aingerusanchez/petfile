@@ -96,6 +96,8 @@ export const FAILURE_ACTIONS: Record<string, string> = {
   eventsForDay: "leer el día",
   eventsForMonths: "leer el calendario",
   incidentsFor: "leer los incidentes",
+  allEventsFor: "leer el diario",
+  petRole: "comprobar tu acceso",
   // The animal's file.
   getMyPet: "leer la ficha",
   listMyPets: "leer las fichas",
@@ -135,9 +137,12 @@ export const FAILURE_ACTIONS: Record<string, string> = {
  *
  * `walkAuthorNames` throws its sentence away too: a walk whose author's name
  * did not arrive is titled «Paseo», which is true, so there is nothing to tell
- * the tutor and no reader to name it to. `petRole` likewise: a role that did
- * not arrive only means the dialog offers the close, and the close itself
- * says whether it was allowed.
+ * the tutor and no reader to name it to.
+ *
+ * `petRole` used to be here, when only the shared-walk dialog read the role
+ * and threw its sentence away. The search screen reads it with the diary and
+ * shows its failure like the other two, so it is named now; the dialog still
+ * discards it.
  */
 export const UNNAMED_FAILURES = [
   "getSession",
@@ -145,7 +150,6 @@ export const UNNAMED_FAILURES = [
   "pickPetPhoto",
   "cropToSquare",
   "walkAuthorNames",
-  "petRole",
 ] as const;
 
 /**

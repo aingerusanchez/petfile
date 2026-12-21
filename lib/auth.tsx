@@ -11,6 +11,7 @@ import {
 } from "react";
 import { Platform } from "react-native";
 import { describeFailure, withTimeout } from "./failures";
+import { forgetReads, rememberSearch } from "./searchCache";
 import { supabase } from "./supabase";
 
 /**
@@ -84,6 +85,19 @@ export function accountFromSession(session: Session | null): Account {
   };
 }
 
+/**
+ * Ends the session and, once it has ended, forgets what the search screen
+ * read and typed — so another account on the same phone never sees either.
+ * A refused sign-out keeps them: the account is still the one signed in.
+ */
+export async function signOut(): Promise<boolean> {
+  const { error } = await supabase.auth.signOut();
+  if (error) return false;
+  forgetReads();
+  rememberSearch({ text: "", kind: null });
+  return true;
+}
+
 type AuthValue = {
   session: Session | null;
   loading: boolean;
@@ -155,10 +169,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
         return sessionFromCallbackUrl(result.url);
       },
       completeSignIn: sessionFromCallbackUrl,
-      signOut: async () => {
-        const { error } = await supabase.auth.signOut();
-        return !error;
-      },
+      signOut,
     }),
     [session, loading],
   );

@@ -1,6 +1,7 @@
 import type { Database } from "./database.types";
 import { MONTHS_ES_SHORT, parseISO, toISO } from "./dates";
 import { describeFailure, withTimeout } from "./failures";
+import { forgetReads } from "./searchCache";
 import { supabase } from "./supabase";
 import { fold } from "./text";
 
@@ -509,7 +510,9 @@ export async function logTreatment(
 
   try {
     const { error } = await withTimeout(query, "logTreatment");
-    return { error: error ? describeFailure(error, "logTreatment") : null };
+    if (error) return { error: describeFailure(error, "logTreatment") };
+    forgetReads();
+    return { error: null };
   } catch (cause) {
     return { error: describeFailure(cause, "logTreatment") };
   }
@@ -545,7 +548,9 @@ export async function updateTreatment(
 
   try {
     const { error } = await withTimeout(query, "updateTreatment");
-    return { error: error ? describeFailure(error, "updateTreatment") : null };
+    if (error) return { error: describeFailure(error, "updateTreatment") };
+    forgetReads();
+    return { error: null };
   } catch (cause) {
     return { error: describeFailure(cause, "updateTreatment") };
   }
@@ -584,7 +589,9 @@ export async function deleteTreatment(
 
   try {
     const { error } = await withTimeout(query, "deleteTreatment");
-    return { error: error ? describeFailure(error, "deleteTreatment") : null };
+    if (error) return { error: describeFailure(error, "deleteTreatment") };
+    forgetReads();
+    return { error: null };
   } catch (cause) {
     return { error: describeFailure(cause, "deleteTreatment") };
   }

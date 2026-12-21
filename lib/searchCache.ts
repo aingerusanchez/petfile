@@ -1,0 +1,51 @@
+import type { PetEventRow } from "./events";
+import type { SearchQuery } from "./search";
+import type { PetTreatmentRow } from "./treatments";
+
+/**
+ * What the search screen read for one ficha, held until the app closes.
+ *
+ * **No imports but types**, because every writer of `pet_events` and
+ * `pet_treatments` calls `forgetReads()`, and a value import from any of them
+ * would close a cycle. `import type` leaves nothing behind at runtime.
+ *
+ * **Any write from this phone to what is searched forgets every read**, not
+ * just its ficha's: `deleteEvent(id)` does not know which ficha the row was
+ * on, and reading again is one request a page, while a result that is not
+ * found when it was just written is the anti-goal the spec names. Meal marks
+ * live in another table that is not searched, so they forget nothing. What
+ * another phone writes appears on a pull to refresh (`fresh`).
+ */
+export type DiaryRead = {
+  petId: string;
+  events: PetEventRow[];
+  treatments: PetTreatmentRow[];
+  /** `pet_role`'s answer; null is a lapsed access, not a failure. */
+  role: string | null;
+};
+
+const reads = new Map<string, DiaryRead>();
+
+const EMPTY_SEARCH: SearchQuery = { text: "", kind: null };
+let search: SearchQuery = EMPTY_SEARCH;
+
+export function cachedRead(petId: string): DiaryRead | null {
+  return reads.get(petId) ?? null;
+}
+
+export function rememberRead(read: DiaryRead): void {
+  reads.set(read.petId, read);
+}
+
+export function forgetReads(): void {
+  reads.clear();
+}
+
+/** The text and chip the screen was left with, so reopening it restores them. */
+export function lastSearch(): SearchQuery {
+  return search;
+}
+
+export function rememberSearch(query: SearchQuery): void {
+  search = query;
+}
