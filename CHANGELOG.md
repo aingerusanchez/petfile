@@ -18,6 +18,24 @@ Las versiones 0.3.0 y 0.4.x se anotan **en retrospectiva**: ese trabajo entró a
 `main` en un solo merge, antes de que este fichero existiera. De 0.5.0 en
 adelante cada entrada corresponde a lo que se construyó bajo ese número.
 
+## [v0.36.0] — 2026-12-21
+
+### Cambiado
+
+- **Terminar el paseo de otro también pregunta.** Con el paseo de Laura ya en
+  pantalla, el botón dice «Terminar paseo», y un toque lo cortaba sin
+  preguntar: bastaba un roce con Laura todavía en la calle. Ahora sale el
+  mismo diálogo —«Laura está paseando a Loki desde las 14:08»— con
+  «Terminarlo» o «Déjalo». Tus propios paseos se siguen parando con un toque.
+
+### Corregido
+
+- **Un cuidador ya no «termina» un paseo ajeno que en realidad sigue
+  abierto.** La base de datos no le deja cerrarlo, pero tampoco daba error:
+  la app lo quitaba de la pantalla, sumaba sus minutos y en la siguiente
+  lectura volvía a aparecer en marcha. Ahora el diálogo le dice quién está
+  paseando y que solo quien lo empezó o un tutor puede terminarlo.
+
 ## [v0.35.0] — 2026-12-21
 
 ### Añadido
