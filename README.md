@@ -213,7 +213,7 @@ lib/                      → lógica de dominio y acceso a datos
   changelog.generated.ts  → `CHANGELOG.md` hecho módulo por `scripts/changelog.mjs`; no se edita
   database.types.ts       → los tipos del esquema, generados por `supabase gen types`; se regenera, no se parchea
 supabase/migrations/      → esquema Postgres, RLS, funciones RPC
-supabase/AGENTS.md        → notas para agentes: el modelo de reparto, las políticas de Storage y la historia de `0007`–`0013`
+supabase/AGENTS.md        → notas para agentes: el modelo de reparto, las políticas de Storage y la historia de `0007`–`0015`
 e2e/                       → specs de Playwright + helpers de sign-in
 e2e/AGENTS.md              → notas para agentes: cómo se escriben los specs, por qué hay los workers que hay y cada fallo intermitente medido
 ```
@@ -239,7 +239,11 @@ El modelo de datos en Postgres no tiene concepto de "household": `pets` pertenec
 - **Diecinueve políticas preguntan qué nivel, no si eres miembro.** `0009` reescribe las quince de las cuatro tablas de `public` que cuelgan de una mascota —`pets`, `pet_events`, `pet_weights` y `pet_treatments`— y las cuatro de `storage.objects`. (La quinta tabla, `pet_owners`, tiene una sola política de lectura, y quien la amplía es `0008`.) La matriz completa está en la cabecera de esa migración, y su origen en la §1 de [`docs/specs/2026-10-26-compartir-la-ficha-design.md`](docs/specs/2026-10-26-compartir-la-ficha-design.md).
 - **Quién apuntó cada entrada deja de poder declararse.** `0010` añade tres disparadores `before insert or update`: el autor se observa al insertar y se conserva al editar. Es lo que hace que «un cuidador corrige lo suyo, y solo lo suyo» sea una regla y no una esperanza.
 
-**Todavía no hay pantalla.** Ni `app/`, ni `components/`, ni `lib/` leen `role` ni `expires_at`; las invitaciones, el canje y la lista de accesos son de la fase siguiente. Lo que está montado es el servidor, y quien lo prueba es `e2e/sharing-policies.spec.ts` con las cuentas invitadas. Un apunte para quien siga: **`lib/database.types.ts` se regenera, no se parchea a mano** —lee el esquema vivo—. Su cabecera dice contra qué está generado: el esquema del 05-11-2026, con las migraciones `0001` a `0013` aplicadas, así que hoy está al día; la misma cabecera trae el comando y avisa de que hay que volver a pegarla, porque el generador reemplaza el fichero entero.
+**Todavía no hay pantalla de compartir.** Ni `app/`, ni `components/`, ni `lib/` leen `role` ni `expires_at`; las invitaciones, el canje y la lista de accesos son de la fase siguiente. Lo que está montado es el servidor, y quien lo prueba es `e2e/sharing-policies.spec.ts` con las cuentas invitadas.
+
+**Lo único del reparto que ya se ve es quién da cada paseo** (v0.34.0). `0015_walk_author_names.sql` añade `walk_author_names(pet_id)`, una función `security definer` que devuelve el **nombre de pila** de cada autor de un paseo de esa ficha, y solo a quien tiene acceso a ella; a cualquier otro le devuelve cero filas, lo mismo que una ficha sin paseos, así que no sirve para saber si una ficha existe. Lee `profiles` —legible solo por su dueño— y, si ahí no hay nombre, el que Google dejó en `auth.users`, sin ampliar ninguna política. El diario titula el paseo «De paseo con Mikel» o «Paseo con Mikel» (`lib/authors.ts`).
+
+Un apunte para quien siga: **`lib/database.types.ts` se regenera, no se parchea a mano** —lee el esquema vivo—. Su cabecera dice contra qué está generado: el esquema del 05-11-2026, con las migraciones `0001` a `0013` aplicadas, **más un parche a mano para `walk_author_names` (`0015`)**, que la próxima regeneración debería reproducir; la misma cabecera trae el comando y avisa de que hay que volver a pegarla, porque el generador reemplaza el fichero entero.
 
 ## Compilación de producción
 

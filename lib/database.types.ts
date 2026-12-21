@@ -39,6 +39,12 @@
 // every patch and corrected exactly one thing: `pets.Insert.sex` is
 // **optional**, not required. Nobody had noticed because pet creation goes
 // through the `create_pet_with_owner` RPC rather than a direct insert.
+//
+// **Patched by hand once since, on 2026-12-21:** `walk_author_names` (0015)
+// was written into `Functions` without the CLI, because regenerating needs a
+// Supabase login the branch did not have. It is the shape a generated
+// `returns table (user_id uuid, name text)` takes; the next regeneration
+// should reproduce it and this paragraph can go.
 
 export type Json =
   | string
@@ -382,6 +388,10 @@ export type Database = {
       revoke_pet_access: {
         Args: { p_pet_id: string; p_user_id: string };
         Returns: undefined;
+      };
+      walk_author_names: {
+        Args: { p_pet_id: string };
+        Returns: { name: string; user_id: string }[];
       };
     };
     Enums: {

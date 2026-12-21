@@ -83,6 +83,7 @@ import {
 import { barProgress, barStateAt } from "../../lib/goalbar";
 import { useActivePet } from "../../lib/pet";
 import { getMyPet, type PetRow } from "../../lib/pets";
+import { useWalkAuthorNames, walkTitle } from "../../lib/authors";
 import {
   describeTreatment,
   treatmentsFor,
@@ -1581,6 +1582,11 @@ export default function Home() {
     (log.petId !== null && log.petId !== petId);
   const events = loading ? NO_EVENTS : log.events;
   const carried = loading ? NO_EVENTS : log.carried;
+  // Who walked him, by first name: read once per ficha and again only when
+  // an author nobody has asked about appears. Keyed by the pet the rows
+  // belong to, not the one being loaded, so the two never disagree.
+  // See `lib/authors.ts`.
+  const walkers = useWalkAuthorNames(loading ? null : log.petId, events);
   /** Not fatal: the header, the goal and the actions all still work. */
   const logError = loading ? null : log.error;
   /**
@@ -2465,6 +2471,7 @@ export default function Home() {
               event={event}
               running={event.id === runningWalk?.id}
               pending={pendingById.get(event.id) ?? null}
+              walkers={walkers}
               onPress={() =>
                 setEditing({ kind: event.kind as EventKind, event })
               }
@@ -2740,9 +2747,16 @@ function Entry({
   onPress,
   running = false,
   pending = null,
+  walkers,
 }: {
   event: PetEventRow;
   onPress: () => void;
+  /**
+   * First names by author id. **A walk is titled after whoever logged it**,
+   * «De paseo con Mikel» while it runs and «Paseo con Mikel» after, for every
+   * reader; with no name it stays «Paseo». See `walkTitle`.
+   */
+  walkers: Readonly<Record<string, string>>;
   /** The walk this device has open: no length yet, and it is still going. */
   running?: boolean;
   /**
@@ -2778,6 +2792,7 @@ function Entry({
       : spec?.describe(event, settings.durationFormat);
   const stools = readStools(event.details);
   const Icon = spec?.icon;
+  const title = walkTitle(event, walkers, running) ?? spec?.label ?? event.kind;
 
   return (
     <Pressable
@@ -2790,7 +2805,7 @@ function Entry({
       // naming the thing it is about. Said after the walk's own facts, it
       // reads as what it is: a note about this record.
       accessibilityLabel={[
-        spec?.label ?? event.kind,
+        title,
         time,
         described,
         describeStools(stools),
@@ -2877,8 +2892,13 @@ function Entry({
               <CloudOff size={16} strokeWidth={2} color={colors.warning} />
             </Animated.View>
           ) : null}
-          <Text className="shrink font-semibold text-text-primary">
-            {spec?.label ?? event.kind}
+          {/* **Not `home-entry-…`**: the suite counts rows by that prefix, and
+              a title inside the row carrying it counted every row twice. */}
+          <Text
+            testID={`log-title-${event.id}`}
+            className="shrink font-semibold text-text-primary"
+          >
+            {title}
           </Text>
         </View>
         {described ? (
