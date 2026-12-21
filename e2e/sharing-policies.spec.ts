@@ -2204,6 +2204,47 @@ test.describe("las comidas — quién lee y quién marca", () => {
     expect(slots.data?.map((slot) => slot.name)).toEqual(["Comida"]);
   });
 
+  // `0017`. Until it, the rule «una dieta empieza hoy» lived in
+  // `save_meal_plan` alone and the table took whatever date it was handed.
+  // **Only the two refusals that can be staged are here:** a plan older than
+  // the window cannot be created to try editing or deleting it — which is the
+  // point — so those two policies, and the three on the slots, are asserted
+  // by the migration's own block and not from outside.
+  test("ni quien abrió la ficha fecha una dieta en el pasado, saltándose la función", async () => {
+    const { owner, petId } = await stage(null);
+    const monthAgo = localDayKey(new Date(Date.now() - 30 * 24 * 3600 * 1000));
+
+    const backdated = await owner.client.from("pet_meal_plans").insert({
+      pet_id: petId,
+      starts_on: monthAgo,
+      kind: "kibble",
+      kibble_grams: 300,
+    });
+    expect(backdated.error?.code).toBe(REFUSED);
+
+    // Ni llevándose al pasado la de hoy.
+    const moved = await owner.client
+      .from("pet_meal_plans")
+      .update({ starts_on: monthAgo })
+      .eq("pet_id", petId);
+    expect(moved.error?.code).toBe(REFUSED);
+
+    // El control: la de hoy sí se corrige en la tabla, así que lo rechazado
+    // arriba es la fecha y no la escritura.
+    const corrected = await owner.client
+      .from("pet_meal_plans")
+      .update({ kibble_grams: 150 })
+      .eq("pet_id", petId);
+    expect(corrected.error).toBeNull();
+
+    const plans = await owner.client
+      .from("pet_meal_plans")
+      .select("starts_on, kibble_grams")
+      .eq("pet_id", petId);
+    expect(plans.error).toBeNull();
+    expect(plans.data).toEqual([{ starts_on: today, kibble_grams: 150 }]);
+  });
+
   test("una toma se marca una vez, y «no ha comido» dice por qué", async () => {
     const { owner, petId } = await stage(null);
 
