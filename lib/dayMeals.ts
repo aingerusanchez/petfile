@@ -1,5 +1,5 @@
 import { useFocusEffect } from "expo-router";
-import { useCallback, useEffect, useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 import { dayKey } from "./events";
 import {
   canUntick,
@@ -83,7 +83,9 @@ export function useDayMeals({
    * another day; emptied whenever the marks are read again, which is what
    * every press ends in.
    */
-  const [pressed, setPressed] = useState<Record<string, "on" | "off">>({});
+  const [pressed, setPressed] = useState<Record<string, Press>>({});
+  /** How many reads of the marks have been sent: what orders a press against one. */
+  const issued = useRef(0);
 
   const readPlans = useCallback(
     async (isCancelled: () => boolean) => {
@@ -129,10 +131,15 @@ export function useDayMeals({
   useEffect(() => {
     if (!petId || !expecting) return;
     let cancelled = false;
+    const seq = ++issued.current;
     void mealMarksFor(petId, key).then(({ marks, error }) => {
       if (cancelled) return;
       setMarksRead({ petId, day: key, marks, error });
-      setPressed({});
+      // Only the presses the server had answered before this read left: it
+      // is the first one that can show them. Emptying the lot took a second
+      // press, on another meal and still on its way, back to an empty circle
+      // — and a third tap then marked that meal twice.
+      setPressed((held) => settledBefore(held, seq));
       setNow(new Date());
     });
     return () => {
@@ -156,7 +163,10 @@ export function useDayMeals({
       // A press still on its way owns the circle: a second one would race it
       // to the server and could land the meal on the answer nobody meant.
       if (pressed[press]) return "done" as const;
-      setPressed((held) => ({ ...held, [press]: mark ? "off" : "on" }));
+      setPressed((held) => ({
+        ...held,
+        [press]: { to: mark ? "off" : "on", settledAt: null },
+      }));
 
       const { error } = mark
         ? await deleteMealMark(mark.id, petId)
@@ -171,6 +181,12 @@ export function useDayMeals({
       }
       // A conflict lands here too: the other phone answered first, and the
       // read below shows what it said.
+      const settledAt = issued.current;
+      setPressed((held) =>
+        held[press]
+          ? { ...held, [press]: { ...held[press], settledAt } }
+          : held,
+      );
       setMarksAsked((n) => n + 1);
       return "done" as const;
     },
@@ -189,7 +205,7 @@ export function useDayMeals({
   else if (marks.error) tomas = [];
   else {
     tomas = dayTomas(planOn(plans, key), marks.marks).map((toma) => {
-      const was = pressed[`${petId}|${key}|${toma.slot}`];
+      const was = pressed[`${petId}|${key}|${toma.slot}`]?.to;
       if (!was) return toma;
       if (was === "on" && !toma.mark) {
         return { ...toma, mark: pressedMark(petId, key, toma), pending: true };
@@ -209,6 +225,26 @@ export function useDayMeals({
     rereadMarks,
     tick,
   };
+}
+
+/**
+ * A press on a circle, from the tap until a read of the marks can show it.
+ *
+ * `settledAt` is how many reads had been sent when the server answered the
+ * write; any read sent after that one has the answer in it.
+ */
+type Press = { to: "on" | "off"; settledAt: number | null };
+
+/** The presses a read numbered `seq` cannot yet vouch for. */
+export function settledBefore(
+  held: Record<string, Press>,
+  seq: number,
+): Record<string, Press> {
+  return Object.fromEntries(
+    Object.entries(held).filter(
+      ([, press]) => press.settledAt === null || press.settledAt >= seq,
+    ),
+  );
 }
 
 /** A bare «sí», standing in until the marks are read again. */
