@@ -1,4 +1,4 @@
-import { Pencil, UtensilsCrossed } from "lucide-react-native";
+import { Info, Pencil, UtensilsCrossed } from "lucide-react-native";
 import { useCallback, useEffect, useState } from "react";
 import { View } from "react-native";
 import { formatClock, parseClock } from "../../lib/clock";
@@ -29,6 +29,7 @@ import { FieldLabel } from "./FieldLabel";
 import { Group } from "./Group";
 import { Segmented } from "./Segmented";
 import { Text } from "./Text";
+import { colors } from "./tokens";
 import { TextField } from "./TextField";
 import { TimePicker } from "./TimePicker";
 import { useToast } from "./ToastProvider";
@@ -328,15 +329,33 @@ export function MealPlanSection({ petId }: { petId: string }) {
           </View>
         ))}
 
-        {/* Two sentences, a line each. Run together they broke where the
-            width ran out and left «días anteriores no cambian.» alone under
-            a full line. `text-balance` evens it on the web; the native
-            compiler drops it (see AvatarEditor), so the break is written. */}
-        <Text className="-mt-1 mb-5 text-xs text-balance text-text-tertiary">
-          {
-            "La hora solo ordena la toma en el diario.\nLa dieta empieza hoy: los días anteriores no\u00A0cambian."
-          }
+        <Text className="-mt-1 mb-3 text-xs text-text-tertiary">
+          La hora solo ordena la toma en el diario.
         </Text>
+
+        {/* **The one thing here that is not about the field above it.** A
+            diet counts from today: the days already written keep the diet
+            they had, or none. It read as the second half of the hint about
+            the hour and nobody stopped on it, so it stands apart with the
+            mark Ajustes uses for a note, one step brighter than a hint. Grey
+            and not amber: amber is medication, here and on the calendar. The
+            glyph is hidden from a reader — the sentence carries the meaning. */}
+        <View className="mb-5 flex-row items-start gap-2">
+          <View
+            className="pt-[2px]"
+            accessibilityElementsHidden
+            importantForAccessibility="no-hide-descendants"
+            aria-hidden
+          >
+            <Info size={14} color={colors.textSecondary} />
+          </View>
+          <Text
+            testID="meal-plan-from-today"
+            className="flex-1 text-xs text-balance text-text-secondary"
+          >
+            {"La dieta empieza hoy: los días anteriores no\u00A0cambian."}
+          </Text>
+        </View>
 
         <FormActions
           saveTestID="meal-plan-save"
