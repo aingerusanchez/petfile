@@ -41,6 +41,7 @@ export { ToastProvider, useToast } from "./ToastProvider";
 export { SuggestField } from "./SuggestField";
 export { Text } from "./Text";
 export { TimePicker } from "./TimePicker";
+export { EVENT_ICONS } from "./eventIcons";
 export { TREATMENT_ICONS } from "./treatmentIcons";
 export { TreatmentSheet } from "./TreatmentSheet";
 export { WeightLine } from "./WeightLine";

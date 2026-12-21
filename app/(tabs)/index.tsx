@@ -6,10 +6,6 @@ import {
   ChevronLeft,
   ChevronRight,
   CloudOff,
-  Footprints,
-  Pill,
-  TriangleAlert,
-  UtensilsCrossed,
   type LucideIcon,
 } from "lucide-react-native";
 import { useCallback, useEffect, useRef, useState } from "react";
@@ -19,6 +15,7 @@ import {
   Button,
   colors,
   ErrorNote,
+  EVENT_ICONS,
   Fab,
   FAB_CLEARANCE,
   GoalBlock,
@@ -68,6 +65,7 @@ import {
   closeWalk,
   dayBounds,
   endWithinDay,
+  EVENT_KIND_LABELS,
   eventsForDay,
   eventsForMonths,
   formatTimeOfDay,
@@ -176,38 +174,38 @@ const KINDS: Record<
   }
 > = {
   walk: {
-    label: "Paseo",
+    label: EVENT_KIND_LABELS.walk,
     action: "Añadir paseo",
     editAction: "Editar paseo",
-    icon: Footprints,
+    icon: EVENT_ICONS.walk.icon,
     describe: (event, format) =>
       event.duration_minutes
         ? formatDuration(event.duration_minutes, format)
         : null,
   },
   meal: {
-    label: "Comida",
+    label: EVENT_KIND_LABELS.meal,
     action: "Añadir comida",
     editAction: "Editar comida",
-    icon: UtensilsCrossed,
+    icon: EVENT_ICONS.meal.icon,
     field: { label: "Qué ha comido", placeholder: "Pienso" },
     describe: (event) => eventDetail(event, "what"),
   },
   medication: {
-    label: "Medicación",
+    label: EVENT_KIND_LABELS.medication,
     action: "Añadir medicación",
     editAction: "Editar medicación",
-    icon: Pill,
-    tone: colors.warning,
+    icon: EVENT_ICONS.medication.icon,
+    tone: EVENT_ICONS.medication.tone,
     field: { label: "Qué le has dado", placeholder: "Apoquel, media" },
     describe: (event) => eventDetail(event, "what"),
   },
   incident: {
-    label: "Incidencia",
+    label: EVENT_KIND_LABELS.incident,
     action: "Añadir incidencia",
     editAction: "Editar incidencia",
-    icon: TriangleAlert,
-    tone: colors.error,
+    icon: EVENT_ICONS.incident.icon,
+    tone: EVENT_ICONS.incident.tone,
     field: { label: "Qué ha pasado", placeholder: "Cojea de la pata derecha" },
     describe: (event) => eventDetail(event, "what"),
   },

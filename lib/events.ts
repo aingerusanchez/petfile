@@ -27,6 +27,14 @@ export type PetEventRow = Database["public"]["Tables"]["pet_events"]["Row"];
 
 export type EventKind = "walk" | "meal" | "medication" | "incident";
 
+/** The word for each kind, as the diary and the search both say it. */
+export const EVENT_KIND_LABELS: Record<EventKind, string> = {
+  walk: "Paseo",
+  meal: "Comida",
+  medication: "Medicación",
+  incident: "Incidencia",
+};
+
 export type NewEvent = {
   kind: EventKind;
   /** When it happened, which is rarely when it is logged. */
