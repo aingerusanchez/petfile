@@ -2,6 +2,7 @@ import type { Database } from "./database.types";
 import { MONTHS_ES_SHORT, parseISO, toISO } from "./dates";
 import { describeFailure, withTimeout } from "./failures";
 import { supabase } from "./supabase";
+import { fold } from "./text";
 
 /**
  * Vaccines, deworming and antiparasitics — and when the next one is due.
@@ -303,21 +304,6 @@ export function pending(rows: PetTreatmentRow[]): PetTreatmentRow[] {
   return [...latest.values()]
     .filter((row) => row.next_due_on !== null)
     .sort((a, b) => (a.next_due_on ?? "").localeCompare(b.next_due_on ?? ""));
-}
-
-/**
- * Text without its accents or its case, for matching what somebody typed.
- *
- * **Spanish makes this necessary rather than nice.** A tutor hunting for the
- * deworming types "desparasitacion" on a phone keyboard that did not offer the
- * accent, and an exact match would tell them the word does not appear in a
- * list where it appears eleven times.
- */
-function fold(text: string): string {
-  return text
-    .normalize("NFD")
-    .replace(/\p{Diacritic}/gu, "")
-    .toLocaleLowerCase("es");
 }
 
 /**
