@@ -18,6 +18,22 @@ Las versiones 0.3.0 y 0.4.x se anotan **en retrospectiva**: ese trabajo entró a
 `main` en un solo merge, antes de que este fichero existiera. De 0.5.0 en
 adelante cada entrada corresponde a lo que se construyó bajo ese número.
 
+## [v0.38.2] — 2026-12-21
+
+### Corregido
+
+- **El calendario ya no pierde marcas cuando la ficha pasa de 1.000 entradas
+  en el último año.** Para pintar sus puntos el calendario pide de una vez los
+  doce meses de entradas del diario, y la API de Supabase de este proyecto
+  corta cualquier respuesta en 1.000 filas sin devolver ningún error: lo que
+  pasa de ahí simplemente no llega. Con unas 170 entradas al mes, una ficha
+  llegaría a ese tope hacia marzo de 2027, y desde entonces los días más
+  antiguos de la ventana se verían vacíos aunque tuvieran paseos, comidas o
+  notas, sin que nada avisara de que faltaban. Ahora la ventana se lee por
+  páginas de 1.000, en un orden total (fecha y, para desempatar, el
+  identificador), de modo que ninguna entrada se salta ni se repite entre
+  páginas, y se sigue pidiendo hasta que una página llega vacía.
+
 ## [v0.38.1] — 2026-12-21
 
 ### Corregido
