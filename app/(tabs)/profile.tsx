@@ -22,6 +22,7 @@ import {
   ErrorNote,
   Group,
   LoadingScreen,
+  MealPlanSection,
   NavRow,
   PetSwitcher,
   Screen,
@@ -1210,6 +1211,12 @@ export default function Profile() {
           </>
         )}
       </Group>
+
+      {/* **Its own block with its own save**, not a third section of this
+          screen's form: the plan is not a column of the pet's row, so it has
+          no part in `edit` or `dirty`. `key` gives each dog its own form, so a
+          half-typed plan cannot follow the switcher to another animal. */}
+      <MealPlanSection key={pet.id} petId={pet.id} />
 
       {/* **Always here, even with one pet** — with a single dog it is the only
           way a second one can ever exist, and hiding it until there are two
