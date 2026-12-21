@@ -1,7 +1,7 @@
 # Las comidas, por tomas — diseño
 
 Estado: acordado el 21-12-2026, en conversación con el tutor, y revisado ese
-mismo día sobre dos maquetas. Sin plan todavía.
+mismo día sobre tres maquetas. Plan: `docs/plans/2026-12-21-comidas-por-tomas.md`.
 
 Empezó como un análisis: seguir apuntando comidas como hasta ahora o pasar a
 una lista de checks. La conclusión es pasar a los checks, y este documento es
@@ -275,8 +275,10 @@ filas de `pet_events`, y el tutor la confirmó el 21-12-2026.
 - **Políticas de la pauta:** la lee cualquier rol con acceso vigente (el
   diario la necesita para pintar las tomas) y la escriben dueño y tutor, como
   la ficha.
-- **La siguiente migración se numera `0014`.** No tiene nada que ver con la
-  `0014` que se escribió y se quitó el 16-12-2026 (`supabase/AGENTS.md`).
+- **La migración es `0016_meal_plans.sql`.** El `0014` sigue vacío a
+  propósito: `AGENTS.md` dice que no lo hay, por la que se escribió y se quitó
+  el 16-12-2026, y reutilizar el número obligaba a matizar esa regla en tres
+  documentos. `0016` es además el orden en que se escribió.
 
 ### La pauta en el tiempo
 
