@@ -24,6 +24,8 @@ import {
 import { mealsReady } from "./sharing";
 
 const RATION = "200 g FfJ + 70 g SP salmón";
+/** As the row shows it: one food a line, which a text match reads as a space. */
+const RATION_SHOWN = "200 g FfJ 70 g SP salmón";
 const EARLY_AND_LATE = [
   { name: "Desayuno", at: "00:00" },
   { name: "Cena", at: "23:59" },
@@ -128,16 +130,19 @@ test("shows the plan's meals on an empty day and nothing on a day before it", as
   // A day with a plan is not an empty day: it has a check per meal.
   await expect(page.getByTestId("home-log")).toBeVisible();
   await expect(page.getByTestId("home-empty")).toHaveCount(0);
-  await expect(page.getByTestId("home-toma-title-1")).toHaveText("Desayuno");
-  await expect(page.getByTestId("home-toma-title-2")).toHaveText("Cena");
   await expect(check(page, 1)).toHaveAttribute("aria-checked", "false");
 
-  // More than an hour past its own, a meal nobody answered for says so; one
-  // whose hour has not come says only what goes in the bowl.
-  await expect(page.getByTestId("home-toma-says-1")).toHaveText(
-    `Sin confirmar · ${RATION}`,
+  // More than an hour past its own, a meal nobody answered for says so beside
+  // its name, and its circle asks; one whose hour has not come is only named.
+  // Under both, what goes in the bowl, with no state in its line.
+  await expect(page.getByTestId("home-toma-title-1")).toHaveText(
+    "Desayuno (sin confirmar)",
   );
-  await expect(page.getByTestId("home-toma-says-2")).toHaveText(RATION);
+  await expect(check(page, 1)).toHaveAccessibleName("Desayuno, Sin confirmar");
+  await expect(page.getByTestId("home-toma-title-2")).toHaveText("Cena");
+  await expect(check(page, 2)).toHaveAccessibleName("Cena, Sin marcar");
+  await expect(page.getByTestId("home-toma-says-1")).toHaveText(RATION_SHOWN);
+  await expect(page.getByTestId("home-toma-says-2")).toHaveText(RATION_SHOWN);
 
   // The plan started today, so yesterday expects nothing — and today's meals
   // do not ride along under yesterday's header.
@@ -159,7 +164,7 @@ test("confirms a meal with one tap and takes it back with another", async ({
   await check(page, 1).click();
   await expect(check(page, 1)).toHaveAttribute("aria-checked", "true");
   // A confirmed meal needs no words: the ration, and no «Ha comido».
-  await expect(page.getByTestId("home-toma-says-1")).toHaveText(RATION);
+  await expect(page.getByTestId("home-toma-says-1")).toHaveText(RATION_SHOWN);
   await expect
     .poll(() => marksToday(petId))
     .toEqual([
@@ -180,6 +185,17 @@ test("confirms a meal with one tap and takes it back with another", async ({
   await check(page, 1).click();
   await expect(check(page, 1)).toHaveAttribute("aria-checked", "false");
   await expect.poll(() => marksToday(petId)).toEqual([]);
+
+  // And straight after one another, with no reload in between: the circle
+  // answers for itself and never opens the sheet over a bare «sí».
+  await check(page, 2).click();
+  await expect(check(page, 2)).toHaveAttribute("aria-checked", "true");
+  // The circle is drawn ticked before the server answers, and does not take
+  // a second press until it has.
+  await expect(check(page, 2)).not.toHaveAttribute("aria-busy", "true");
+  await check(page, 2).click();
+  await expect.poll(() => marksToday(petId)).toEqual([]);
+  await expect(page.getByTestId("toma-sheet")).toHaveCount(0);
 });
 
 test("puts each meal among the day's entries by its hour", async ({ page }) => {
@@ -237,7 +253,11 @@ test("asks why before saving «no ha comido», and says it on the row", async ({
   await page.getByTestId("toma-save").click();
 
   await expect(page.getByTestId("toma-sheet")).toBeHidden();
-  await expect(page.getByTestId("home-toma-says-2")).toHaveText("No ha comido");
+  await expect(page.getByTestId("home-toma-title-2")).toHaveText(
+    "Cena (no ha comido)",
+  );
+  // The note stands where the ration was.
+  await expect(page.getByTestId("home-toma-says-2")).toHaveCount(0);
   await expect(page.getByTestId("home-toma-row-2")).toContainText(
     "Ha vomitado después del paseo",
   );
@@ -273,16 +293,18 @@ test("says «ha comido poco» with the ration, or with the note in its place", a
   await page.getByTestId("home-toma-row-2").click();
   await page.getByTestId("toma-status-partial").click();
   await page.getByTestId("toma-save").click();
-  await expect(page.getByTestId("home-toma-says-2")).toHaveText(
-    `Ha comido poco · ${RATION}`,
+  await expect(page.getByTestId("home-toma-title-2")).toHaveText(
+    "Cena (ha comido poco)",
   );
+  await expect(page.getByTestId("home-toma-says-2")).toHaveText(RATION_SHOWN);
 
   await page.getByTestId("home-toma-row-2").click();
   await page.getByTestId("toma-note").fill("Dos bocados");
   await page.getByTestId("toma-save").click();
-  await expect(page.getByTestId("home-toma-says-2")).toHaveText(
-    "Ha comido poco",
+  await expect(page.getByTestId("home-toma-title-2")).toHaveText(
+    "Cena (ha comido poco)",
   );
+  await expect(page.getByTestId("home-toma-says-2")).toHaveCount(0);
   await expect(page.getByTestId("home-toma-row-2")).toContainText(
     "Dos bocados",
   );

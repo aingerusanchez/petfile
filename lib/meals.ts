@@ -60,6 +60,11 @@ export type Toma = {
   /** The diet of the plan in force that day; null for a meal the plan lost. */
   kind: MealKind | null;
   mark: MealMarkRow | null;
+  /**
+   * A press on its circle is still on its way to the server. Only the diary's
+   * hook sets it: the row is drawn as answered already, and waits.
+   */
+  pending?: boolean;
 };
 
 /** Matches the tables' CHECK constraints. */
@@ -84,6 +89,9 @@ export const MEAL_STATUS_LABELS: Record<MealStatus, string> = {
   partial: "Ha comido poco",
   skipped: "No ha comido",
 };
+
+/** A meal past its hour that nobody has answered for. */
+export const MEAL_UNCONFIRMED = "Sin confirmar";
 
 /** The sheet's, under «¿Ha comido?»: three long labels do not fit a row. */
 export const MEAL_STATUS_SHORT: Record<MealStatus, string> = {
@@ -224,43 +232,70 @@ export function mergeLog(events: PetEventRow[], tomas: Toma[]): LogRow[] {
 }
 
 /**
- * What a meal's row says under its name.
+ * What a meal's row says: a state beside its name, and one line under it.
  *
- * `says` is a plain line and `note` is the tutor's own text, kept apart
- * because the note renders its Markdown like every other note in the diary.
- * **The note takes the ration's place**: a row says one thing under its name.
+ * **The state goes with the name and not with the ration.** They shared a
+ * line at first, and with a real diet in it — «200 g Food for Joe + 70 g
+ * Select Picart» — the three words pushed the ration onto a second line on
+ * every unanswered meal. The ration is the plan's and reads the same all
+ * day; the state is the row's, so it sits where the row is named.
  *
  * **Only what is out of the ordinary gets words.** A confirmed meal is nearly
  * every meal, and the check already says it. An unanswered one says nothing
  * either until an hour after its own, and on any past day: before that the
- * empty circle is the whole message.
+ * empty circle is the whole message. `unconfirmed` is that same fact for the
+ * circle, which draws it as a question.
+ *
+ * `note` is the tutor's own text, kept apart because it renders its Markdown
+ * like every other note in the diary. **It takes the ration's place**: a row
+ * says one thing under its name.
  */
 export function tomaLine(
   toma: Toma,
   when: { past: boolean; nowMinutes: number },
-): { says: string | null; note: string | null } {
+): {
+  state: string | null;
+  unconfirmed: boolean;
+  ration: string | null;
+  note: string | null;
+} {
   const { mark, ration } = toma;
 
   if (!mark) {
-    const overdue =
+    const unconfirmed =
       when.past ||
       (toma.at !== null && when.nowMinutes >= toma.at + GRACE_MINUTES);
     return {
-      says: overdue
-        ? ["Sin confirmar", ration].filter(Boolean).join(" · ")
-        : ration,
+      state: unconfirmed ? MEAL_UNCONFIRMED.toLowerCase() : null,
+      unconfirmed,
+      ration,
       note: null,
     };
   }
 
   const note = mark.note?.trim() || null;
-  const words =
-    mark.status === "eaten"
-      ? null
-      : MEAL_STATUS_LABELS[mark.status as MealStatus];
+  return {
+    state:
+      mark.status === "eaten"
+        ? null
+        : MEAL_STATUS_LABELS[mark.status as MealStatus].toLowerCase(),
+    unconfirmed: false,
+    ration: note ? null : ration,
+    note,
+  };
+}
 
-  if (note) return { says: words, note };
-  return { says: [words, ration].filter(Boolean).join(" · ") || null, note };
+/**
+ * A ration as the row draws it: one line per thing in the bowl.
+ *
+ * A mixed diet's ration is one string, «200 g Food for Joe + 70 g Select
+ * Picart», because that is what a mark copies and keeps. On a phone it broke
+ * wherever the width ran out, mid-name; split where it was joined, each food
+ * keeps its own line. **Split here and not in the table**: the marks already
+ * made hold the joined text, and a list is how it is shown, not what it is.
+ */
+export function rationLines(ration: string | null): string[] {
+  return ration ? ration.split(" + ") : [];
 }
 
 /**

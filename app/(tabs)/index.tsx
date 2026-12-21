@@ -45,7 +45,7 @@ import {
   useToast,
 } from "../../components/ui";
 import { NOTE_LIMIT } from "../../lib/limit";
-import { PRESSED_MARK_ID, useDayMeals } from "../../lib/dayMeals";
+import { useDayMeals } from "../../lib/dayMeals";
 import { mergeLog, tomaLine, type Toma } from "../../lib/meals";
 import {
   birthdayMilestone,
@@ -2830,9 +2830,7 @@ export default function Home() {
                 // A press still on its way to the server has no mark to open
                 // yet: the row waits for the read that follows it.
                 onPress={() => {
-                  if (row.toma.mark?.id !== PRESSED_MARK_ID) {
-                    setMealOpen(row.toma);
-                  }
+                  if (!row.toma.pending) setMealOpen(row.toma);
                 }}
               />
             ),

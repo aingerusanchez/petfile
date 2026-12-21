@@ -190,11 +190,14 @@ export function useDayMeals({
   else {
     tomas = dayTomas(planOn(plans, key), marks.marks).map((toma) => {
       const was = pressed[`${petId}|${key}|${toma.slot}`];
+      if (!was) return toma;
       if (was === "on" && !toma.mark) {
-        return { ...toma, mark: pressedMark(petId, key, toma) };
+        return { ...toma, mark: pressedMark(petId, key, toma), pending: true };
       }
-      if (was === "off" && toma.mark) return { ...toma, mark: null };
-      return toma;
+      if (was === "off" && toma.mark) {
+        return { ...toma, mark: null, pending: true };
+      }
+      return { ...toma, pending: true };
     });
   }
 
@@ -208,13 +211,11 @@ export function useDayMeals({
   };
 }
 
-/** The id of a mark the server has not answered for yet. */
-export const PRESSED_MARK_ID = "pressed";
-
 /** A bare «sí», standing in until the marks are read again. */
 function pressedMark(petId: string, day: string, toma: Toma): MealMarkRow {
   return {
-    id: PRESSED_MARK_ID,
+    // Never sent anywhere: the row is `pending` and opens nothing meanwhile.
+    id: "pressed",
     pet_id: petId,
     day,
     slot: toma.slot,

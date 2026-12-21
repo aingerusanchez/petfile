@@ -2,6 +2,7 @@ import type { PetEventRow } from "../events";
 import {
   canUntick,
   dayTomas,
+  rationLines,
   defaultSlots,
   describePlan,
   draftFromPlan,
@@ -184,6 +185,17 @@ describe("mergeLog", () => {
   });
 });
 
+describe("rationLines", () => {
+  it("gives each food of a mixed ration its own line", () => {
+    expect(rationLines("200 g FfJ + 70 g SP salmón")).toEqual([
+      "200 g FfJ",
+      "70 g SP salmón",
+    ]);
+    expect(rationLines("70 g SP salmón")).toEqual(["70 g SP salmón"]);
+    expect(rationLines(null)).toEqual([]);
+  });
+});
+
 describe("tomaLine", () => {
   const [breakfast] = dayTomas(loki, []);
   const marked = (over: Partial<MealMarkRow>): Toma =>
@@ -192,51 +204,69 @@ describe("tomaLine", () => {
 
   it("says the ration and nothing else before its hour has passed", () => {
     expect(tomaLine(breakfast, morning)).toEqual({
-      says: "200 g FfJ + 70 g SP salmón",
+      state: null,
+      unconfirmed: false,
+      ration: "200 g FfJ + 70 g SP salmón",
       note: null,
     });
     // 10:59 is still inside the hour of grace; 11:00 is not.
-    expect(tomaLine(breakfast, { past: false, nowMinutes: 659 }).says).toBe(
-      "200 g FfJ + 70 g SP salmón",
+    expect(tomaLine(breakfast, { past: false, nowMinutes: 659 }).state).toBe(
+      null,
     );
   });
 
-  it("says «Sin confirmar» an hour after its hour, and on a past day", () => {
-    expect(tomaLine(breakfast, { past: false, nowMinutes: 660 }).says).toBe(
-      "Sin confirmar · 200 g FfJ + 70 g SP salmón",
-    );
-    expect(tomaLine(breakfast, { past: true, nowMinutes: 0 }).says).toBe(
-      "Sin confirmar · 200 g FfJ + 70 g SP salmón",
+  it("is unconfirmed an hour after its hour, and on a past day", () => {
+    // The state stands apart from the ration: it goes beside the name.
+    expect(tomaLine(breakfast, { past: false, nowMinutes: 660 })).toEqual({
+      state: "sin confirmar",
+      unconfirmed: true,
+      ration: "200 g FfJ + 70 g SP salmón",
+      note: null,
+    });
+    expect(tomaLine(breakfast, { past: true, nowMinutes: 0 }).unconfirmed).toBe(
+      true,
     );
   });
 
   it("gives a confirmed meal no words: the check says it", () => {
     expect(tomaLine(marked({}), morning)).toEqual({
-      says: "200 g FfJ + 70 g SP salmón",
+      state: null,
+      unconfirmed: false,
+      ration: "200 g FfJ + 70 g SP salmón",
       note: null,
     });
   });
 
   it("puts the note where the ration was", () => {
     expect(tomaLine(marked({ note: "Hoy tocaba pollo" }), morning)).toEqual({
-      says: null,
+      state: null,
+      unconfirmed: false,
+      ration: null,
       note: "Hoy tocaba pollo",
     });
   });
 
   it("names the two states that are not the normal one", () => {
-    expect(tomaLine(marked({ status: "partial" }), morning).says).toBe(
-      "Ha comido poco · 200 g FfJ + 70 g SP salmón",
-    );
+    expect(tomaLine(marked({ status: "partial" }), morning)).toEqual({
+      state: "ha comido poco",
+      unconfirmed: false,
+      ration: "200 g FfJ + 70 g SP salmón",
+      note: null,
+    });
     expect(
       tomaLine(marked({ status: "skipped", note: "Ha vomitado" }), morning),
-    ).toEqual({ says: "No ha comido", note: "Ha vomitado" });
+    ).toEqual({
+      state: "no ha comido",
+      unconfirmed: false,
+      ration: null,
+      note: "Ha vomitado",
+    });
   });
 
   it("never calls a marked meal unconfirmed, however late", () => {
-    expect(tomaLine(marked({}), { past: true, nowMinutes: 0 }).says).toBe(
-      "200 g FfJ + 70 g SP salmón",
-    );
+    expect(
+      tomaLine(marked({}), { past: true, nowMinutes: 0 }).unconfirmed,
+    ).toBe(false);
   });
 });
 
