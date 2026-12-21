@@ -280,6 +280,40 @@ export async function seedE2EEvents(
   return data.map((row) => row.id);
 }
 
+/** The local calendar day, as the `date` columns take it. */
+export function localDayKey(at: Date = new Date()): string {
+  return `${at.getFullYear()}-${String(at.getMonth() + 1).padStart(2, "0")}-${String(at.getDate()).padStart(2, "0")}`;
+}
+
+/**
+ * A meal plan starting today, through the RPC the profile uses.
+ *
+ * Loki's own by default: kibble and food, breakfast towards ten and dinner
+ * towards ten at night. Pass `slots: []` for the plan that takes a plan away.
+ */
+export async function seedE2EMealPlan(
+  petId: string,
+  slots: { name: string; at: string }[] = [
+    { name: "Desayuno", at: "10:00" },
+    { name: "Cena", at: "22:00" },
+  ],
+): Promise<void> {
+  requireTestAccount("seed a meal plan");
+
+  const { client } = await signInE2EUser();
+  const { error } = await client.rpc("save_meal_plan", {
+    p_pet_id: petId,
+    p_starts_on: localDayKey(),
+    p_kind: "mixed",
+    p_kibble_name: "SP salmón",
+    p_kibble_grams: 140,
+    p_fresh_name: "FfJ",
+    p_fresh_grams: 400,
+    p_slots: slots,
+  });
+  if (error) throw new Error(`Failed to seed a meal plan: ${error.message}`);
+}
+
 /** A weight line, for the specs that need a shape rather than one number. */
 export async function seedE2EWeights(
   petId: string,

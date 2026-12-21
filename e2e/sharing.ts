@@ -627,3 +627,47 @@ export async function nameAccount(
   if (error) throw new Error(`Could not name an account: ${error.message}`);
   return (before.data as { display_name: string | null }).display_name;
 }
+
+/**
+ * Whether `0016_meal_plans.sql` is applied: the plan, its slots and the marks.
+ *
+ * Asked of the table and not of the function, because the table is what every
+ * guarded test reads first. `PGRST205` and `42P01` are «no such table»;
+ * anything else retries once and then throws, for the reason every probe in
+ * this file does — a skip is how a broken probe goes quiet.
+ */
+export async function mealsReady(): Promise<Readiness> {
+  let lastFailure = "no attempt completed";
+
+  for (const attempt of [1, 2]) {
+    try {
+      const { client } = await e2eOwner();
+      const { error } = await client
+        .from("pet_meal_marks")
+        .select("id")
+        .limit(1);
+      if (!error) return { ready: true, why: "" };
+      if (error.code === "PGRST205" || error.code === "42P01") {
+        return {
+          ready: false,
+          why:
+            "pet_meal_marks is not in this database: apply " +
+            `0016_meal_plans.sql (${error.code}).`,
+        };
+      }
+      throw new Error(
+        `pet_meal_marks answered ${error.code}: ${error.message}`,
+      );
+    } catch (cause) {
+      lastFailure = cause instanceof Error ? cause.message : String(cause);
+    }
+    if (attempt === 1) {
+      await pause(PROBE_RETRY_PAUSE_MS);
+    }
+  }
+
+  throw new Error(
+    "Could not tell whether 0016_meal_plans.sql is applied, so the tests it " +
+      `guards can be neither run nor honestly skipped: ${lastFailure}`,
+  );
+}
