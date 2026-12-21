@@ -2892,8 +2892,10 @@ function Entry({
               <CloudOff size={16} strokeWidth={2} color={colors.warning} />
             </Animated.View>
           ) : null}
+          {/* **Not `home-entry-…`**: the suite counts rows by that prefix, and
+              a title inside the row carrying it counted every row twice. */}
           <Text
-            testID={`home-entry-title-${event.id}`}
+            testID={`log-title-${event.id}`}
             className="shrink font-semibold text-text-primary"
           >
             {title}

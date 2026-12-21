@@ -80,7 +80,7 @@ function twoMinutesAgo(): Date | null {
 }
 
 function titleOf(page: Page, id: string) {
-  return page.getByTestId(`home-entry-title-${id}`);
+  return page.getByTestId(`log-title-${id}`);
 }
 
 async function openYesterday(page: Page) {
