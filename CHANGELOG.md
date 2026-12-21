@@ -18,6 +18,25 @@ Las versiones 0.3.0 y 0.4.x se anotan **en retrospectiva**: ese trabajo entró a
 `main` en un solo merge, antes de que este fichero existiera. De 0.5.0 en
 adelante cada entrada corresponde a lo que se construyó bajo ese número.
 
+## [v0.34.0] — 2026-12-21
+
+### Añadido
+
+- **El diario dice quién da cada paseo.** Un paseo en marcha se titula «De
+  paseo con Mikel» y, terminado, «Paseo con Mikel», para todos los que ven
+  el diario, también para quien lo dio: con dos tutores en la misma ficha no
+  había forma de saber quién había sacado a Loki, y leído a lo largo del mes
+  es el registro de quién lo saca más. Sale el nombre de quien apuntó el
+  paseo, aunque fuerais los dos. Vale también para los paseos de antes de
+  esta versión, porque quién los apuntó ya estaba guardado.
+
+  Solo se ve el **nombre de pila** de la cuenta de Google, y solo lo ve quien
+  tiene acceso a la ficha. Si no hay nombre, el título sigue siendo «Paseo».
+  Y si a alguien se le retira el acceso, sus paseos conservan su nombre.
+
+  **Hace falta aplicar `0015_walk_author_names.sql`** en Supabase; sin ella
+  los paseos siguen diciendo «Paseo» y no falla nada más.
+
 ## [v0.33.4] — 2026-12-21
 
 ### Arreglado
