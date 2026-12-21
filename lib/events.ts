@@ -1,5 +1,6 @@
 import type { Database } from "./database.types";
 import {
+  CLOSE_SHARED_WALK_REFUSED,
   describeFailure,
   isAccessRefusal,
   START_WALK_REFUSED,
@@ -570,6 +571,60 @@ export async function closeWalk(
     return { error: error ? describeFailure(error, "closeWalk") : null };
   } catch (cause) {
     return { error: describeFailure(cause, "closeWalk") };
+  }
+}
+
+/**
+ * Closes the walk somebody else left open, for the shared-walk dialog, and
+ * says whether it is closed now — not whether this call closed it.
+ *
+ * **Conditional on the walk still being open**, as `replayStop`'s close is:
+ * both tutors confirming at once write once, and the second close finds the
+ * first one's length and leaves it. That is `done`, not an error — what the
+ * press asked for is true — and so is a row deleted on the other phone.
+ *
+ * **What `replayStop` cannot tell apart, this has to.** A write that matches
+ * nothing is also what RLS does to a sitter closing a walk it did not write:
+ * no error, no row. So the row is read again, and one still open is a
+ * refusal. Only that read costs a round trip, and neither ordinary case
+ * reaches it.
+ */
+export async function closeSharedWalk(
+  id: string,
+  minutes: number,
+): Promise<{ outcome: "done" | "refused" | "failed"; error: string | null }> {
+  try {
+    const { data, error } = await withTimeout(
+      supabase
+        .from("pet_events")
+        .update({
+          duration_minutes: minutes,
+          updated_at: new Date().toISOString(),
+        })
+        .eq("id", id)
+        .is("duration_minutes", null)
+        .select("id"),
+      "closeWalk",
+    );
+    if (error)
+      return { outcome: "failed", error: describeFailure(error, "closeWalk") };
+    if ((data?.length ?? 0) > 0) return { outcome: "done", error: null };
+
+    const { data: rows, error: unreadable } = await withTimeout(
+      supabase.from("pet_events").select("id, duration_minutes").eq("id", id),
+      "closeWalk",
+    );
+    if (unreadable)
+      return {
+        outcome: "failed",
+        error: describeFailure(unreadable, "closeWalk"),
+      };
+    const stillOpen = (rows ?? []).some((row) => row.duration_minutes === null);
+    return stillOpen
+      ? { outcome: "refused", error: CLOSE_SHARED_WALK_REFUSED }
+      : { outcome: "done", error: null };
+  } catch (cause) {
+    return { outcome: "failed", error: describeFailure(cause, "closeWalk") };
   }
 }
 

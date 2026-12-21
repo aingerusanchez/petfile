@@ -1,5 +1,11 @@
-import { closeWalk, eventsForDay, replayStop, startWalk } from "../events";
-import { START_WALK_REFUSED } from "../failures";
+import {
+  closeSharedWalk,
+  closeWalk,
+  eventsForDay,
+  replayStop,
+  startWalk,
+} from "../events";
+import { CLOSE_SHARED_WALK_REFUSED, START_WALK_REFUSED } from "../failures";
 import { supabase } from "../supabase";
 
 jest.mock("../supabase", () => ({
@@ -306,5 +312,82 @@ describe("eventsForDay", () => {
     expect(builder.or.mock.calls[0][0]).toContain(
       `and(kind.eq.walk,duration_minutes.is.null,occurred_at.gte.${since})`,
     );
+  });
+});
+
+describe("closeSharedWalk — cerrar el paseo que otro dejó abierto", () => {
+  /** El `update` condicional, y la relectura que solo llega si no tocó nada. */
+  function wire(
+    updated: { data: unknown; error: unknown },
+    reread?: { data: unknown; error: unknown },
+  ) {
+    const update = jest.fn(() => ({
+      eq: jest.fn(() => ({
+        is: jest.fn(() => ({
+          select: jest.fn().mockResolvedValue(updated),
+        })),
+      })),
+    }));
+    const select = jest.fn(() => ({
+      eq: jest.fn().mockResolvedValue(reread ?? { data: [], error: null }),
+    }));
+    mockFrom.mockReturnValue({ update, select });
+    return { update };
+  }
+
+  it("lo cierra con sus minutos, y solo si sigue abierto", async () => {
+    const { update } = wire({ data: [{ id: "w" }], error: null });
+
+    const result = await closeSharedWalk("w", 47);
+
+    expect(update).toHaveBeenCalledWith(
+      expect.objectContaining({ duration_minutes: 47 }),
+    );
+    expect(result).toEqual({ outcome: "done", error: null });
+  });
+
+  /** Caso 4: los dos confirmáis a la vez y el otro llegó antes. */
+  it("si ya lo cerró otro, lo que se quería ya es verdad", async () => {
+    wire(
+      { data: [], error: null },
+      { data: [{ id: "w", duration_minutes: 30 }], error: null },
+    );
+
+    expect(await closeSharedWalk("w", 47)).toEqual({
+      outcome: "done",
+      error: null,
+    });
+  });
+
+  it("si lo borraron, también", async () => {
+    wire({ data: [], error: null }, { data: [], error: null });
+
+    expect((await closeSharedWalk("w", 47)).outcome).toBe("done");
+  });
+
+  /**
+   * Caso 1: la RLS de un cuidador ignora el `update` sin error. Si el paseo
+   * sigue abierto después, no se cerró: es un rechazo, no un éxito.
+   */
+  it("si sigue abierto después, es un rechazo", async () => {
+    wire(
+      { data: [], error: null },
+      { data: [{ id: "w", duration_minutes: null }], error: null },
+    );
+
+    const result = await closeSharedWalk("w", 47);
+
+    expect(result.outcome).toBe("refused");
+    expect(result.error).toBe(CLOSE_SHARED_WALK_REFUSED);
+  });
+
+  /** Caso 3: sin conexión, falla, y quien llama lo deja en la cola. */
+  it("un fallo de red es un fallo, con su frase", async () => {
+    wire({ data: null, error: { message: "Failed to fetch" } });
+
+    const result = await closeSharedWalk("w", 47);
+
+    expect(result.outcome).toBe("failed");
+    expect(result.error).toBeTruthy();
   });
 });

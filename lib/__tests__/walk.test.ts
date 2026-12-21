@@ -190,6 +190,27 @@ describe("openWalkIn — el paseo que está pasando ahora", () => {
     );
   });
 
+  /**
+   * **Un paseo apuntado a mano solo con HASTA no está pasando.** Se guarda con
+   * la hora de vuelta y sin duración, la misma forma que uno en marcha; la
+   * hoja lo marca con `details.ended` y eso es lo único que los separa.
+   */
+  it("un paseo apuntado a mano sin duración no está pasando", () => {
+    const aMano = {
+      ...AT("2026-12-16T10:02:00.000Z"),
+      details: { ended: true },
+    };
+    expect(openWalkIn([aMano], DIEZ_Y_MEDIA)).toBe(null);
+  });
+
+  it("unos detalles sin la marca no lo cierran", () => {
+    const conNota = {
+      ...AT("2026-12-16T10:02:00.000Z"),
+      details: { stool: "ok" },
+    };
+    expect(openWalkIn([conNota], DIEZ_Y_MEDIA)).toBe(conNota);
+  });
+
   it("no mira nada que no sea un paseo", () => {
     const comida = { ...AT("2026-12-16T10:02:00.000Z"), kind: "meal" as const };
     expect(openWalkIn([comida], DIEZ_Y_MEDIA)).toBe(null);
