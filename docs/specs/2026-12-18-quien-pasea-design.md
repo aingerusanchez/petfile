@@ -1,6 +1,6 @@
 # Quién pasea a Loki — diseño
 
-**Estado:** aprobado el 21-12-2026; plan en `docs/plans/2026-12-21-quien-pasea.md`. Primera de dos features
+**Estado:** construido en v0.34.0 (21-12-2026); plan en `docs/plans/2026-12-21-quien-pasea.md`. Primera de dos features
 encadenadas; la segunda, el diálogo del paseo compartido, necesita este nombre
 para decir quién abrió el paseo.
 
