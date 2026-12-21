@@ -1,6 +1,6 @@
 # El diálogo del paseo compartido — diseño
 
-**Estado:** aprobado el 21-12-2026. Segunda de dos features encadenadas; usa el
+**Estado:** aprobado y construido en v0.35.0 (21-12-2026). Segunda de dos features encadenadas; usa el
 nombre de `docs/specs/2026-12-18-quien-pasea-design.md`.
 
 ## Por qué
