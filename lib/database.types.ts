@@ -45,6 +45,14 @@
 // Supabase login the branch did not have. It is the shape a generated
 // `returns table (user_id uuid, name text)` takes; the next regeneration
 // should reproduce it and this paragraph can go.
+//
+// **And a second time the same day, for `0016_meal_plans.sql`:** the three
+// tables `pet_meal_plans`, `pet_meal_plan_slots` and `pet_meal_marks`, and the
+// `save_meal_plan` function, for the same reason. One thing a regeneration
+// will change: the generator writes a nullable function argument as required
+// and non-null, and the four `p_*_name` / `p_*_grams` arguments here say
+// `| null` because the app does pass null for the component a plan lacks.
+// Check those four when this file is regenerated.
 
 export type Json =
   | string
@@ -102,6 +110,129 @@ export type Database = {
         Relationships: [
           {
             foreignKeyName: "pet_events_pet_id_fkey";
+            columns: ["pet_id"];
+            isOneToOne: false;
+            referencedRelation: "pets";
+            referencedColumns: ["id"];
+          },
+        ];
+      };
+      pet_meal_marks: {
+        Row: {
+          created_at: string;
+          created_by: string | null;
+          day: string;
+          id: string;
+          note: string | null;
+          pet_id: string;
+          ration: string | null;
+          slot: number;
+          slot_name: string;
+          status: string;
+        };
+        Insert: {
+          created_at?: string;
+          created_by?: string | null;
+          day: string;
+          id?: string;
+          note?: string | null;
+          pet_id: string;
+          ration?: string | null;
+          slot: number;
+          slot_name: string;
+          status: string;
+        };
+        Update: {
+          created_at?: string;
+          created_by?: string | null;
+          day?: string;
+          id?: string;
+          note?: string | null;
+          pet_id?: string;
+          ration?: string | null;
+          slot?: number;
+          slot_name?: string;
+          status?: string;
+        };
+        Relationships: [
+          {
+            foreignKeyName: "pet_meal_marks_pet_id_fkey";
+            columns: ["pet_id"];
+            isOneToOne: false;
+            referencedRelation: "pets";
+            referencedColumns: ["id"];
+          },
+        ];
+      };
+      pet_meal_plan_slots: {
+        Row: {
+          eats_at: string;
+          name: string;
+          plan_id: string;
+          position: number;
+        };
+        Insert: {
+          eats_at: string;
+          name: string;
+          plan_id: string;
+          position: number;
+        };
+        Update: {
+          eats_at?: string;
+          name?: string;
+          plan_id?: string;
+          position?: number;
+        };
+        Relationships: [
+          {
+            foreignKeyName: "pet_meal_plan_slots_plan_id_fkey";
+            columns: ["plan_id"];
+            isOneToOne: false;
+            referencedRelation: "pet_meal_plans";
+            referencedColumns: ["id"];
+          },
+        ];
+      };
+      pet_meal_plans: {
+        Row: {
+          created_at: string;
+          created_by: string | null;
+          fresh_grams: number | null;
+          fresh_name: string | null;
+          id: string;
+          kibble_grams: number | null;
+          kibble_name: string | null;
+          kind: string;
+          pet_id: string;
+          starts_on: string;
+        };
+        Insert: {
+          created_at?: string;
+          created_by?: string | null;
+          fresh_grams?: number | null;
+          fresh_name?: string | null;
+          id?: string;
+          kibble_grams?: number | null;
+          kibble_name?: string | null;
+          kind: string;
+          pet_id: string;
+          starts_on: string;
+        };
+        Update: {
+          created_at?: string;
+          created_by?: string | null;
+          fresh_grams?: number | null;
+          fresh_name?: string | null;
+          id?: string;
+          kibble_grams?: number | null;
+          kibble_name?: string | null;
+          kind?: string;
+          pet_id?: string;
+          starts_on?: string;
+        };
+        Relationships: [
+          {
+            foreignKeyName: "pet_meal_plans_pet_id_fkey";
             columns: ["pet_id"];
             isOneToOne: false;
             referencedRelation: "pets";
@@ -388,6 +519,19 @@ export type Database = {
       revoke_pet_access: {
         Args: { p_pet_id: string; p_user_id: string };
         Returns: undefined;
+      };
+      save_meal_plan: {
+        Args: {
+          p_fresh_grams: number | null;
+          p_fresh_name: string | null;
+          p_kibble_grams: number | null;
+          p_kibble_name: string | null;
+          p_kind: string;
+          p_pet_id: string;
+          p_slots: Json;
+          p_starts_on: string;
+        };
+        Returns: string;
       };
       walk_author_names: {
         Args: { p_pet_id: string };
