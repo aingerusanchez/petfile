@@ -18,6 +18,25 @@ Las versiones 0.3.0 y 0.4.x se anotan **en retrospectiva**: ese trabajo entró a
 `main` en un solo merge, antes de que este fichero existiera. De 0.5.0 en
 adelante cada entrada corresponde a lo que se construyó bajo ese número.
 
+## [v0.38.1] — 2026-12-21
+
+### Corregido
+
+- **«Una dieta empieza hoy» lo dicen ahora las tablas, no solo la función que
+  la guarda.** La app nunca ha podido fechar una dieta en el pasado, pero la
+  regla vivía en un solo sitio: quien abrió la ficha, o un tutor, escribiendo
+  a mano contra la API con su propia sesión podía guardar una dieta con fecha
+  de hace un mes, cambiar una antigua o borrarla, y los días sin marcar desde
+  entonces habrían pasado a esperar otra ración. Lo encontró la revisión que
+  corre al subir a `main`. Nadie de fuera de esos dos roles podía hacerlo y
+  las tomas ya marcadas guardan su propia ración, así que no se ha perdido
+  nada; pero era justo lo que la fecha de inicio existe para impedir.
+
+### Interno
+
+- Hace falta aplicar `supabase/migrations/0017_meal_plan_start_window.sql`.
+  Solo cambia políticas: ni tablas, ni tipos, ni la app.
+
 ## [v0.38.0] — 2026-12-21
 
 ### Cambiado
