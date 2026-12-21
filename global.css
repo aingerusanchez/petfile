@@ -61,6 +61,8 @@
     /* Aqua Glaciar: the app's one everyday accent. Links, section headings,
        the met-goal bar, the active tab, every selected state. */
     --color-accent: #7dd3e8;
+    /* Aqua Glaciar at 25 %: the backdrop of a search match. */
+    --color-highlight: #7dd3e840;
     /* Aurora Boreal: spent on commitment and celebration and nothing else —
        the primary action, the floating action, and the birthday. Its whole
        value is that it is rare. */

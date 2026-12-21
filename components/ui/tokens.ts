@@ -18,6 +18,8 @@ export const colors = {
   borderDefault: "#1E293B",
   borderStrong: "#334155",
   accent: "#7DD3E8",
+  /** Glacier at 25 %, behind the words a search matched. */
+  highlight: "#7DD3E840",
   accentFocus: "#A78BFA",
   /**
    * Aurora Boreal, one step down: the minutes accumulating on the goal bar's
