@@ -18,6 +18,36 @@ Las versiones 0.3.0 y 0.4.x se anotan **en retrospectiva**: ese trabajo entró a
 `main` en un solo merge, antes de que este fichero existiera. De 0.5.0 en
 adelante cada entrada corresponde a lo que se construyó bajo ese número.
 
+## [v0.38.0] — 2026-12-21
+
+### Cambiado
+
+- **Cancelar a la izquierda y Guardar a la derecha, en toda la app.** Los
+  tres formularios del perfil (la ficha, salud y actividad, la dieta) tenían
+  el orden contrario al de las hojas: un Guardar ancho y, en la esquina de
+  abajo a la derecha, Cancelar como enlace. Esa esquina es donde descansa el
+  pulgar, y de los dos es Cancelar el toque sin querer que cuesta algo:
+  Guardar está apagado hasta que algo cambia y lo guardado se vuelve a
+  editar, mientras que cancelar tira el formulario entero. Ahora son dos
+  botones iguales, a mitades, en el orden de las hojas.
+- **Las secciones del perfil llevan su icono en la cabecera.** Salud y
+  actividad y Alimentación se distinguen de un vistazo; los botones de editar
+  conservan el lápiz, que dice la acción y no la sección.
+- **Las tomas del resumen de Alimentación, una por línea.** Juntas en una
+  fila aguantaban dos; cuatro con nombres de verdad no cabían.
+- **«La dieta empieza hoy» se lee como un aviso.** Era la segunda mitad del
+  texto de ayuda de la hora, partida donde se acababa el ancho. Ahora va
+  aparte, con una marca de nota: guardar una dieta no cambia los días ya
+  apuntados, que conservan la que tenían o ninguna.
+
+### Corregido
+
+- **Marcar dos tomas seguidas ya no pierde el segundo toque.** La lectura que
+  seguía al primero borraba todos los toques que aún iban de camino, así que
+  el círculo de la segunda toma volvía a salir vacío un instante, y un tercer
+  toque en ese hueco la marcaba dos veces. Cada lectura retira ahora solo los
+  toques que el servidor ya había contestado cuando salió.
+
 ## [v0.37.0] — 2026-12-21
 
 ### Nuevo
