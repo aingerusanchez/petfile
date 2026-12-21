@@ -14,12 +14,14 @@ import {
   grantPetAccess,
   guestConfigured,
   guestSkipReason,
+  nameAccount,
   orphanedPhotosReady,
   type PetRole,
   photoCollectorsReady,
   revokePetAccess,
   sharingReady,
   signInGuest,
+  walkAuthorNamesReady,
 } from "./sharing";
 
 /**
@@ -1882,5 +1884,117 @@ test.describe("compartir la ficha — qué puede cada nivel", () => {
         "public closed nothing. Dashboard → API Settings → Exposed schemas " +
         "must not list `private`.",
     ).not.toBeNull();
+  });
+});
+
+/**
+ * **Quién pasea: el nombre sale de la base de datos, y solo el de pila.**
+ *
+ * `walk_author_names` (`0015`) es lo único que convierte un `created_by` en un
+ * nombre. Estas pruebas dicen lo que puede y no puede contestar, sin abrir
+ * ninguna página: que la fila del diario lo enseñe es `home-author.spec.ts`.
+ */
+test.describe("quién pasea — los nombres", () => {
+  test.skip(!guestConfigured(), guestSkipReason());
+
+  let names = { ready: false, why: "" };
+  let sharing = { ready: false, why: "" };
+  /** El nombre que tenía cada cuenta al empezar, para devolvérselo. */
+  const restore: (() => Promise<unknown>)[] = [];
+
+  test.beforeAll(async () => {
+    sharing = await sharingReady();
+    names = await walkAuthorNamesReady();
+  });
+
+  test.beforeEach(async () => {
+    test.skip(!sharing.ready, sharing.why);
+    test.skip(!names.ready, names.why);
+    await resetE2EPets();
+  });
+
+  test.afterEach(async () => {
+    while (restore.length) await restore.pop()?.();
+  });
+
+  test.afterAll(async () => {
+    await resetE2EPets();
+  });
+
+  /** Nombra la cuenta y deja apuntado cómo dejarla como estaba. */
+  async function named(
+    who: Awaited<ReturnType<typeof signInGuest>>,
+    name: string | null,
+  ) {
+    const before = await nameAccount(who.client, who.userId, name);
+    restore.push(() => nameAccount(who.client, who.userId, before));
+  }
+
+  test("un extraño no saca nombres de una ficha ajena", async () => {
+    const owner = await e2eOwner();
+    const guest = await signInGuest();
+    await named(owner, "Mikel Prueba");
+    const petId = await seedE2EPet({ name: "Loki" });
+    await seedE2EEvents(petId, [
+      { kind: "walk", occurredAt: new Date(), durationMinutes: 30 },
+    ]);
+
+    // Sin acceso, la misma respuesta que una ficha sin paseos: ni error ni
+    // filas, así que tampoco dice si la ficha existe.
+    const { data, error } = await guest.client.rpc("walk_author_names", {
+      p_pet_id: petId,
+    });
+    expect(error).toBeNull();
+    expect(data).toEqual([]);
+  });
+
+  test("devuelve el nombre de pila del autor de un paseo y de nadie más", async () => {
+    const owner = await e2eOwner();
+    const guest = await signInGuest();
+    await named(owner, "Mikel Prueba");
+    await named(guest, "Ane Prueba");
+    const petId = await seedE2EPet({ name: "Loki" });
+    expect(
+      (
+        await grantPetAccess(owner.client, {
+          petId,
+          userId: guest.userId,
+          role: "tutor",
+        })
+      ).error,
+    ).toBeNull();
+
+    // El invitado da un paseo y una comida; el dueño, solo una comida. Solo
+    // un paseo nombra a alguien.
+    const at = new Date().toISOString();
+    const written = await guest.client.from("pet_events").insert([
+      { pet_id: petId, kind: "walk", occurred_at: at, duration_minutes: 20 },
+      { pet_id: petId, kind: "meal", occurred_at: at },
+    ]);
+    expect(written.error).toBeNull();
+    await seedE2EEvents(petId, [{ kind: "meal", occurredAt: new Date() }]);
+
+    const { data, error } = await owner.client.rpc("walk_author_names", {
+      p_pet_id: petId,
+    });
+    expect(error).toBeNull();
+    expect(data).toEqual([{ user_id: guest.userId, name: "Ane" }]);
+  });
+
+  test("un nombre en blanco no es un nombre", async () => {
+    const owner = await e2eOwner();
+    // Una cuenta de contraseña no trae nombre de Google, así que en blanco
+    // no queda nada a lo que caer.
+    await named(owner, "   ");
+    const petId = await seedE2EPet({ name: "Loki" });
+    await seedE2EEvents(petId, [
+      { kind: "walk", occurredAt: new Date(), durationMinutes: 30 },
+    ]);
+
+    const { data, error } = await owner.client.rpc("walk_author_names", {
+      p_pet_id: petId,
+    });
+    expect(error).toBeNull();
+    expect(data).toEqual([]);
   });
 });

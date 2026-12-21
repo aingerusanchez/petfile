@@ -549,3 +549,81 @@ export async function photoCollectorsReady(): Promise<Readiness> {
       lastFailure,
   );
 }
+
+// ---------------------------------------------------------------------------
+// Who walked the dog (0015)
+// ---------------------------------------------------------------------------
+
+/**
+ * Whether `walk_author_names` is in this database.
+ *
+ * **The probe asks about a ficha nobody has**, a fresh random id, so a working
+ * function answers an empty list — the stranger's answer, by construction —
+ * and nothing is read about anybody. The same codes as `NOT_APPLIED` mean the
+ * migration is missing; anything else retries once and then throws, because a
+ * skip is how a broken probe goes quiet.
+ */
+export async function walkAuthorNamesReady(): Promise<Readiness> {
+  let lastFailure = "no attempt completed";
+
+  for (const attempt of [1, 2]) {
+    try {
+      const { client } = await e2eOwner();
+      const { error } = await client.rpc("walk_author_names", {
+        p_pet_id: crypto.randomUUID(),
+      });
+      if (!error) return { ready: true, why: "" };
+      if (NOT_APPLIED.has(error.code)) {
+        return {
+          ready: false,
+          why:
+            "walk_author_names is not in this database: apply " +
+            `0015_walk_author_names.sql (${error.code}).`,
+        };
+      }
+      throw new Error(
+        `walk_author_names answered ${error.code}: ${error.message}.`,
+      );
+    } catch (cause) {
+      lastFailure = cause instanceof Error ? cause.message : String(cause);
+    }
+    if (attempt === 1) {
+      await pause(PROBE_RETRY_PAUSE_MS);
+    }
+  }
+
+  throw new Error(
+    "Could not tell whether 0015_walk_author_names.sql is applied, so the " +
+      "tests it guards can be neither run nor honestly skipped: " +
+      lastFailure,
+  );
+}
+
+/**
+ * Give a test account a name, and hand back the one it had.
+ *
+ * The e2e accounts sign in with a password, so Google never named them and
+ * their `display_name` is whatever the last test left. **Every caller puts the
+ * old value back in an `afterEach`**: a name left behind would turn every
+ * other spec's «Paseo» into «Paseo con …». Only the account's own row, which
+ * `profiles are self-writable` already allows.
+ */
+export async function nameAccount(
+  client: SupabaseClient,
+  userId: string,
+  name: string | null,
+): Promise<string | null> {
+  const before = await client
+    .from("profiles")
+    .select("display_name")
+    .eq("id", userId)
+    .single();
+  if (before.error)
+    throw new Error(`Could not read a profile: ${before.error.message}`);
+  const { error } = await client
+    .from("profiles")
+    .update({ display_name: name })
+    .eq("id", userId);
+  if (error) throw new Error(`Could not name an account: ${error.message}`);
+  return (before.data as { display_name: string | null }).display_name;
+}
