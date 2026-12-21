@@ -493,30 +493,42 @@ export function ActivePetProvider({ children }: { children: ReactNode }) {
       if (!current()) return;
 
       const resolved = { id: row.id, name: row.name, photoUri };
-      latest.current = { id: row.id, summary: resolved };
+      // **The pointer follows the row when it named another pet, and only
+      // then.** Nothing is published unless the summary is the pet the id
+      // names, so an id that matches no row — the pet was deleted from the
+      // other phone, or the id came from the other tutor's blob — would
+      // otherwise leave the bar with no pet at all while every screen shows
+      // the fallback. The pointer is stale, not the row: reconciling it is
+      // what makes the two agree again.
+      //
+      // **A `null` pointer is not stale, and moving it cost three reads.**
+      // `null` already means "the oldest" to every screen and to the bar
+      // (see `activePet` below), so writing that same dog into it changed
+      // nothing anybody saw — but every screen keys its read on this id, so
+      // the move from `null` sent the diary and this resolver to read the
+      // same dog again, the diary's first read cancelled in flight. Five
+      // reads of the list on a first launch where three answer everything;
+      // `e2e/pets.spec.ts` counts them. It also stops being a move nobody
+      // made, which is what once reset Perfil's form under a tutor's typing.
+      const pointer = activePetId === null ? null : row.id;
+      latest.current = { id: pointer, summary: resolved };
       signature.current = row.photo_url
         ? { petId: row.id, path: row.photo_url, signedAt }
         : null;
       setSummary(resolved);
-      // **The pointer follows the row when `pickActivePet` had to fall back.**
-      // Nothing is published unless the summary is the pet the id names, so
-      // an id that matches no row — the pet was deleted from the other phone,
-      // or the id came from the other tutor's blob — would otherwise leave
-      // the bar with no pet at all while every screen shows the fallback. The
-      // pointer is stale, not the row: reconciling it is what makes the two
-      // agree again.
-      if (row.id !== activePetId) setId(row.id);
+      if (pointer !== activePetId) setId(pointer);
 
       // Rewritten on every resolve, so the next cold start has the name the
       // row carries now rather than the one it carried when it was chosen.
       //
       // **With no id stored, or a stored id nobody answers to, this writes
-      // the fallback as if it were a pick — and so does the line above, in
-      // memory. Both are intended.** `pickActivePet` chose the oldest sheet
-      // for a tutor who has never chosen, or whose choice has gone; recording
-      // it changes nothing about which pet they see, and it is what lets the
-      // next launch show the name before the network answers. A tutor who
-      // then picks another dog overwrites it in the same breath.
+      // the fallback as if it were a pick — on disk always, and in memory
+      // only for the stale id, as above. Intended.** `pickActivePet` chose
+      // the oldest sheet for a tutor who has never chosen, or whose choice
+      // has gone; recording it changes nothing about which pet they see, and
+      // it is what lets the next launch show the name before the network
+      // answers. A tutor who then picks another dog overwrites it in the same
+      // breath.
       //
       // **`chosen` stays false through all of it**, because nobody chose: the
       // app reconciled a pointer. That flag answers one question only — did
@@ -581,7 +593,9 @@ export function ActivePetProvider({ children }: { children: ReactNode }) {
           cancelled ||
           uri === null ||
           signature.current !== held ||
-          latest.current.id !== held.petId ||
+          // A `null` pointer is the oldest dog, which is the summary on
+          // screen — the next line is the check that answers for it.
+          (latest.current.id !== null && latest.current.id !== held.petId) ||
           onScreen === null ||
           onScreen.id !== held.petId
         ) {
@@ -589,7 +603,9 @@ export function ActivePetProvider({ children }: { children: ReactNode }) {
         }
 
         const renewed = { ...onScreen, photoUri: uri };
-        latest.current = { id: held.petId, summary: renewed };
+        // The pointer as it was: `null` stays `null`, or the next resolve's
+        // `current()` would discard itself.
+        latest.current = { id: latest.current.id, summary: renewed };
         signature.current = { ...held, signedAt };
         setSummary(renewed);
       })();

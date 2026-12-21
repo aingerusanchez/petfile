@@ -1,5 +1,10 @@
 import type { Database } from "./database.types";
-import { describeFailure, withTimeout } from "./failures";
+import {
+  describeFailure,
+  isAccessRefusal,
+  START_WALK_REFUSED,
+  withTimeout,
+} from "./failures";
 import type { PendingStop, StopOutcome } from "./pending";
 import { supabase } from "./supabase";
 import { treatmentsSince, type PetTreatmentRow } from "./treatments";
@@ -525,7 +530,14 @@ export async function startWalk(
 
   try {
     const { data, error } = await withTimeout(query, "startWalk");
-    if (error) return { id: null, error: describeFailure(error, "startWalk") };
+    if (error) {
+      return {
+        id: null,
+        error: isAccessRefusal(error)
+          ? START_WALK_REFUSED
+          : describeFailure(error, "startWalk"),
+      };
+    }
     return { id: data?.id ?? null, error: null };
   } catch (cause) {
     return { id: null, error: describeFailure(cause, "startWalk") };

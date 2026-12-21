@@ -742,6 +742,49 @@ test("la pestaña del perfil se llama como la mascota activa", async ({
 });
 
 /**
+ * **Three reads of the list on a load of `/`, and no more.**
+ *
+ * Each of the three is defended where it is made: `app/index.tsx` decides
+ * where to send the tutor and must not read a failure as "no pet", the
+ * provider resolves the bar's face above the screens, and the diary reads its
+ * own row so its failure says «leer la ficha». What this pins is the two that
+ * were nobody's: with no choice on disk the provider used to write the
+ * fallback into the pointer as well, and the move from `null` to that same
+ * dog sent the provider and the diary to read it again — five reads, plus a
+ * diary read cancelled in flight. Every test in this suite opens a fresh
+ * context, so it was every page of every run; on a phone, the first launch.
+ *
+ * Counted again after a reload, with the choice on disk: the steady state a
+ * tutor's phone is in, which never had the extra two.
+ */
+test("reads the list of pets three times on a load, with or without a choice on disk", async ({
+  page,
+}) => {
+  test.skip(!ready, "requires 0006_events_weights_treatments.sql");
+  await seedE2EPet({ name: "Loki" });
+  await seedSession(page);
+  let reads = 0;
+  page.on("request", (request) => {
+    if (request.method() === "GET" && /\/rest\/v1\/pets\?/.test(request.url()))
+      reads += 1;
+  });
+
+  await page.goto("/");
+  await expect(page.getByTestId("home-goal-control")).toBeEnabled();
+  await expect(page.getByRole("tab", { name: /Loki/ })).toBeVisible();
+  // The re-reads came right after the first resolve; an idle network is the
+  // only point at which "no more are coming" is a claim and not a guess.
+  await page.waitForLoadState("networkidle");
+  expect(reads).toBe(3);
+
+  reads = 0;
+  await page.reload();
+  await expect(page.getByTestId("home-goal-control")).toBeEnabled();
+  await page.waitForLoadState("networkidle");
+  expect(reads).toBe(3);
+});
+
+/**
  * **The ghost is a cache, not an empty bar.** The provider shows the name it
  * cached on disk before the network answers, so a dog deleted from the other
  * phone (or a household whose pets are gone) would still be named in the tab

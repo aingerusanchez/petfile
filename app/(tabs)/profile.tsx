@@ -275,10 +275,12 @@ export default function Profile() {
       setPet(row);
       // **The form is rebuilt only when it belongs to a different dog.**
       //
-      // This effect re-runs whenever `activePetId` moves, and on a phone
-      // with no stored choice that includes a move nobody made: the id
-      // starts `null` and `ActivePetProvider` reconciles it to the real one
-      // a round trip later. Rebuilding on that reconciliation threw away
+      // This effect re-runs whenever `activePetId` moves, and that can be a
+      // move nobody made: a stored id that names no row is reconciled by
+      // `ActivePetProvider` to the real one a round trip later. (A `null` id
+      // used to be moved the same way on every first launch; since v0.33.3 it
+      // stays `null`, which already means this same dog — see `lib/pet.tsx`.)
+      // Rebuilding on that reconciliation threw away
       // whatever had been typed since the form opened — silently, only on
       // the first visit from a device, and only if the tutor was quick.
       //

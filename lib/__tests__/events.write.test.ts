@@ -1,4 +1,5 @@
 import { closeWalk, replayStop, startWalk } from "../events";
+import { START_WALK_REFUSED } from "../failures";
 import { supabase } from "../supabase";
 
 jest.mock("../supabase", () => ({
@@ -45,6 +46,61 @@ describe("startWalk", () => {
 
     expect(result.id).toBeNull();
     expect(result.error).toBeTruthy();
+  });
+
+  /**
+   * **A refusal is not a fault on our side.** `0009`'s `with check` lets only
+   * an owner, a tutor or a sitter insert into `pet_events`; a relative, a
+   * sitter whose access lapsed (`pet_role` reads them as `relative`) or an
+   * account whose access was withdrawn gets `42501` with Postgres's own RLS
+   * wording — the code `e2e/sharing-policies.spec.ts` pins for that insert.
+   * «Algo ha ido mal por nuestro lado… Vuelve a intentarlo» was false and was
+   * advice that fails every time.
+   */
+  it("says the access refused it when RLS turns the insert down", async () => {
+    const single = jest.fn().mockResolvedValue({
+      data: null,
+      error: {
+        code: "42501",
+        message:
+          'new row violates row-level security policy for table "pet_events"',
+      },
+    });
+    mockFrom.mockReturnValue({
+      insert: jest.fn(() => ({ select: jest.fn(() => ({ single })) })),
+    });
+
+    expect(await startWalk("pet-1")).toEqual({
+      id: null,
+      error: START_WALK_REFUSED,
+    });
+  });
+
+  /**
+   * **`42501` also means "our grants are wrong".** A missing `EXECUTE` on
+   * `pet_role` answers the same code — see `e2e/sharing.ts` — and that one
+   * *is* our fault, so only the RLS wording reads as a refusal.
+   */
+  it("keeps a privilege fault on our side", async () => {
+    const single = jest.fn().mockResolvedValue({
+      data: null,
+      error: {
+        code: "42501",
+        message: "permission denied for function pet_role",
+      },
+    });
+    mockFrom.mockReturnValue({
+      insert: jest.fn(() => ({ select: jest.fn(() => ({ single })) })),
+    });
+    const result = await startWalk("pet-1");
+
+    expect(result.error).not.toBe(START_WALK_REFUSED);
+    expect(result.error).toContain("por nuestro lado");
+  });
+
+  it("does not tell a refused tutor to try again", () => {
+    expect(START_WALK_REFUSED).not.toMatch(/intentarlo|inténtalo|vuelva/i);
+    expect(START_WALK_REFUSED).toMatch(/quien la abrió/i);
   });
 });
 
