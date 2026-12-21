@@ -68,6 +68,16 @@ el paseo que el otro olvidó, escrito entero.
 Para el caso 2 se descartó obligar a rellenar DESDE cuando no hay duración:
 cambia la hoja para todos por un caso que una marca resuelve sin pedir nada.
 
+## Ampliación: terminar el paseo de otro (v0.36.0)
+
+Con la pantalla al día, el botón sobre el paseo de otro no ofrece «Empezar»
+sino «Terminar paseo», y un toque lo cortaba sin preguntar (visto el
+21-12-2026 con Laura de paseo). Decidido ese día: **pregunta solo cuando el
+paseo no es tuyo**. El mismo diálogo, con «Terminarlo» y «Déjalo»; tus
+paseos se siguen parando con un toque. A un cuidador no se le ofrece
+terminarlo, y si el cierre llega a la base de datos y esta lo ignora, se dice
+y el paseo sigue en pantalla: es el hueco que tenía el cuidador al parar.
+
 ## Fuera de esta rama
 
 - Dos tutores que salen juntos, o un paseo con dos perros.
