@@ -59,6 +59,7 @@ import {
   dayKey,
   eventDetail,
   deleteEvent,
+  closeSharedWalk,
   closeWalk,
   dayBounds,
   endWithinDay,
@@ -82,7 +83,13 @@ import {
 } from "../../lib/events";
 import { barProgress, barStateAt } from "../../lib/goalbar";
 import { useActivePet } from "../../lib/pet";
-import { getMyPet, type PetRow } from "../../lib/pets";
+import { getMyPet, myPetRole, type PetRow } from "../../lib/pets";
+import { useAuth } from "../../lib/auth";
+import {
+  canCloseWalk,
+  sharedWalkMinutes,
+  sharedWalkTitle,
+} from "../../lib/sharedWalk";
 import { useWalkAuthorNames, walkTitle } from "../../lib/authors";
 import {
   describeTreatment,
@@ -1817,59 +1824,126 @@ export default function Home() {
   ]);
 
   const petName = pet?.name ?? null;
+  /**
+   * Opens a walk now. The press handling — the in-flight guard, the busy
+   * state — belongs to the two callers, `start` and `closeAndBegin`, so that
+   * the shared-walk dialog can close the other walk and open this one inside
+   * a single busy span.
+   */
+  const begin = useCallback(async () => {
+    if (!petId) return;
+    // The write comes first and the state follows it. A block that says "De
+    // paseo" over a walk the server never accepted is worse than a tap that
+    // visibly did nothing.
+    const { id, error } = await startWalk(petId);
+    if (error || !id) {
+      toast.show({
+        variant: "error",
+        message: error ?? "No se ha podido empezar el paseo",
+      });
+      // **And the day is reloaded on the way out.** `withTimeout` abandons
+      // the request after twelve seconds; the insert may well have
+      // committed on the other side of it. The tutor reads the error and
+      // presses start again, and now there are two open walks — the first
+      // one invisible until something else happens to trigger a read. It is
+      // visible and deletable the moment the log says it exists.
+      keepDiaryOnFailedRead.current = true;
+      setAttempt((n) => n + 1);
+      setFailed((n) => n + 1);
+      return;
+    }
+    // **The device's note is best-effort; the row is the fact.** A storage
+    // failure here must not escape, or the row exists and the flag does not
+    // and the block offers Empezar over a live walk. The walk runs for this
+    // session either way.
+    try {
+      await AsyncStorage.setItem(
+        WALK_STORAGE_KEY,
+        withRunningWalk(
+          await AsyncStorage.getItem(WALK_STORAGE_KEY),
+          petId,
+          id,
+        ),
+      );
+    } catch {
+      // Not worth interrupting a walk for.
+    }
+    setRunningId(id);
+    setAttempt((n) => n + 1);
+    // **Only here, on a walk that starts now.** One typed in afterwards is
+    // already over, and a reminder to take the bags would be a joke at the
+    // tutor's expense. Which sentence it is turns with the half day: see
+    // `walkTurn`.
+    if (petName) {
+      toast.show({
+        variant: "info",
+        message: walkReminder(petName, walkTurn(new Date())),
+      });
+    }
+  }, [petId, petName, toast]);
+
+  const { session } = useAuth();
+  const me = session?.user.id ?? null;
+  /**
+   * The walk the server says is open when this screen offered «Empezar», and
+   * whether this account may close it. Null while there is no dialog.
+   */
+  const [shared, setShared] = useState<{
+    walk: PetEventRow;
+    canClose: boolean;
+  } | null>(null);
+
+  /**
+   * «Empezar paseo», asked of the server rather than of the screen.
+   *
+   * **The screen can be ten minutes old.** The diary re-reads on focus, on
+   * return and on pull, not while a phone lies open on the table, so the
+   * other tutor's walk may be open on the server and nowhere here. Starting
+   * blind opened a second walk and counted the minutes twice. So the day is
+   * read again first, and an open walk raises the shared-walk dialog
+   * (`docs/specs/2026-12-21-paseo-compartido-design.md`) instead.
+   *
+   * **A walk whose stop is in this phone's queue is not open**, though its
+   * row still is: that is the case that took `0014` down, and the same rule
+   * `runningWalk` keeps. `pendingRef`, because this callback may be older
+   * than the last stop.
+   *
+   * **A read that fails starts as before**, and offline that start fails with
+   * the sentence it always had: the dialog is a courtesy over a fresh read,
+   * never a gate in front of the primary action.
+   */
   const start = useCallback(async () => {
     if (!petId || walkInFlight.current) return;
     walkInFlight.current = true;
     setWalkBusy(true);
     try {
-      // The write comes first and the state follows it. A block that says "De
-      // paseo" over a walk the server never accepted is worse than a tap that
-      // visibly did nothing.
-      const { id, error } = await startWalk(petId);
-      if (error || !id) {
-        toast.show({
-          variant: "error",
-          message: error ?? "No se ha podido empezar el paseo",
-        });
-        // **And the day is reloaded on the way out.** `withTimeout` abandons
-        // the request after twelve seconds; the insert may well have
-        // committed on the other side of it. The tutor reads the error and
-        // presses start again, and now there are two open walks — the first
-        // one invisible until something else happens to trigger a read. It is
-        // visible and deletable the moment the log says it exists.
-        keepDiaryOnFailedRead.current = true;
-        setAttempt((n) => n + 1);
-        setFailed((n) => n + 1);
+      const now = new Date();
+      const { events: rows, error } = await eventsForDay(petId, now);
+      const open = error
+        ? null
+        : openWalkIn(
+            rows.filter(
+              (row) => !pendingRef.current.some((stop) => stop.id === row.id),
+            ),
+            now,
+          );
+      if (!open) {
+        await begin();
         return;
       }
-      // **The device's note is best-effort; the row is the fact.** A storage
-      // failure here must not escape, or the row exists and the flag does not
-      // and the block offers Empezar over a live walk. The walk runs for this
-      // session either way.
-      try {
-        await AsyncStorage.setItem(
-          WALK_STORAGE_KEY,
-          withRunningWalk(
-            await AsyncStorage.getItem(WALK_STORAGE_KEY),
-            petId,
-            id,
-          ),
-        );
-      } catch {
-        // Not worth interrupting a walk for.
+      // Ours needs no question; anybody else's asks `pet_role`. A role that
+      // did not arrive offers the close, and `closeSharedWalk` is then what
+      // says whether it was allowed.
+      let canClose = me !== null && open.created_by === me;
+      if (!canClose) {
+        const { role, error: unread } = await myPetRole(petId);
+        canClose = unread !== null || canCloseWalk(role, open.created_by, me);
       }
-      setRunningId(id);
+      setShared({ walk: open, canClose });
+      // The read behind the dialog goes on screen too, so «Déjalo» lands on
+      // a diary that shows the walk, its stop control and its walker's name.
+      keepDiaryOnFailedRead.current = true;
       setAttempt((n) => n + 1);
-      // **Only here, on a walk that starts now.** One typed in afterwards is
-      // already over, and a reminder to take the bags would be a joke at the
-      // tutor's expense. Which sentence it is turns with the half day: see
-      // `walkTurn`.
-      if (petName) {
-        toast.show({
-          variant: "info",
-          message: walkReminder(petName, walkTurn(new Date())),
-        });
-      }
     } finally {
       // **Last, so no committed render shows Empezar enabled over a walk that
       // is already written.** Busy clears in the same batch that sets
@@ -1877,7 +1951,68 @@ export default function Home() {
       walkInFlight.current = false;
       setWalkBusy(false);
     }
-  }, [petId, petName, toast]);
+  }, [petId, me, begin]);
+
+  /**
+   * «Terminarlo y salgo yo»: the open walk closed whole, then ours opened.
+   *
+   * Three answers, and only one of them starts a walk:
+   * - **done** — closed by us, or already closed or deleted by the other
+   *   phone. What was asked for is true, so there is no error to show, and
+   *   ours starts.
+   * - **refused** — the access changed since the dialog asked. Said, and
+   *   nothing starts.
+   * - **failed** — no connection, most likely. The close is queued like any
+   *   stop, with the hour pressed, and ours is **not** attempted: it needs
+   *   the server, and half a «Sí» must not look like a whole one.
+   */
+  const closeAndBegin = useCallback(async () => {
+    const walk = shared?.walk;
+    setShared(null);
+    if (!walk || walkInFlight.current) return;
+    walkInFlight.current = true;
+    setWalkBusy(true);
+    try {
+      const pressedAt = new Date();
+      const minutes = sharedWalkMinutes(new Date(walk.occurred_at), pressedAt);
+      const { outcome, error } = await closeSharedWalk(walk.id, minutes);
+      if (outcome === "done") {
+        await begin();
+        return;
+      }
+      keepDiaryOnFailedRead.current = true;
+      setAttempt((n) => n + 1);
+      setFailed((n) => n + 1);
+      if (outcome === "refused") {
+        toast.show({ variant: "error", message: error ?? "" });
+        return;
+      }
+      const queued = enqueueStop(pendingRef.current, {
+        kind: "close",
+        id: walk.id,
+        minutes,
+        pressedAt: pressedAt.toISOString(),
+      });
+      setPending(queued);
+      pendingRef.current = queued;
+      toast.show({
+        variant: "error",
+        message:
+          "No se ha podido terminar el otro paseo: se cerrará cuando vuelva la conexión. El tuyo, empiézalo entonces.",
+      });
+      try {
+        await AsyncStorage.setItem(
+          PENDING_STORAGE_KEY,
+          serialisePending(queued),
+        );
+      } catch {
+        // The queue in memory is what this session counts; see `stop`.
+      }
+    } finally {
+      walkInFlight.current = false;
+      setWalkBusy(false);
+    }
+  }, [shared, begin, toast]);
 
   const stop = useCallback(async () => {
     if (!runningWalk || walkInFlight.current) return;
@@ -2624,6 +2759,49 @@ export default function Home() {
           running={editingRunning}
         />
       ) : null}
+      {shared ? (
+        <Sheet onClose={() => setShared(null)} testID="shared-walk">
+          <Text
+            testID="shared-walk-title"
+            accessibilityRole="header"
+            className="mb-3 font-bold text-lg text-text-primary"
+          >
+            {sharedWalkTitle({
+              name: walkers[shared.walk.created_by ?? ""] ?? null,
+              mine: me !== null && shared.walk.created_by === me,
+              petName: pet.name,
+              since: new Date(shared.walk.occurred_at),
+              format: settings.timeFormat,
+            })}
+          </Text>
+          <Text
+            testID="shared-walk-body"
+            className="mb-6 text-base text-text-secondary"
+          >
+            {shared.canClose
+              ? "Si lo terminas, se apunta entero hasta ahora y empieza el tuyo."
+              : "Solo quien lo empezó o un tutor puede terminarlo."}
+          </Text>
+          {shared.canClose ? (
+            <View className="mb-3">
+              <Button
+                testID="shared-walk-close"
+                variant="primary"
+                label="Terminarlo y salgo yo"
+                onPress={() => {
+                  void closeAndBegin();
+                }}
+              />
+            </View>
+          ) : null}
+          <Button
+            testID="shared-walk-keep"
+            variant="secondary"
+            label={shared.canClose ? "Déjalo" : "Vale"}
+            onPress={() => setShared(null)}
+          />
+        </Sheet>
+      ) : null}
     </Screen>
   );
 }
@@ -3304,6 +3482,11 @@ function EntrySheet({
         ...(spec.field && value.trim() ? { what: value.trim() } : {}),
         // Absent rather than empty on a walk with none — see `writeStools`.
         ...(isWalk ? writeStools(stools) : {}),
+        // **Only HASTA and no length is a walk that is over**, and it has the
+        // shape of one in progress: the mark is the only thing that tells
+        // them apart (`walkEnded`). DESDE and no length is the live walk, or
+        // one across midnight, and gets none.
+        ...(isWalk && walkMinutes === null && !start ? { ended: true } : {}),
       },
     };
 
