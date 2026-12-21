@@ -27,6 +27,7 @@ import {
   MealEntry,
   MealSheet,
   MonthCalendar,
+  NavRow,
   Screen,
   Sheet,
   Skeleton,
@@ -385,6 +386,14 @@ export default function Home() {
    * It sets where to open and then lets go: the arrows and the calendar move
    * from there like any other day, and the parameter is not consulted again
    * until it changes.
+   *
+   * **Then the parameter is cleared**, in the effect below — a navigation
+   * call, which cannot happen during render — with the shape Salud gives
+   * `?treatment=`. Left in place, asking for the same day twice would not be
+   * a change: open a result from the search, step to another day, search
+   * again, open the same day, and the diary would stay where it was. Clearing
+   * sets `appliedParam` back to `undefined` here, which moves nothing, so the
+   * next `?day=` is a change whatever day it names.
    */
   const { day: askedFor } = useLocalSearchParams<{ day?: string }>();
   const [day, setDay] = useState(() => dayFromParam(askedFor) ?? new Date());
@@ -395,6 +404,12 @@ export default function Home() {
     const asked = dayFromParam(askedFor);
     if (asked) setDay(asked);
   }
+
+  useEffect(() => {
+    if (askedFor && askedFor === appliedParam) {
+      router.setParams({ day: undefined });
+    }
+  }, [askedFor, appliedParam, router]);
   const [picking, setPicking] = useState(false);
   /**
    * The year of entries the calendar draws its marks from, fetched only once
@@ -2847,6 +2862,18 @@ export default function Home() {
           testID="home-calendar"
           scrimTestID="home-calendar-scrim"
         >
+          {/* **The door to the search, not the search.** Finding an entry by
+              its words is a separate tool (PRODUCT.md, 10-09-2026); the
+              calendar hosts only the way in, because it is already where
+              somebody goes to find a day. */}
+          <NavRow
+            testID="calendar-search"
+            label="Buscar en el diario"
+            onPress={() => {
+              setPicking(false);
+              router.push("/search");
+            }}
+          />
           <MonthCalendar
             // The window's events and the treatments inside it, and nothing
             // at all until the window has answered: `marksForMonths` owns

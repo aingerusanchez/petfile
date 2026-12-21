@@ -424,8 +424,6 @@ test("will not save a clinic nobody changed", async ({ page }) => {
 test("reads the illnesses back, and each one leads to its day", async ({
   page,
 }) => {
-  const now = new Date();
-  const pad = (n: number) => String(n).padStart(2, "0");
   await openHealth(page);
 
   // Written where it happened — the day view — and read here.
@@ -447,10 +445,10 @@ test("reads the illnesses back, and each one leads to its day", async ({
     .getByTestId(/^health-incident-[0-9a-f]/)
     .first()
     .click();
-  const today = `${now.getFullYear()}-${pad(now.getMonth() + 1)}-${pad(
-    now.getDate(),
-  )}`;
-  await expect(page).toHaveURL(new RegExp(`day=${today}`));
+  // The diary clears `?day=` once it has moved to it, so asking for the same
+  // day again is a change; what is left to see is the day itself.
+  await expect(page.getByTestId("home-title")).toHaveText("Hoy");
+  await expect(page).not.toHaveURL(/day=/);
   await expect(page.getByTestId("home-log")).toContainText("Diarrea");
 });
 

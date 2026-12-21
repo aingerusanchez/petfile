@@ -1,0 +1,299 @@
+import { useRouter } from "expo-router";
+import { Search as SearchIcon, ShieldPlus } from "lucide-react-native";
+import { useEffect, useState } from "react";
+import {
+  Pressable,
+  RefreshControl,
+  SectionList,
+  TextInput,
+  View,
+} from "react-native";
+import {
+  Button,
+  Chip,
+  colors,
+  ErrorNote,
+  EVENT_ICONS,
+  PLACEHOLDER_COLOR,
+  Screen,
+  ScreenHeader,
+  SearchRow,
+  Text,
+  TOUCH_TARGET,
+  TreatmentSkeleton,
+} from "../components/ui";
+import { readDiary } from "../lib/diaryRead";
+import { EVENT_KIND_LABELS, type EventKind } from "../lib/events";
+import { useFrequentSearches } from "../lib/frequentSearches";
+import { useActivePet } from "../lib/pet";
+import { getMyPet } from "../lib/pets";
+import {
+  groupByYear,
+  searchDiary,
+  type SearchHit,
+  type SearchKind,
+} from "../lib/search";
+import { lastSearch, rememberSearch, type DiaryRead } from "../lib/searchCache";
+
+const EVENT_KINDS: EventKind[] = ["walk", "meal", "medication", "incident"];
+
+/** «Nada con «x» en …» and «Todavía no hay …», per chip. */
+const KIND_WORDS: Record<SearchKind, { within: string; none: string }> = {
+  walk: { within: "los paseos", none: "ningún paseo" },
+  meal: { within: "las comidas", none: "ninguna comida" },
+  medication: { within: "la medicación", none: "ninguna medicación" },
+  incident: { within: "las incidencias", none: "ninguna incidencia" },
+  treatment: { within: "los tratamientos", none: "ningún tratamiento" },
+};
+
+/**
+ * The diary searched by what was written in it, to find a day.
+ *
+ * **The list answers «how many times» and «when was the last» on its own**,
+ * and each row is a door to its day: tapping one pops this screen and hands
+ * the diary tab `?day=` (`router.dismissTo`, so the tab is the same instance
+ * and not a second one pushed on top; `router.navigate` would push one).
+ *
+ * **The search is local, over a read held for the session** (`readDiary`):
+ * reopening shows the search where it was left without reading again, and a
+ * pull to refresh is what brings in what another phone wrote.
+ */
+export default function SearchScreen() {
+  const router = useRouter();
+  const { activePetId, loading: activePetLoading } = useActivePet();
+  const { suggestions, record } = useFrequentSearches();
+
+  const [restored] = useState(lastSearch);
+  const [text, setText] = useState(restored.text);
+  const [chosenKind, setChosenKind] = useState(restored.kind);
+  const [read, setRead] = useState<DiaryRead | null>(null);
+  const [error, setError] = useState<string | null>(null);
+  const [attempt, setAttempt] = useState(0);
+  const [refreshing, setRefreshing] = useState(false);
+
+  // **Remembered as it changes, not on the way out.** Every exit then leaves
+  // the search where it was — the arrow, a result, and Android's own back
+  // gesture, which no handler here sees. It is a module variable, so this is
+  // an assignment and not a write anywhere.
+  const changeText = (next: string) => {
+    setText(next);
+    rememberSearch({ text: next, kind: chosenKind });
+  };
+  const changeKind = (next: SearchKind | null) => {
+    setChosenKind(next);
+    rememberSearch({ text, kind: next });
+  };
+
+  // Waits for the stored choice like `app/treatments.tsx`, and resolves the
+  // pet with `getMyPet` so a failure there still says «leer la ficha». **A
+  // retry asks the server**: the press follows a failure, and after a failed
+  // pull to refresh the cache would hand back the very read it was asked to
+  // replace.
+  useEffect(() => {
+    if (activePetLoading && activePetId === null) return;
+
+    let cancelled = false;
+
+    getMyPet(activePetId).then(async ({ pet, error: petError }) => {
+      if (cancelled) return;
+      if (petError) return setError(petError);
+      if (!pet) return setError("Todavía no hay ninguna mascota");
+
+      const result = await readDiary(pet.id, { fresh: attempt > 0 });
+      if (cancelled) return;
+      setRead(result.read);
+      setError(result.error);
+    });
+
+    return () => {
+      cancelled = true;
+    };
+  }, [attempt, activePetId, activePetLoading]);
+
+  const refresh = async () => {
+    if (!read) return;
+    setRefreshing(true);
+    const result = await readDiary(read.petId, { fresh: true });
+    setRefreshing(false);
+    if (result.read) setRead(result.read);
+    setError(result.error);
+  };
+
+  // A relative is offered no «Tratamiento» (the database shows them none), so
+  // a chip remembered from another account's session reads as «Todos».
+  const treatmentsShown = read?.role !== "relative";
+  const kind =
+    chosenKind === "treatment" && !treatmentsShown ? null : chosenKind;
+  const typed = text.trim();
+  const idle = typed === "" && kind === null;
+
+  const hits = read
+    ? searchDiary(read.events, read.treatments, { text, kind })
+    : [];
+  const offered = idle ? suggestions("") : typed ? suggestions(text) : [];
+
+  const open = (hit: SearchHit) => {
+    if (typed) record(text);
+    rememberSearch({ text, kind });
+    // **`/(tabs)`, not `/`.** Two files answer `/`: the gate (`app/index.tsx`)
+    // and the diary. From inside the tabs expo-router prefers the diary — why
+    // Salud's `/?day=` works — but from here, outside any group, `/` resolves
+    // to the gate (read off `getStateFromPath` with this app's route tree),
+    // which is not in the stack and redirects without the day.
+    router.dismissTo(`/(tabs)?day=${hit.day}`);
+  };
+
+  const emptyLine = typed
+    ? kind
+      ? `Nada con «${typed}» en ${KIND_WORDS[kind].within}.`
+      : `Nada con «${typed}».`
+    : kind
+      ? `Todavía no hay ${KIND_WORDS[kind].none}.`
+      : "";
+
+  return (
+    <Screen scroll={false}>
+      <ScreenHeader
+        testID="search-title"
+        backTestID="search-back"
+        title="Buscar"
+        backTo="Diario"
+        onBack={() => router.back()}
+      />
+
+      <View className="mb-4 flex-row items-center gap-3 rounded-xl border border-border-default bg-surface pr-4 pl-4">
+        <SearchIcon size={18} color={colors.textTertiary} />
+        <TextInput
+          testID="search-field"
+          value={text}
+          onChangeText={changeText}
+          placeholder="Monte, pienso, un nombre…"
+          placeholderTextColor={PLACEHOLDER_COLOR}
+          accessibilityLabel="Buscar en el diario"
+          autoCapitalize="none"
+          autoCorrect={false}
+          // A restored search keeps the keyboard down: it would cover the
+          // results the tutor came back to.
+          autoFocus={restored.text === ""}
+          returnKeyType="search"
+          style={{
+            minHeight: TOUCH_TARGET,
+            minWidth: 0,
+            textAlignVertical: "center",
+          }}
+          className="flex-1 font-sans text-text-primary"
+        />
+      </View>
+
+      <View className="mb-4 flex-row flex-wrap gap-3">
+        <Chip
+          testID="search-kind-all"
+          label="Todos"
+          selected={kind === null}
+          onPress={() => changeKind(null)}
+        />
+        {EVENT_KINDS.map((option) => (
+          <Chip
+            key={option}
+            testID={`search-kind-${option}`}
+            label={EVENT_KIND_LABELS[option]}
+            icon={EVENT_ICONS[option].icon}
+            selected={kind === option}
+            onPress={() => changeKind(option)}
+          />
+        ))}
+        {treatmentsShown ? (
+          <Chip
+            testID="search-kind-treatment"
+            label="Tratamiento"
+            icon={ShieldPlus}
+            selected={kind === "treatment"}
+            onPress={() => changeKind("treatment")}
+          />
+        ) : null}
+      </View>
+
+      {offered.length > 0 && !error ? (
+        <View className="mb-4 flex-row flex-wrap gap-2">
+          {offered.map((suggestion, i) => (
+            // A button, not a `Chip`: a chip is one option of a radio group,
+            // and a suggestion is an action that writes itself in the field.
+            <Pressable
+              key={suggestion}
+              testID={`search-suggestion-${i}`}
+              onPress={() => changeText(suggestion)}
+              accessibilityRole="button"
+              accessibilityLabel={`Buscar ${suggestion}`}
+              style={{ minHeight: TOUCH_TARGET }}
+              className="justify-center rounded-xl border border-border-default bg-surface px-4 active:opacity-70"
+            >
+              <Text numberOfLines={1} className="text-text-secondary">
+                {suggestion}
+              </Text>
+            </Pressable>
+          ))}
+        </View>
+      ) : null}
+
+      {error ? (
+        <View testID="search-error" className="items-center">
+          <ErrorNote testID="search-error-note" message={error} />
+          <Button
+            testID="search-retry"
+            label="Reintentar"
+            loadingLabel="Reconectando…"
+            onPress={() => setAttempt((count) => count + 1)}
+          />
+        </View>
+      ) : idle ? (
+        <Text testID="search-hint" className="text-text-tertiary">
+          Busca en las notas, en lo que comió o le diste y en las kakas de los
+          paseos. Toca un tipo para verlos todos.
+        </Text>
+      ) : read === null ? (
+        <TreatmentSkeleton testID="search-loading" />
+      ) : hits.length === 0 ? (
+        <Text testID="search-empty" className="text-text-tertiary">
+          {emptyLine}
+        </Text>
+      ) : (
+        <SectionList
+          testID="search-list"
+          style={{ flex: 1 }}
+          sections={groupByYear(hits)}
+          keyExtractor={(hit) => hit.key}
+          stickySectionHeadersEnabled
+          keyboardShouldPersistTaps="handled"
+          keyboardDismissMode="on-drag"
+          showsVerticalScrollIndicator={false}
+          refreshControl={
+            <RefreshControl
+              refreshing={refreshing}
+              onRefresh={() => void refresh()}
+              colors={[colors.accent]}
+              tintColor={colors.accent}
+              progressBackgroundColor={colors.surface}
+            />
+          }
+          renderSectionHeader={({ section }) => (
+            <Text
+              testID={`search-year-${section.year}`}
+              className="bg-base pt-4 pb-1 text-xs tracking-widest text-text-muted"
+            >
+              {section.year} · {section.count}
+            </Text>
+          )}
+          renderItem={({ item, index, section }) => (
+            <SearchRow
+              hit={item}
+              firstOfDay={
+                index === 0 || section.data[index - 1].day !== item.day
+              }
+              onPress={() => open(item)}
+            />
+          )}
+        />
+      )}
+    </Screen>
+  );
+}

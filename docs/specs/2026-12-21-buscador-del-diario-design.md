@@ -120,10 +120,14 @@ cabecera: el calendario ya es donde se va a encontrar un día.
 
 **La ruta es `/search`** (`app/search.tsx`), porque será el buscador general
 de la app. Tocar la fila cierra la hoja y empuja `/search`. Tocar un resultado
-hace `router.dismissTo("/?day=AAAA-MM-DD")`: saca el buscador de la pila y
-vuelve a la misma instancia de la pestaña del diario con el parámetro nuevo,
+hace `router.dismissTo("/(tabs)?day=AAAA-MM-DD")`: saca el buscador de la pila
+y vuelve a la misma instancia de la pestaña del diario con el parámetro nuevo,
 sin remontarla. `router.navigate` no sirve: en esta versión de expo-router
-apila una pantalla nueva.
+apila una pantalla nueva. **`/(tabs)` y no `/`** (cambiado al construirlo): a
+`/` contestan dos archivos, la puerta (`app/index.tsx`) y el diario, y desde
+`/search`, fuera de todo grupo, expo-router elige la puerta —comprobado con
+`getStateFromPath` sobre el árbol de rutas de la app—; desde Salud, dentro de
+`(tabs)`, elige el diario, por eso allí `/?day=` funciona.
 
 ### La pantalla
 

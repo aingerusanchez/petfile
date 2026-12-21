@@ -31,6 +31,7 @@ export { PetSwitcher, type PetChoice } from "./PetSwitcher";
 export { Screen } from "./Screen";
 export { Segmented } from "./Segmented";
 export { ScreenHeader } from "./ScreenHeader";
+export { SearchRow } from "./SearchRow";
 export { Sheet } from "./Sheet";
 export { LogSkeleton, Skeleton, TreatmentSkeleton } from "./Skeleton";
 export { StoolField, StoolToggle } from "./StoolField";
