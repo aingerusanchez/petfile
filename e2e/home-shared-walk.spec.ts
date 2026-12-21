@@ -364,8 +364,13 @@ test.describe("con el otro tutor", () => {
    */
   test.describe("terminar el paseo de otro", () => {
     /** El paseo de Ane ya en pantalla, abierto antes de cargar. */
-    async function theirsOnScreen(page: Page, pet: string, who: Account) {
-      const startedAt = minutesAgo(3);
+    async function theirsOnScreen(
+      page: Page,
+      pet: string,
+      who: Account,
+      at: Date | null = minutesAgo(3),
+    ) {
+      const startedAt = at;
       test.skip(startedAt === null, "the open walk would be yesterday's");
       const id = await walkAs(who, pet, startedAt ?? new Date());
       await seedSession(page);
@@ -415,6 +420,44 @@ test.describe("con el otro tutor", () => {
       await expect
         .poll(async () => (await walksOf(owner, petId))[0]?.duration_minutes)
         .toBeGreaterThanOrEqual(3);
+      const walks = await walksOf(owner, petId);
+      expect(walks).toHaveLength(1);
+      expect(walks[0].id).toBe(id);
+    });
+
+    /**
+     * **El de otro que cruzó la medianoche se cierra entero**, como lo cierra
+     * «Empezar» sobre él. Partirlo escribiría una fila nueva a las 00:00, y
+     * una fila nueva es de quien la escribe: «Paseo con Mikel» para un
+     * paseo que dio Ane. Los propios sí se parten (`home-close.spec.ts`).
+     */
+    test("el de otro que empezó antes de medianoche se cierra entero", async ({
+      page,
+    }) => {
+      const now = new Date();
+      const minutesToday = now.getHours() * 60 + now.getMinutes();
+      const started = new Date(now);
+      started.setDate(started.getDate() - 1);
+      started.setHours(23, 32, 0, 0);
+      const { owner, guest } = await household();
+      const { id } = await theirsOnScreen(
+        page,
+        petId,
+        guest,
+        minutesToday < 2 || minutesToday >= 23 * 60 + 31 ? null : started,
+      );
+
+      await control(page).click();
+      await page.getByTestId("shared-walk-close").click();
+
+      await expect(control(page)).toHaveAttribute(
+        "aria-label",
+        "Empezar paseo",
+      );
+      const whole = Math.floor((now.getTime() - started.getTime()) / 60_000);
+      await expect
+        .poll(async () => (await walksOf(owner, petId))[0]?.duration_minutes)
+        .toBeGreaterThanOrEqual(whole);
       const walks = await walksOf(owner, petId);
       expect(walks).toHaveLength(1);
       expect(walks[0].id).toBe(id);

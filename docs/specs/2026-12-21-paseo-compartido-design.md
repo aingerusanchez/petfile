@@ -78,6 +78,12 @@ paseos se siguen parando con un toque. A un cuidador no se le ofrece
 terminarlo, y si el cierre llega a la base de datos y esta lo ignora, se dice
 y el paseo sigue en pantalla: es el hueco que tenía el cuidador al parar.
 
+Tras rebasar sobre v0.33.4, que parte en la medianoche el paseo que la
+cruza: **el paseo de otro se cierra entero**, por las dos puertas. La mitad
+de después sería una fila nueva, y una fila nueva es de quien la escribe
+(«Paseo con Mikel» para un paseo que dio Ane), o quedaría suelta si la base
+de datos rechaza el cierre. Los paseos propios se siguen partiendo.
+
 ## Fuera de esta rama
 
 - Dos tutores que salen juntos, o un paseo con dos perros.
