@@ -355,6 +355,131 @@ test.describe("con el otro tutor", () => {
       await page.evaluate(() => localStorage.getItem("petfile.pending.v1")),
     ).toBeNull();
   });
+  /**
+   * **Terminar el paseo de otro también pregunta** (v0.36.0). Con la pantalla
+   * al día el botón ya no ofrece «Empezar» sino «Terminar paseo», y un toque
+   * cortaba el paseo de Ane sin más: pasó el 21-12-2026 con Laura en la calle
+   * y un botón grande a un pulgar de distancia. Los tuyos se siguen parando
+   * con un toque.
+   */
+  test.describe("terminar el paseo de otro", () => {
+    /** El paseo de Ane ya en pantalla, abierto antes de cargar. */
+    async function theirsOnScreen(page: Page, pet: string, who: Account) {
+      const startedAt = minutesAgo(3);
+      test.skip(startedAt === null, "the open walk would be yesterday's");
+      const id = await walkAs(who, pet, startedAt ?? new Date());
+      await seedSession(page);
+      await page.goto("/");
+      await expect(control(page)).toHaveAttribute(
+        "aria-label",
+        "Terminar paseo",
+      );
+      return { id, startedAt: startedAt ?? new Date() };
+    }
+
+    test("pregunta, y Déjalo no lo corta", async ({ page }) => {
+      const { owner, guest } = await household();
+      const { id, startedAt } = await theirsOnScreen(page, petId, guest);
+
+      await control(page).click();
+
+      await expect(page.getByTestId("shared-walk-title")).toHaveText(
+        `Ane está paseando a Loki desde las ${clockTime(startedAt)}`,
+      );
+      await expect(page.getByTestId("shared-walk-body")).toHaveText(
+        "Si lo terminas, se apunta entero hasta ahora.",
+      );
+      await page.getByTestId("shared-walk-keep").click();
+
+      await expect(page.getByTestId("shared-walk-title")).toHaveCount(0);
+      await expect(control(page)).toHaveAttribute(
+        "aria-label",
+        "Terminar paseo",
+      );
+      expect(await walksOf(owner, petId)).toEqual([
+        { id, duration_minutes: null, created_by: guest.userId },
+      ]);
+    });
+
+    test("Terminarlo lo apunta entero y no empieza otro", async ({ page }) => {
+      const { owner, guest } = await household();
+      const { id } = await theirsOnScreen(page, petId, guest);
+
+      await control(page).click();
+      await page.getByTestId("shared-walk-close").click();
+
+      await expect(control(page)).toHaveAttribute(
+        "aria-label",
+        "Empezar paseo",
+      );
+      await expect
+        .poll(async () => (await walksOf(owner, petId))[0]?.duration_minutes)
+        .toBeGreaterThanOrEqual(3);
+      const walks = await walksOf(owner, petId);
+      expect(walks).toHaveLength(1);
+      expect(walks[0].id).toBe(id);
+    });
+
+    /**
+     * **El hueco del cuidador al parar.** Su «Terminar paseo» sobre el paseo
+     * de otro mandaba un cierre que la RLS de `0009` ignora sin error: la app
+     * soltaba el paseo, sumaba sus minutos, y en la siguiente lectura volvía
+     * a aparecer en marcha sin que nadie supiera por qué.
+     */
+    test("a un cuidador le dice quién pasea y no le deja cortarlo", async ({
+      page,
+    }) => {
+      const { owner, guest, kira } = await sitterOfKira();
+      const { id, startedAt } = await theirsOnScreen(page, kira, guest);
+
+      await control(page).click();
+
+      await expect(page.getByTestId("shared-walk-title")).toHaveText(
+        `Ane está paseando a Kira desde las ${clockTime(startedAt)}`,
+      );
+      await expect(page.getByTestId("shared-walk-body")).toHaveText(
+        "Solo quien lo empezó o un tutor puede terminarlo.",
+      );
+      await expect(page.getByTestId("shared-walk-close")).toHaveCount(0);
+      await page.getByTestId("shared-walk-keep").click();
+
+      await expect(control(page)).toHaveAttribute(
+        "aria-label",
+        "Terminar paseo",
+      );
+      expect(await walksOf(owner, kira)).toEqual([
+        { id, duration_minutes: null, created_by: guest.userId },
+      ]);
+    });
+
+    /**
+     * Si el papel cambió entre abrir el diálogo y pulsar, el cierre lo dice y
+     * el paseo sigue en pantalla: no se suelta algo que la base de datos no
+     * ha soltado. Se simula sin `pet_role`: el diálogo ofrece terminar y es
+     * el cierre el que descubre que no se podía.
+     */
+    test("si la base de datos lo ignora, lo dice y no lo suelta", async ({
+      page,
+    }) => {
+      const { owner, guest, kira } = await sitterOfKira();
+      await page.route("**/rest/v1/rpc/pet_role*", (route) => route.abort());
+      const { id } = await theirsOnScreen(page, kira, guest);
+
+      await control(page).click();
+      await page.getByTestId("shared-walk-close").click();
+
+      await expect(page.getByTestId("toast-error")).toContainText(
+        "solo quien lo empezó o un tutor",
+      );
+      await expect(control(page)).toHaveAttribute(
+        "aria-label",
+        "Terminar paseo",
+      );
+      expect(await walksOf(owner, kira)).toEqual([
+        { id, duration_minutes: null, created_by: guest.userId },
+      ]);
+    });
+  });
 });
 
 /**
