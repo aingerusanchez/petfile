@@ -18,6 +18,33 @@ Las versiones 0.3.0 y 0.4.x se anotan **en retrospectiva**: ese trabajo entró a
 `main` en un solo merge, antes de que este fichero existiera. De 0.5.0 en
 adelante cada entrada corresponde a lo que se construyó bajo ese número.
 
+## [v0.35.0] — 2026-12-21
+
+### Añadido
+
+- **Empezar un paseo cuando el otro tutor ya está fuera pregunta antes.** Un
+  teléfono que se ha quedado abierto en la mesa podía seguir ofreciendo
+  «Empezar paseo» diez minutos después de que el otro saliera con Loki, y
+  pulsar abría un segundo paseo: los minutos contaban dos veces. Ahora la app
+  relee el día al pulsar y, si hay un paseo abierto, dice quién lo está dando
+  y desde cuándo —«Ane está paseando a Loki desde las 12:35»— con dos
+  respuestas: **«Terminarlo y salgo yo»**, que lo apunta entero hasta ahora y
+  empieza el tuyo, o **«Déjalo»**.
+
+  - Un **cuidador** ve quién está paseando, pero no se le ofrece terminar un
+    paseo que no empezó él: la base de datos se lo ignoraría sin avisar.
+  - **Sin conexión**, el cierre se queda esperando como cualquier parada y el
+    tuyo no empieza; el aviso lo dice.
+  - Si los dos confirmáis **a la vez**, gana el primero y el segundo no ve
+    ningún error.
+
+### Corregido
+
+- **Un paseo apuntado a mano solo con la hora de vuelta ya no sale «En
+  marcha».** Se guardaba sin duración, igual que uno que está pasando, y la
+  pantalla ofrecía pararlo. Los apuntados desde esta versión llevan una marca;
+  los de antes pueden seguir leyéndose en marcha durante sus primeras 24 horas.
+
 ## [v0.34.0] — 2026-12-21
 
 ### Añadido
