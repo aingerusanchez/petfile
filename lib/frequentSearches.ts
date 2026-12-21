@@ -65,16 +65,26 @@ export function recordSearch(
   if (trimmed.length < MIN_LENGTH) return list;
   const key = fold(trimmed);
   const found = list.find((item) => fold(item.text) === key);
-  const next = found
+  const kept = found
     ? list.map((item) =>
         item === found
           ? { text: trimmed, count: item.count + 1, lastUsed: now }
           : item,
       )
-    : [...list, { text: trimmed, count: 1, lastUsed: now }];
-  return next
+    : list;
+  const current = found
+    ? kept.find((item) => fold(item.text) === key)!
+    : { text: trimmed, count: 1, lastUsed: now };
+  if (found && kept.length <= MAX_SAVED) return kept;
+  // The search just recorded always stays; the cap drops from the others:
+  // least used first, and among equals the oldest.
+  const others = kept
+    .filter((item) => fold(item.text) !== key)
     .sort((a, b) => b.count - a.count || b.lastUsed - a.lastUsed)
-    .slice(0, MAX_SAVED);
+    .slice(0, MAX_SAVED - 1);
+  return [...others, current].sort(
+    (a, b) => b.count - a.count || b.lastUsed - a.lastUsed,
+  );
 }
 
 /** Empty field: the most used. Typing: what starts with it, never itself. */

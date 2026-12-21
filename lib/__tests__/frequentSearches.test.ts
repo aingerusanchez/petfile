@@ -38,6 +38,14 @@ describe("recordSearch", () => {
   });
 });
 
+it("lets a new search into a full list", () => {
+  const full = Array.from({ length: 20 }, (_, i) => entry(`busca${i}`, 3, i));
+  const next = recordSearch(full, "nueva", 100);
+  expect(next).toHaveLength(20);
+  expect(next.map((e) => e.text)).toContain("nueva");
+  expect(next.map((e) => e.text)).not.toContain("busca0");
+});
+
 describe("suggest", () => {
   const list = [
     entry("vacuna", 2, 5),
@@ -84,8 +92,11 @@ describe("storage", () => {
   });
 
   it("reads malformed storage as empty and drops bad entries", async () => {
+    const warn = jest.spyOn(console, "warn").mockImplementation(() => {});
     getItem.mockResolvedValueOnce("{nope");
     expect(await loadFrequent("a")).toEqual([]);
+    expect(warn).toHaveBeenCalled();
+    warn.mockRestore();
     getItem.mockResolvedValueOnce(
       JSON.stringify([entry("ok", 1), { text: 3 }, null]),
     );
