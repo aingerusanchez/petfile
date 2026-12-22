@@ -2,8 +2,8 @@ import { walkTitle } from "./authors";
 import { EVENT_KIND_LABELS, dayKey, eventDetail } from "./events";
 import type { EventKind, PetEventRow } from "./events";
 import { parseBlocks } from "./markdown";
-import { MEAL_STATUS_LABELS } from "./meals";
-import type { MealMarkRow, MealStatus } from "./meals";
+import { markState, readRation } from "./meals";
+import type { MealMarkRow } from "./meals";
 import type { DiaryRead } from "./searchCache";
 import { STOOL_SCALE, readStools } from "./stools";
 import { describeTreatment, treatmentLabel } from "./treatments";
@@ -203,11 +203,9 @@ function treatmentHit(row: PetTreatmentRow, terms: string[]): SearchHit | null {
  * tells one diet from the next.
  */
 function markHit(mark: MealMarkRow, terms: string[]): SearchHit | null {
-  const title =
-    mark.status === "eaten"
-      ? mark.slot_name
-      : `${mark.slot_name} (${MEAL_STATUS_LABELS[mark.status as MealStatus].toLowerCase()})`;
-  const ration = mark.ration ?? "";
+  const state = markState(mark);
+  const title = state ? `${mark.slot_name} (${state})` : mark.slot_name;
+  const ration = readRation(mark.ration).food ?? "";
   const note = mark.note ? plainNote(mark.note) : "";
 
   if (

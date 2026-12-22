@@ -412,3 +412,71 @@ test("opens the log's box with the birthday, with a plan and without one", async
     "Loki cumple 3 años",
   );
 });
+
+test("on a mixed diet, says which of the two foods it ate", async ({
+  page,
+}) => {
+  const petId = await seedE2EPet({ name: "Loki" });
+  await seedE2EMealPlan(petId, EARLY_AND_LATE);
+  await seedSession(page);
+  await page.goto("/");
+
+  await page.getByTestId("home-toma-row-1").click();
+  // Nothing to ask until something was eaten.
+  await expect(page.getByTestId("toma-status-eaten")).toBeVisible();
+  await expect(page.getByTestId("toma-bowl-mixed")).toHaveCount(0);
+  await page.getByTestId("toma-status-eaten").click();
+  await expect(page.getByTestId("toma-bowl-mixed")).toHaveAttribute(
+    "aria-checked",
+    "true",
+  );
+  await page.getByTestId("toma-status-skipped").click();
+  await expect(page.getByTestId("toma-bowl-mixed")).toHaveCount(0);
+  await page.getByTestId("toma-status-eaten").click();
+  await expect(page.getByTestId("toma-grams")).toHaveCount(0);
+  await page.getByTestId("toma-bowl-kibble").click();
+  // Twice the usual 70, to make up for the food that is missing.
+  await expect(page.getByTestId("toma-grams")).toHaveValue("140");
+  await page.getByTestId("toma-save").click();
+
+  await expect(page.getByTestId("toma-sheet")).toBeHidden();
+  await expect(page.getByTestId("home-toma-title-1")).toHaveText(
+    "Desayuno (solo pienso)",
+  );
+  await expect(page.getByTestId("home-toma-says-1")).toHaveText(
+    "140 g SP salmón",
+  );
+  expect(await marksToday(petId)).toMatchObject([
+    { slot: 1, status: "eaten", ration: "Solo pienso: 140 g SP salmón" },
+  ]);
+
+  // The circle does not throw that away: it opens the sheet, as said.
+  await check(page, 1).click();
+  await expect(page.getByTestId("toma-bowl-kibble")).toHaveAttribute(
+    "aria-checked",
+    "true",
+  );
+  await expect(page.getByTestId("toma-save")).toBeDisabled();
+
+  // The day it left the other food in the bowl, it ate the usual 70.
+  await page.getByTestId("toma-grams").fill("");
+  await page.getByTestId("toma-save").click();
+  await expect(page.getByTestId("toma-grams-error")).toHaveText(
+    "¿Cuántos gramos?",
+  );
+  await page.getByTestId("toma-grams").fill("70");
+  await page.getByTestId("toma-save").click();
+  await expect(page.getByTestId("toma-sheet")).toBeHidden();
+  await expect(page.getByTestId("home-toma-says-1")).toHaveText(
+    "70 g SP salmón",
+  );
+
+  await check(page, 1).click();
+  await expect(page.getByTestId("toma-grams")).toHaveValue("70");
+  await page.getByTestId("toma-bowl-mixed").click();
+  await page.getByTestId("toma-save").click();
+
+  await expect(page.getByTestId("toma-sheet")).toBeHidden();
+  await expect(page.getByTestId("home-toma-title-1")).toHaveText("Desayuno");
+  await expect(page.getByTestId("home-toma-says-1")).toHaveText(RATION_SHOWN);
+});

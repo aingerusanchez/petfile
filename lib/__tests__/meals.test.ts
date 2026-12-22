@@ -10,7 +10,9 @@ import {
   parseGrams,
   planArgs,
   planOn,
+  readRation,
   slotRation,
+  soloRation,
   tomaLine,
   validateMealPlan,
   withSlotCount,
@@ -182,6 +184,70 @@ describe("mergeLog", () => {
     const orphan = dayTomas(null, [mark()]);
     const rows = mergeLog([entry("a", 23)], orphan);
     expect(rows.map((r) => r.type)).toEqual(["event", "toma"]);
+  });
+});
+
+describe("eating one food of a mixed diet", () => {
+  const only = soloRation("kibble", { grams: 140, name: "SP salmón" });
+
+  it("says it in the ration, and reads it back", () => {
+    expect(only).toBe("Solo pienso: 140 g SP salmón");
+    expect(readRation(only)).toEqual({
+      eaten: "kibble",
+      food: "140 g SP salmón",
+      solo: { grams: 140, name: "SP salmón" },
+    });
+    // A diet of kibble alone is not «solo pienso»: nothing was missing.
+    expect(readRation("70 g SP salmón").eaten).toBe("mixed");
+  });
+
+  it("proposes twice the usual grams, to make up for the other food", () => {
+    // Half of 140 and half of 400 a meal; alone, each one doubles.
+    expect(dayTomas(loki, [])[0].bowls).toEqual({
+      mixed: "200 g FfJ + 70 g SP salmón",
+      kibble: { grams: 140, name: "SP salmón" },
+      fresh: { grams: 400, name: "FfJ" },
+    });
+    // Doubled before rounding: 2 × 145 / 3 is 97, not twice 48.
+    const three = {
+      ...loki,
+      kibbleGrams: 145,
+      kibbleName: null,
+      slots: defaultSlots(3),
+    };
+    expect(dayTomas(three, [])[0].bowls?.kibble).toEqual({
+      grams: 97,
+      name: "de pienso",
+    });
+  });
+
+  it("is offered on a mixed diet only", () => {
+    const kibble = { ...loki, kind: "kibble" as const, freshGrams: null };
+    expect(dayTomas(kibble, [])[0].bowls).toBeNull();
+  });
+
+  it("stands beside the name, with the food alone under it", () => {
+    const line = (over: Partial<MealMarkRow>) =>
+      tomaLine(dayTomas(loki, [mark({ ration: only, ...over })])[0], {
+        past: false,
+        nowMinutes: 0,
+      });
+    expect(line({})).toMatchObject({
+      state: "solo pienso",
+      ration: "140 g SP salmón",
+    });
+    expect(line({ status: "partial" }).state).toBe(
+      "ha comido poco, solo pienso",
+    );
+    // A note takes the ration's place, and the state still says it.
+    expect(line({ note: "Se acabó" })).toMatchObject({
+      state: "solo pienso",
+      ration: null,
+    });
+  });
+
+  it("is not something the circle throws away", () => {
+    expect(canUntick(mark({ ration: only }))).toBe(false);
   });
 });
 

@@ -4,13 +4,20 @@ import { NOTE_LIMIT } from "../../lib/limit";
 import {
   deleteMealMark,
   markMeal,
+  markState,
+  MEAL_KIND_LABELS,
   MEAL_STATUS_LABELS,
   MEAL_STATUS_SHORT,
   mealMarksFor,
+  parseGrams,
+  readRation,
   SKIPPED_NEEDS_NOTE,
+  soloRation,
   updateMealMark,
+  type MealKind,
   type MealMarkRow,
   type MealStatus,
+  type SoloKind,
   type Toma,
 } from "../../lib/meals";
 import { Button } from "./Button";
@@ -24,6 +31,8 @@ import { TextField } from "./TextField";
 import { TOUCH_TARGET } from "./tokens";
 
 const STATUSES: MealStatus[] = ["eaten", "partial", "skipped"];
+/** The whole bowl first: it is what a mixed diet gives nearly every day. */
+const BOWLS: MealKind[] = ["mixed", "kibble", "fresh"];
 
 /**
  * The sheet behind a meal's row: how much it ate, and a note.
@@ -39,6 +48,11 @@ const STATUSES: MealStatus[] = ["eaten", "partial", "skipped"];
  *
  * **«No ha comido» always says why.** That is the difference between this and
  * an empty row: somebody stated it, and the note is the statement.
+ *
+ * **On a mixed diet, a second question: which of the two foods.** Only once
+ * something was eaten, and already answered with both, so the usual day has
+ * nothing more to press. One food alone comes with its grams doubled, to make
+ * up for the other, and they can be corrected: see `Bowls` in `lib/meals.ts`.
  *
  * **Another phone may have answered while this was open.** The table keeps
  * the first answer and refuses the second, and here the second has a note
@@ -76,8 +90,40 @@ export function MealSheet({
   const [asked, setAsked] = useState(false);
   const [found, setFound] = useState<MealMarkRow | null>(null);
 
+  /** What the mark says was in the bowl, which is what a choice is against. */
+  const held = readRation(mark?.ration ?? null);
+  const [bowl, setBowl] = useState<MealKind>(held.eaten);
+  const [grams, setGrams] = useState(String(held.solo?.grams ?? ""));
+
+  const { bowls } = toma;
+  const asksBowl = bowls !== null && status !== null && status !== "skipped";
+  const alone = asksBowl && bowl !== "mixed" ? bowl : null;
+  const portion = (kind: SoloKind) =>
+    (held.eaten === kind ? held.solo : null) ?? bowls?.[kind] ?? null;
+  const chooseBowl = (next: MealKind) => {
+    if (next === bowl) return;
+    setBowl(next);
+    setGrams(next === "mixed" ? "" : String(portion(next)?.grams ?? ""));
+  };
+
+  const weighed = parseGrams(grams);
+  const gramsMissing = alone !== null && weighed === null;
+  /** The ration to write; undefined when the mark already says it. */
+  let ration: string | null | undefined;
+  if (alone && weighed !== null) {
+    const next = soloRation(alone, {
+      grams: weighed,
+      name: portion(alone)?.name ?? "",
+    });
+    if (next !== mark?.ration) ration = next;
+  } else if (bowls && status !== null && !alone && held.eaten !== "mixed") {
+    ration = bowls.mixed;
+  }
+
   const typed = note.trim();
   const dirty =
+    ration !== undefined ||
+    gramsMissing ||
     status !== ((mark?.status ?? null) as MealStatus | null) ||
     typed !== (mark?.note ?? "").trim();
 
@@ -85,8 +131,17 @@ export function MealSheet({
   const noteError =
     asked && status === "skipped" && !typed ? SKIPPED_NEEDS_NOTE : null;
 
+  const foundState = found ? markState(found) : null;
+  const theirState = foundState
+    ? foundState[0].toUpperCase() + foundState.slice(1)
+    : MEAL_STATUS_LABELS.eaten;
+
   const save = useCallback(async () => {
-    if ((!mark && status === null) || (status === "skipped" && !typed)) {
+    if (
+      (!mark && status === null) ||
+      (status === "skipped" && !typed) ||
+      gramsMissing
+    ) {
       setAsked(true);
       return false;
     }
@@ -95,7 +150,7 @@ export function MealSheet({
       const { error } =
         status === null
           ? await deleteMealMark(mark.id, petId)
-          : await updateMealMark(mark.id, petId, status, typed);
+          : await updateMealMark(mark.id, petId, status, typed, ration);
       if (error) {
         onFailed(error);
         return false;
@@ -106,7 +161,13 @@ export function MealSheet({
 
     // `status` is not null here: the first guard returned otherwise.
     const answer = status as MealStatus;
-    const { error, conflict } = await markMeal(petId, day, toma, answer, typed);
+    const { error, conflict } = await markMeal(
+      petId,
+      day,
+      ration === undefined ? toma : { ...toma, ration },
+      answer,
+      typed,
+    );
     if (error) {
       onFailed(error);
       return false;
@@ -129,7 +190,18 @@ export function MealSheet({
     setMark(theirs);
     setFound(theirs);
     return false;
-  }, [mark, status, typed, petId, day, toma, onFailed, onSaved]);
+  }, [
+    mark,
+    status,
+    typed,
+    ration,
+    gramsMissing,
+    petId,
+    day,
+    toma,
+    onFailed,
+    onSaved,
+  ]);
 
   return (
     <Sheet onClose={onClose} testID="toma-sheet" scrimTestID="toma-scrim">
@@ -150,7 +222,7 @@ export function MealSheet({
         {found ? (
           <ErrorNote
             testID="toma-conflict"
-            message={`Ya estaba marcada: ${MEAL_STATUS_LABELS[found.status as MealStatus]}${
+            message={`Ya estaba marcada: ${theirState}${
               found.note?.trim() ? ` · ${found.note.trim()}` : ""
             }. Si guardas, la corriges con lo de aquí.`}
           />
@@ -180,6 +252,35 @@ export function MealSheet({
           >
             {statusError}
           </Text>
+        ) : null}
+
+        {asksBowl ? (
+          <>
+            <FieldLabel>¿Qué ha comido?</FieldLabel>
+            <Segmented
+              label="¿Qué ha comido?"
+              value={bowl}
+              onChange={chooseBowl}
+              options={BOWLS.map((value) => ({
+                value,
+                label: MEAL_KIND_LABELS[value],
+                testID: `toma-bowl-${value}`,
+              }))}
+            />
+          </>
+        ) : null}
+        {alone ? (
+          <TextField
+            testID="toma-grams"
+            label="Cantidad"
+            value={grams}
+            onChangeText={setGrams}
+            keyboardType="number-pad"
+            maxLength={4}
+            suffix="g"
+            suffixLabel="gramos"
+            error={asked && gramsMissing ? "¿Cuántos gramos?" : null}
+          />
         ) : null}
 
         <TextField

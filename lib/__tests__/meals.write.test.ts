@@ -118,6 +118,21 @@ describe("correcting and taking back a mark", () => {
     expect(byPet).toHaveBeenCalledWith("pet_id", "pet-1");
   });
 
+  it("rewrites the ration only when what was eaten changed", async () => {
+    const byId = jest.fn(() => ({
+      eq: jest.fn().mockResolvedValue({ error: null }),
+    }));
+    const update = jest.fn(() => ({ eq: byId }));
+    mockFrom.mockReturnValue({ update });
+
+    await updateMealMark("m1", "pet-1", "eaten", null, "Solo pienso: 70 g X");
+    expect(update).toHaveBeenCalledWith({
+      status: "eaten",
+      note: null,
+      ration: "Solo pienso: 70 g X",
+    });
+  });
+
   it("reaches one mark of one pet when taking it back", async () => {
     const byPet = jest.fn().mockResolvedValue({ error: null });
     const byId = jest.fn(() => ({ eq: byPet }));

@@ -209,6 +209,19 @@ Elegida frente a deslizar la fila o una pulsación larga: son gestos ocultos, y
   gastrointestinales. Su caso real: poco antes del año Loki pasó de vaciar el
   bol en un minuto a dar dos bocados, y hubo que bajar el pienso.
 - **«No ha comido» no se guarda sin nota.** En los otros dos es opcional.
+- **Con dieta mezcla, una segunda pregunta: «¿Qué ha comido?», Mezcla, Pienso
+  o Comida** (añadida el 22-12-2026, v0.40.0). Sale al contestar «Sí» o «Poco»
+  y con «Mezcla» puesta, así que el día normal no pide nada más. Es para el día
+  en que la comida no ha llegado o está mala.
+  - **Un alimento solo se propone con el doble de sus gramos**, para suplir al
+    que falta: 140 g de pienso donde tocaban 70. Se puede corregir, porque la
+    app no sabe si el otro faltaba o se quedó en el cuenco, ni si cada mitad
+    aporta la misma energía.
+  - **Se guarda en el texto de la ración**, «Solo pienso: 140 g Select
+    Picart», y no en una columna: la marca ya copia ese texto, el buscador ya
+    lo lee y un cambio de dieta no lo reescribe. La fila lo dice junto al
+    nombre, «Desayuno (solo pienso)», y debajo solo lo que comió.
+  - El círculo no la desmarca de un toque: abre la hoja, como con una nota.
 - **«Posponer» no es un estado.** Una toma pospuesta sigue sin marcar; se
   confirma cuando se da.
 - **La hoja no tiene más acciones que Cancelar y Guardar.** No hay «Quitar la

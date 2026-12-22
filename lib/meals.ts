@@ -50,6 +50,12 @@ export type MealPlan = {
 
 export type MealMarkRow = Database["public"]["Tables"]["pet_meal_marks"]["Row"];
 
+/** One food of a bowl, and how much of it. */
+export type Portion = { grams: number; name: string };
+export type SoloKind = Exclude<MealKind, "mixed">;
+/** What a mixed diet's bowl may have held: the usual, or one food alone. */
+export type Bowls = { mixed: string | null } & Record<SoloKind, Portion>;
+
 /** One meal of one day: what the plan expects, and what was answered. */
 export type Toma = {
   /** The meal's position in the plan, which is what a mark points at. */
@@ -62,6 +68,8 @@ export type Toma = {
   /** The diet of the plan in force that day; null for a meal the plan lost. */
   kind: MealKind | null;
   mark: MealMarkRow | null;
+  /** Null unless the diet is a mixed one: there is nothing to choose. */
+  bowls: Bowls | null;
   /**
    * A press on its circle is still on its way to the server. Only the diary's
    * hook sets it: the row is drawn as answered already, and waits.
@@ -100,6 +108,12 @@ export const MEAL_STATUS_SHORT: Record<MealStatus, string> = {
   eaten: "Sí",
   partial: "Poco",
   skipped: "No",
+};
+
+/** Eating one food of a mixed diet. The words open the mark's ration. */
+const ONLY: Record<SoloKind, string> = {
+  kibble: "Solo pienso",
+  fresh: "Solo comida",
 };
 
 const hasKibble = (kind: MealKind) => kind !== "fresh";
@@ -159,6 +173,80 @@ export function slotRation(plan: MealPlan): string | null {
 }
 
 /**
+ * A mixed diet's bowl on a day with only one of its foods.
+ *
+ * **Twice its usual grams, to make up for the one that is missing**: the food
+ * did not arrive, or had gone off. It is exact when each food carries half of
+ * the energy, which the app cannot know, and wrong on the day the other one
+ * was served and left. So it is what the sheet proposes, never what it
+ * insists on.
+ */
+function bowlsOf(plan: MealPlan | null): Bowls | null {
+  if (plan?.kind !== "mixed" || !plan.kibbleGrams || !plan.freshGrams)
+    return null;
+  const twice = (daily: number) =>
+    Math.min(MAX_DAILY_GRAMS, Math.round((2 * daily) / plan.slots.length));
+  return {
+    mixed: slotRation(plan),
+    kibble: {
+      grams: twice(plan.kibbleGrams),
+      name: plan.kibbleName ?? "de pienso",
+    },
+    fresh: {
+      grams: twice(plan.freshGrams),
+      name: plan.freshName ?? "de comida",
+    },
+  };
+}
+
+/**
+ * «Solo pienso: 140 g Select Picart», which is what the mark keeps.
+ *
+ * **The words travel in the text** because the mark copies the text: it still
+ * says what was missing after the plan changes, with no column to read it
+ * from. A plan's ration always starts with a number, so none begins like this.
+ */
+export function soloRation(kind: SoloKind, { grams, name }: Portion): string {
+  return `${ONLY[kind]}: ${grams} g ${name}`;
+}
+
+/** A mark's ration taken apart: the food alone it was, if it was one. */
+export function readRation(ration: string | null): {
+  eaten: MealKind;
+  /** What to show under the name: the ration without those words. */
+  food: string | null;
+  solo: Portion | null;
+} {
+  for (const kind of ["kibble", "fresh"] as const) {
+    const words = `${ONLY[kind]}: `;
+    if (!ration?.startsWith(words)) continue;
+    const food = ration.slice(words.length);
+    const [, grams, name] = /^(\d+) g (.+)$/.exec(food) ?? [];
+    return {
+      eaten: kind,
+      food,
+      solo: grams ? { grams: Number(grams), name } : null,
+    };
+  }
+  return { eaten: "mixed", food: ration, solo: null };
+}
+
+/**
+ * What is out of the ordinary in an answer, for beside the meal's name: «ha
+ * comido poco», «solo pienso», both, or null for a plain «sí».
+ */
+export function markState(mark: MealMarkRow): string | null {
+  const { eaten } = readRation(mark.ration);
+  const words = [
+    mark.status === "eaten"
+      ? null
+      : MEAL_STATUS_LABELS[mark.status as MealStatus],
+    eaten === "mixed" ? null : ONLY[eaten],
+  ].filter((word) => word !== null);
+  return words.length > 0 ? words.join(", ").toLowerCase() : null;
+}
+
+/**
  * The day's meals: the plan's, by hour, each with its mark.
  *
  * **A marked meal reads from the mark.** It copied the name and the ration
@@ -173,6 +261,7 @@ export function dayTomas(plan: MealPlan | null, marks: MealMarkRow[]): Toma[] {
   const bySlot = new Map(marks.map((mark) => [mark.slot, mark]));
   const ration = plan ? slotRation(plan) : null;
   const planned = byHour(plan?.slots ?? []);
+  const bowls = bowlsOf(plan);
 
   const tomas: Toma[] = planned.map((slot) => {
     const mark = bySlot.get(slot.position) ?? null;
@@ -183,6 +272,7 @@ export function dayTomas(plan: MealPlan | null, marks: MealMarkRow[]): Toma[] {
       at: minutesOf(slot.at),
       ration: mark ? mark.ration : ration,
       kind: plan?.kind ?? null,
+      bowls,
       mark,
     };
   });
@@ -195,6 +285,7 @@ export function dayTomas(plan: MealPlan | null, marks: MealMarkRow[]): Toma[] {
       at: null,
       ration: mark.ration,
       kind: null,
+      bowls: null,
       mark,
     });
   }
@@ -277,12 +368,9 @@ export function tomaLine(
 
   const note = mark.note?.trim() || null;
   return {
-    state:
-      mark.status === "eaten"
-        ? null
-        : MEAL_STATUS_LABELS[mark.status as MealStatus].toLowerCase(),
+    state: markState(mark),
     unconfirmed: false,
-    ration: note ? null : ration,
+    ration: note ? null : readRation(ration).food,
     note,
   };
 }
@@ -303,12 +391,12 @@ export function rationLines(ration: string | null): string[] {
 /**
  * Whether the circle may undo this mark on its own.
  *
- * Only what has nothing to lose: a bare «sí». A note, or either of the other
- * two states, is something somebody wrote, and a second tap on the circle
+ * Only what has nothing to lose: a bare «sí». A note, «solo pienso», or either
+ * of the other two states, is something somebody wrote, and a second tap on the circle
  * opens the sheet instead of throwing it away.
  */
 export function canUntick(mark: MealMarkRow): boolean {
-  return mark.status === "eaten" && !mark.note?.trim();
+  return markState(mark) === null && !mark.note?.trim();
 }
 
 /** Proposed in the order of the day, by how many meals there are. */
@@ -694,19 +782,27 @@ export async function markMeal(
  *
  * Filtered by the pet as well as the id, like `updateTreatment`: the caller
  * is the perimeter and this is the door.
+ *
+ * `ration` only when what was eaten changed: the mark's own copy stands
+ * otherwise, whatever the plan says by now.
  */
 export async function updateMealMark(
   id: string,
   petId: string,
   status: MealStatus,
   note: string | null,
+  ration?: string | null,
 ): Promise<{ error: string | null }> {
   const cleaned = note?.trim() || null;
   if (status === "skipped" && !cleaned) return { error: SKIPPED_NEEDS_NOTE };
 
   const query = supabase
     .from("pet_meal_marks")
-    .update({ status, note: cleaned })
+    .update({
+      status,
+      note: cleaned,
+      ...(ration === undefined ? {} : { ration }),
+    })
     .eq("id", id)
     .eq("pet_id", petId);
 

@@ -323,6 +323,16 @@ describe("searchDiary", () => {
     ]);
   });
 
+  it("does not find a food that was not eaten that day", () => {
+    const marks = [
+      mark("a", "2026-03-10", { ration: "Solo pienso: 70 g Select Picart" }),
+    ];
+    expect(searchDiary(read({ marks }), q("joe"))).toEqual([]);
+    const [hit] = searchDiary(read({ marks }), q("solo pienso"));
+    expect(hit.title).toBe("Cena (solo pienso)");
+    expect(hit.reason?.text).toBe("70 g Select Picart");
+  });
+
   it("shows a long ration from where it matches", () => {
     // The row draws two lines: a name past them would be highlighted unseen.
     const ration = `200 g ${"Guiso ".repeat(9)}+ 70 g ${"Pienso ".repeat(7)}Picart`;
