@@ -175,7 +175,10 @@ components/ui/            → primitivos del sistema de diseño que componen las
   StoolField.tsx          → lo que dejó el perro en el paseo, en una escala de cinco puntos
   StoolMark.tsx           → las cinco consistencias, dibujadas
   TreatmentSheet.tsx      → el formulario en el que se escribe y se corrige un tratamiento
-  IllnessSheet.tsx        → una enfermedad: se abre para leerla, y desde ahí se corrige o se borra
+  IllnessSheet.tsx        → una enfermedad y su pauta: se abre para leerla, y desde ahí se corrige o se borra
+  MedicineForm.tsx        → una medicación de la pauta, dentro de esa misma hoja: escribirla, corregirla y terminarla
+  DoseEntry.tsx           → una toma en el registro del día: el círculo que la marca y la fila que abre su hoja
+  DoseSheet.tsx           → a qué hora se ha dado, y una nota
   treatmentIcons.ts       → un glifo por tipo de tratamiento, que enseña y no decora
   VetCard.tsx             → las dos clínicas en una tarjeta, con un selector entre ellas
   WeightLine.tsx          → el peso como forma, espaciado por fecha y no por índice
@@ -212,6 +215,8 @@ lib/                      → lógica de dominio y acceso a datos
   treatments.ts           → vacunas, desparasitación y antiparasitarios, y cuándo toca la siguiente
   illnesses.ts            → lo que el veterinario dijo que tiene, y desde qué día: validación, lectura y escritura
   dayIllnesses.ts         → las enfermedades para el diario: las del día en pantalla y las que marca el calendario
+  doses.ts                → la pauta y sus tomas: qué toca cada día, qué se ha dado y a qué hora
+  dayDoses.ts             → las tomas del día para el diario: dos lecturas, y el toque en camino
   vets.ts                 → las dos clínicas, y cómo llegar a ellas
   stools.ts               → cómo fueron las heces de un paseo, en una escala cuyo valor sano es el del medio
   failures.ts             → tope de espera de cada petición y su mensaje en la voz de la app
@@ -230,7 +235,7 @@ lib/                      → lógica de dominio y acceso a datos
   changelog.generated.ts  → `CHANGELOG.md` hecho módulo por `scripts/changelog.mjs`; no se edita
   database.types.ts       → los tipos del esquema, generados por `supabase gen types`; se regenera, no se parchea
 supabase/migrations/      → esquema Postgres, RLS, funciones RPC
-supabase/AGENTS.md        → notas para agentes: el modelo de reparto, las políticas de Storage y la historia de `0007`–`0018`
+supabase/AGENTS.md        → notas para agentes: el modelo de reparto, las políticas de Storage y la historia de `0007`–`0019`
 e2e/                       → specs de Playwright + helpers de sign-in
 e2e/AGENTS.md              → notas para agentes: cómo se escriben los specs, por qué hay los workers que hay y cada fallo intermitente medido
 ```
@@ -264,7 +269,9 @@ El modelo de datos en Postgres no tiene concepto de "household": `pets` pertenec
 
 **Las enfermedades tienen la suya** (v0.41.0, `0018_illnesses.sql`). `pet_illnesses` guarda qué tiene, desde qué día y, en Markdown, lo que dijo el veterinario; no hay fecha de fin ni estado. No van en `pet_events` porque nada de ellas tiene hora: **el diario cuenta lo que pasa, Salud lo que se decide**. El diario la enseña el día que empezó, el calendario marca ese día con el punto rojo de las incidencias y el buscador la encuentra; Salud ya no lista las incidencias. La matriz es la de los tratamientos —la leen dueño, tutores y cuidador, la escriben dueño y tutores, un familiar no la ve— y **la fecha no puede ser futura tampoco para las políticas**, con un día de margen porque el servidor cuenta en UTC.
 
-Un apunte para quien siga: **`lib/database.types.ts` se regenera, no se parchea a mano** —lee el esquema vivo—. Su cabecera dice contra qué está generado: el esquema del 05-11-2026, con las migraciones `0001` a `0013` aplicadas, **más tres parches a mano, `walk_author_names` (`0015`), las tres tablas y la función de las comidas (`0016`) y la tabla de las enfermedades (`0018`)**, que la próxima regeneración debería reproducir; la misma cabecera trae el comando y avisa de que hay que volver a pegarla, porque el generador reemplaza el fichero entero.
+**Y las tomas de medicación** (v0.42.0, `0019_illness_doses.sql`). `pet_illness_medicines` es la pauta que cuelga de una enfermedad: nombre, cantidad, de una a cuatro horas, desde qué día y hasta cuál. **Una toma dada no tiene tabla propia: es una entrada de Medicación en `pet_events`** con tres columnas, `medicine_id`, `dose_slot` y `dose_day`, porque se da a una hora y esa hora es lo que se quiere guardar; así la hoja, el buscador, el calendario y los permisos del diario valen sin cambiar ninguna política de `pet_events`. **Dos móviles que marcan la misma toma dejan una sola fila** (`unique (medicine_id, dose_day, dose_slot)`), y al segundo se le dice a qué hora estaba apuntada. Borrar una medicación, o su enfermedad, deja las tomas dadas como Medicación suelta. La pauta la leen dueño, tutores y cuidador y la escriben dueño y tutores; un familiar no la ve y sí ve las tomas dadas. Medicación deja de ofrecerse en el botón flotante del diario.
+
+Un apunte para quien siga: **`lib/database.types.ts` se regenera, no se parchea a mano** —lee el esquema vivo—. Su cabecera dice contra qué está generado: el esquema del 05-11-2026, con las migraciones `0001` a `0013` aplicadas, **más cuatro parches a mano, `walk_author_names` (`0015`), las tres tablas y la función de las comidas (`0016`), la tabla de las enfermedades (`0018`) y la de la pauta con las tres columnas de `pet_events` (`0019`)**, que la próxima regeneración debería reproducir; la misma cabecera trae el comando y avisa de que hay que volver a pegarla, porque el generador reemplaza el fichero entero.
 
 ## Compilación de producción
 
