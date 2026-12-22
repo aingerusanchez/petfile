@@ -6,6 +6,7 @@ import {
   searchDiary,
   type SearchHit,
 } from "../search";
+import { findMatches } from "../text";
 import type { PetTreatmentRow } from "../treatments";
 
 const event = (
@@ -212,7 +213,7 @@ describe("noteSnippet", () => {
     });
   });
 
-  it("centres the snippet on a match at the end of a long note", () => {
+  it("reaches a match at the end of a long note", () => {
     const note = `${"a".repeat(300)} pollo`;
     const start = note.length - 5;
     const snippet = noteSnippet(note, [{ start, end: note.length }], 40);
@@ -220,6 +221,44 @@ describe("noteSnippet", () => {
     expect(snippet.text.endsWith("…")).toBe(false);
     expect(snippet.text.length).toBeLessThanOrEqual(41);
     const [m] = snippet.matches;
+    expect(snippet.text.slice(m.start, m.end)).toBe("pollo");
+  });
+
+  /** The first match of `term`, as the search would hand it to the snippet. */
+  const snippetOf = (note: string, term: string) =>
+    noteSnippet(note, findMatches(note, [term]));
+
+  it("keeps the match within the first two lines", () => {
+    // Shorter than the window, and the row still cut the word off.
+    const note =
+      "Ha jugado con Kai suelto. Se ha dado un golpe subiendo las gradas del campo de fútbol.";
+    const snippet = snippetOf(note, "futbol");
+    const [m] = snippet.matches;
+    expect(snippet.text.startsWith("…")).toBe(true);
+    expect(snippet.text.slice(m.start, m.end)).toBe("fútbol");
+    expect(m.end).toBeLessThanOrEqual(60);
+  });
+
+  it("does not trim a match that already shows", () => {
+    const note = `Hemos jugado al fútbol en el parque. ${"Luego a casa. ".repeat(12)}`;
+    const snippet = snippetOf(note, "futbol");
+    expect(snippet.text.startsWith("Hemos jugado")).toBe(true);
+    expect(snippet.matches).toEqual([{ start: 16, end: 22 }]);
+  });
+
+  it("starts a trimmed snippet on a whole word", () => {
+    const note = `${"Hemos jugado ".repeat(10)}al fútbol.`;
+    const { text } = snippetOf(note, "futbol");
+    expect(text.startsWith("…")).toBe(true);
+    expect(note).toContain(` ${text.slice(1)}`);
+  });
+
+  it("cuts a very long word without splitting an emoji", () => {
+    // The cut 30 characters before the match falls inside a surrogate pair.
+    const note = `${"🐶".repeat(60)}a pollo`.replace(" ", "");
+    const snippet = snippetOf(note, "pollo");
+    const [m] = snippet.matches;
+    expect(snippet.text.slice(1).codePointAt(0)).toBe("🐶".codePointAt(0));
     expect(snippet.text.slice(m.start, m.end)).toBe("pollo");
   });
 

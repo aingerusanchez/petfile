@@ -46,22 +46,48 @@ export function plainNote(note: string): string {
     .trim();
 }
 
+/** The row shows two lines, some 80 characters: a match has to end within. */
+const MATCH_WITHIN = 60;
+
+/** What a trimmed snippet keeps before its match, to read it in context. */
+const LEAD_CHARS = 30;
+
 /**
- * A window of `note` around its first match, with the matches re-based onto it.
- * A trimmed side carries «…», which counts as part of the returned text.
+ * Where the snippet of `note` starts: at 0 while the first match already shows
+ * from there, otherwise at the first word within `LEAD_CHARS` before it, or
+ * closer when the match is long and would end past `MATCH_WITHIN`.
+ */
+function snippetStart(note: string, match: Range): number {
+  if (match.end <= MATCH_WITHIN) return 0;
+  // One less than `MATCH_WITHIN`: the «…» in front takes a place.
+  const earliest = Math.max(
+    match.start - LEAD_CHARS,
+    match.end - MATCH_WITHIN + 1,
+  );
+  const from = Math.max(0, Math.min(match.start, earliest));
+  for (let at = from; at <= match.start; at++) {
+    if (at === 0 || note[at - 1] === " ") return at;
+  }
+  // One very long word: cut inside it, but not inside a surrogate pair.
+  return /[\uDC00-\uDFFF]/.test(note[from]) ? from + 1 : from;
+}
+
+/**
+ * A window of `note` that shows its first match, with the matches re-based onto
+ * it. A trimmed side carries «…», which counts as part of the returned text.
+ *
+ * **The window is longer than what the row shows**, two lines of it, so the
+ * match goes near the start and not in the middle: centred in 120 characters,
+ * two of the five results for «futbol» on the phone hid the highlighted word.
+ * A note shorter than the window is trimmed too, for the same reason.
  */
 export function noteSnippet(
   note: string,
   matches: Range[],
   maxChars: number = SNIPPET_CHARS,
 ): { text: string; matches: Range[] } {
-  if (note.length <= maxChars) return { text: note, matches };
-
-  const first = matches[0] ?? { start: 0, end: 0 };
-  const middle = Math.floor((first.start + first.end) / 2);
-  let from = Math.max(0, middle - Math.floor(maxChars / 2));
+  const from = matches[0] ? snippetStart(note, matches[0]) : 0;
   const to = Math.min(note.length, from + maxChars);
-  from = Math.max(0, to - maxChars);
 
   const head = from > 0 ? "…" : "";
   const tail = to < note.length ? "…" : "";
