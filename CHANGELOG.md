@@ -18,6 +18,28 @@ Las versiones 0.3.0 y 0.4.x se anotan **en retrospectiva**: ese trabajo entró a
 `main` en un solo merge, antes de que este fichero existiera. De 0.5.0 en
 adelante cada entrada corresponde a lo que se construyó bajo ese número.
 
+## [v0.40.1] — 2026-12-22
+
+### Cambiado
+
+- **La hoja de la toma enseña los gramos de cada alimento, y se corrigen.**
+  Sustituye al selector «Mezcla, Pienso, Comida» de la v0.40.0, que solo valía
+  para el día en que faltaba uno de los dos. Al contestar «Sí» o «Poco» salen
+  «Comida» y «Pienso» con los gramos de la dieta: si ese día dejó parte o
+  habéis cambiado las cantidades, se corrigen ahí, y un 0 es «no hubo de esto»,
+  que en el diario se sigue leyendo «Desayuno (solo pienso)». Con una dieta de
+  un solo alimento sale un campo.
+- **La app ya no propone el doble** cuando falta un alimento. Cuánto hay que
+  subir el otro depende de sus calorías, que no conoce, y un doble puesto por
+  ella se podía guardar sin mirarlo.
+- **El círculo no borra unos gramos corregidos**: abre la hoja, como ya hacía
+  con una nota.
+
+### Corregido
+
+- **«No se ha podido guardar» se salía del botón** en la hoja de la toma. Ahora
+  dice «Sin guardar».
+
 ## [v0.40.0] — 2026-12-22
 
 ### Añadido
