@@ -33,8 +33,8 @@ type NavRowProps = {
  * §5 of the Perfil spec tabulates it, and the way to make it heavier is
  * `font-semibold`, which names the 600 file rather than a number.
  *
- * Born with only what its one caller uses, the glyph included. A value on the right or a heavier
- * weight arrive with the row that needs them, not before.
+ * Born with only what its one caller uses, the glyph included. A value on the
+ * right or a heavier weight arrive with the row that needs them, not before.
  */
 export function NavRow({
   label,
