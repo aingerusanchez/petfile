@@ -6,6 +6,7 @@ import {
   resetE2EPets,
   localDayKey,
   seedE2EEvents,
+  seedE2EIllnesses,
   seedE2EMealPlan,
   seedE2EPet,
   seedE2ETreatments,
@@ -16,6 +17,7 @@ import {
   grantPetAccess,
   guestConfigured,
   guestSkipReason,
+  illnessesReady,
   mealsReady,
   nameAccount,
   orphanedPhotosReady,
@@ -2288,5 +2290,202 @@ test.describe("las comidas — quién lee y quién marca", () => {
       );
     }
     expect(await kibbleGrams(owner.client, petId)).toEqual([140]);
+  });
+});
+
+/**
+ * Las enfermedades (`0018`): quién las lee y quién las escribe.
+ *
+ * La matriz es la de los tratamientos: un cuidador lee la pauta porque es
+ * quien da la medicación y no la decide, y un familiar no sabe ni que existe.
+ */
+test.describe("las enfermedades — quién lee y quién escribe", () => {
+  test.skip(!guestConfigured(), guestSkipReason());
+
+  let sharing = { ready: false, why: "" };
+  let illnesses = { ready: false, why: "" };
+
+  test.beforeAll(async () => {
+    sharing = await sharingReady();
+    illnesses = await illnessesReady();
+  });
+
+  test.beforeEach(async () => {
+    test.skip(!sharing.ready, sharing.why);
+    test.skip(!illnesses.ready, illnesses.why);
+    await resetE2EPets();
+  });
+
+  test.afterAll(async () => {
+    await resetE2EPets();
+  });
+
+  const CHECK = "23514";
+  const TITLE = "Vómitos y diarrea";
+  const today = localDayKey();
+
+  /** Una ficha con una enfermedad de quien la abrió, y un invitado. */
+  async function stage(role: PetRole | null) {
+    const owner = await e2eOwner();
+    const guest = await signInGuest();
+    const petId = await seedE2EPet({ name: "Loki" });
+    const [illnessId] = await seedE2EIllnesses(petId, [
+      { startedOn: "2026-10-14", title: TITLE, description: "## Pauta" },
+    ]);
+    if (role) {
+      const granted = await grantPetAccess(owner.client, {
+        petId,
+        userId: guest.userId,
+        role,
+        expiresAt: null,
+      });
+      expect(granted.error).toBeNull();
+    }
+    return { owner, guest, petId, illnessId };
+  }
+
+  function add(
+    client: Client,
+    petId: string,
+    extra: {
+      started_on?: string;
+      title?: string;
+      description?: string;
+      created_by?: string;
+    } = {},
+  ) {
+    return client
+      .from("pet_illnesses")
+      .insert({ pet_id: petId, started_on: today, title: "Otitis", ...extra })
+      .select("id, created_by")
+      .single();
+  }
+
+  /** Lo que lee quien abrió la ficha, que es el único testigo que vale. */
+  async function illness(client: Client, id: string) {
+    const { data, error } = await client
+      .from("pet_illnesses")
+      .select("title, started_on, created_by")
+      .eq("id", id)
+      .maybeSingle();
+    if (error) throw new Error(error.message);
+    return data;
+  }
+
+  /** Ni crea, ni corrige, ni borra. */
+  async function expectNoWrites({
+    owner,
+    guest,
+    petId,
+    illnessId,
+  }: Awaited<ReturnType<typeof stage>>) {
+    expect((await add(guest.client, petId)).error?.code).toBe(REFUSED);
+
+    // Las dos escrituras calladas: sin fila que tocar no hay error, así que
+    // lo que se mira es que la fila sigue como estaba.
+    await guest.client
+      .from("pet_illnesses")
+      .update({ title: "Otra cosa" })
+      .eq("id", illnessId);
+    await guest.client.from("pet_illnesses").delete().eq("id", illnessId);
+    expect((await illness(owner.client, illnessId))?.title).toBe(TITLE);
+  }
+
+  test("un extraño y un familiar no ven la enfermedad ni la escriben", async () => {
+    for (const role of [null, "relative"] as const) {
+      const staged = await stage(role);
+
+      const { data, error } = await staged.guest.client
+        .from("pet_illnesses")
+        .select("*")
+        .eq("pet_id", staged.petId);
+      expect(error).toBeNull();
+      expect(data).toEqual([]);
+
+      await expectNoWrites(staged);
+    }
+  });
+
+  test("un cuidador la lee y no la escribe", async () => {
+    const staged = await stage("sitter");
+
+    const { data, error } = await staged.guest.client
+      .from("pet_illnesses")
+      .select("title, description")
+      .eq("pet_id", staged.petId);
+    expect(error).toBeNull();
+    expect(data).toEqual([{ title: TITLE, description: "## Pauta" }]);
+
+    await expectNoWrites(staged);
+  });
+
+  test("un tutor la crea, la corrige y la borra", async () => {
+    const { owner, guest, petId, illnessId } = await stage("tutor");
+
+    // El autor es quien escribe, lo declare quien lo declare (`0010`).
+    const mine = await add(guest.client, petId, { created_by: owner.userId });
+    expect(mine.error).toBeNull();
+    expect(mine.data?.created_by).toBe(guest.userId);
+
+    // Y corrige la de quien abrió la ficha sin quedarse con la firma.
+    const corrected = await guest.client
+      .from("pet_illnesses")
+      .update({ title: "Giardias", created_by: guest.userId })
+      .eq("id", illnessId);
+    expect(corrected.error).toBeNull();
+    expect(await illness(owner.client, illnessId)).toEqual({
+      title: "Giardias",
+      started_on: "2026-10-14",
+      created_by: owner.userId,
+    });
+
+    const removed = await guest.client
+      .from("pet_illnesses")
+      .delete()
+      .eq("id", illnessId);
+    expect(removed.error).toBeNull();
+    expect(await illness(owner.client, illnessId)).toBeNull();
+  });
+
+  test("nadie fecha una enfermedad en el futuro", async () => {
+    const { owner, guest, petId, illnessId } = await stage("tutor");
+    // Tres días y no dos: el huso de la casa puede ir un día por detrás del
+    // servidor, y la política ya deja uno de margen.
+    const at = new Date();
+    at.setDate(at.getDate() + 3);
+    const ahead = localDayKey(at);
+
+    for (const { client } of [owner, guest]) {
+      expect(
+        (await add(client, petId, { started_on: ahead })).error?.code,
+      ).toBe(REFUSED);
+      const moved = await client
+        .from("pet_illnesses")
+        .update({ started_on: ahead })
+        .eq("id", illnessId);
+      expect(moved.error?.code).toBe(REFUSED);
+
+      // El control: con la fecha de hoy entra, así que lo rechazado arriba es
+      // la fecha y no la escritura.
+      expect((await add(client, petId)).error).toBeNull();
+    }
+    expect((await illness(owner.client, illnessId))?.started_on).toBe(
+      "2026-10-14",
+    );
+  });
+
+  test("un título en blanco o una descripción de 2001 caracteres no entran", async () => {
+    const { owner, petId } = await stage(null);
+
+    expect((await add(owner.client, petId, { title: "   " })).error?.code).toBe(
+      CHECK,
+    );
+    expect(
+      (await add(owner.client, petId, { description: "a".repeat(2001) })).error
+        ?.code,
+    ).toBe(CHECK);
+    expect(
+      (await add(owner.client, petId, { description: "a".repeat(2000) })).error,
+    ).toBeNull();
   });
 });

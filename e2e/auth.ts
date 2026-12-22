@@ -360,6 +360,29 @@ export async function seedE2ETreatments(
   if (error) throw new Error(`Failed to seed e2e treatments: ${error.message}`);
 }
 
+/** Illnesses written by the pet's opener. Returns their ids, in the order given. */
+export async function seedE2EIllnesses(
+  petId: string,
+  rows: { startedOn: string; title: string; description?: string | null }[],
+): Promise<string[]> {
+  requireTestAccount("seed illnesses");
+
+  const { client } = await signInE2EUser();
+  const { data, error } = await client
+    .from("pet_illnesses")
+    .insert(
+      rows.map((row) => ({
+        pet_id: petId,
+        started_on: row.startedOn,
+        title: row.title,
+        description: row.description ?? null,
+      })),
+    )
+    .select("id");
+  if (error) throw new Error(`Failed to seed e2e illnesses: ${error.message}`);
+  return data.map((row) => row.id);
+}
+
 /**
  * Creates the pet the profile specs edit.
  *

@@ -671,3 +671,42 @@ export async function mealsReady(): Promise<Readiness> {
       `guards can be neither run nor honestly skipped: ${lastFailure}`,
   );
 }
+
+/**
+ * Whether `0018_illnesses.sql` is applied. `mealsReady` on another table: the
+ * same two codes mean «no such table», and anything else retries once and then
+ * throws.
+ */
+export async function illnessesReady(): Promise<Readiness> {
+  let lastFailure = "no attempt completed";
+
+  for (const attempt of [1, 2]) {
+    try {
+      const { client } = await e2eOwner();
+      const { error } = await client
+        .from("pet_illnesses")
+        .select("id")
+        .limit(1);
+      if (!error) return { ready: true, why: "" };
+      if (error.code === "PGRST205" || error.code === "42P01") {
+        return {
+          ready: false,
+          why:
+            "pet_illnesses is not in this database: apply " +
+            `0018_illnesses.sql (${error.code}).`,
+        };
+      }
+      throw new Error(`pet_illnesses answered ${error.code}: ${error.message}`);
+    } catch (cause) {
+      lastFailure = cause instanceof Error ? cause.message : String(cause);
+    }
+    if (attempt === 1) {
+      await pause(PROBE_RETRY_PAUSE_MS);
+    }
+  }
+
+  throw new Error(
+    "Could not tell whether 0018_illnesses.sql is applied, so the tests it " +
+      `guards can be neither run nor honestly skipped: ${lastFailure}`,
+  );
+}
