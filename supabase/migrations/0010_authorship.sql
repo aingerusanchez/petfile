@@ -1,3 +1,10 @@
+-- AVISO: si vuelves a pegar este fichero, pega 0020 después.
+--
+-- `0020_closed_account_authors.sql` replaces `force_created_by()`. The version
+-- below also undoes the foreign key's `on delete set null`, so an entry goes
+-- on naming an account that was closed; rerunning this file on its own brings
+-- that back.
+--
 -- Quién apuntó una entrada deja de ser un dato que se pueda declarar.
 --
 -- `created_by` has been on `pet_events`, `pet_weights` and `pet_treatments`
