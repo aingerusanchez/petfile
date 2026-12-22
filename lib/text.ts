@@ -5,12 +5,37 @@
  * deworming types "desparasitacion" on a phone keyboard that did not offer the
  * accent, and an exact match would tell them the word does not appear in a
  * list where it appears eleven times.
+ *
+ * **Folded one character at a time, so that both callers share the memo** of
+ * `foldChar`: `findMatches` needs it per character anyway.
  */
 export function fold(text: string): string {
-  return text
-    .normalize("NFD")
-    .replace(/\p{Diacritic}/gu, "")
-    .toLocaleLowerCase("es");
+  let folded = "";
+  for (const char of text) folded += foldChar(char);
+  return folded;
+}
+
+const foldedChars = new Map<string, string>();
+
+/**
+ * **Remembered, because on the phone each fold is a trip to Java.** Hermes on
+ * Android sends `normalize` and `toLocaleLowerCase` across on every call, and
+ * one letter typed matches nearly every note, which `findMatches` then folds
+ * character by character: over some 600 entries the screen froze for 5 to
+ * 6.5 seconds before the list painted. The map fills once per distinct
+ * character, a few hundred at most in what people write, so it needs no limit
+ * and nothing can make an entry stale.
+ */
+function foldChar(char: string): string {
+  let folded = foldedChars.get(char);
+  if (folded === undefined) {
+    folded = char
+      .normalize("NFD")
+      .replace(/\p{Diacritic}/gu, "")
+      .toLocaleLowerCase("es");
+    foldedChars.set(char, folded);
+  }
+  return folded;
 }
 
 /** Half-open range over the ORIGINAL text: `end` is exclusive. */
@@ -41,7 +66,7 @@ export function findMatches(text: string, terms: string[]): Range[] {
   const sourceEnd: number[] = []; // folded index -> original end (exclusive)
   let at = 0;
   for (const char of text) {
-    const piece = fold(char);
+    const piece = foldChar(char);
     for (let k = 0; k < piece.length; k++) {
       source.push(at);
       sourceEnd.push(at + char.length);

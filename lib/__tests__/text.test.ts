@@ -1,8 +1,33 @@
 import { findMatches, fold, searchTerms, splitByMatches } from "../text";
+import type * as TextModule from "../text";
 
 describe("fold", () => {
   it("drops accents and case", () => {
     expect(fold("Desparasitación")).toBe("desparasitacion");
+  });
+
+  it("folds decomposed text like composed text", () => {
+    expect(fold("fútbol".normalize("NFC"))).toBe("futbol");
+    expect(fold("fútbol".normalize("NFD"))).toBe("futbol");
+  });
+
+  it("folds each distinct character once", () => {
+    // A registry of its own, so nothing this file already folded is memoised.
+    jest.isolateModules(() => {
+      // eslint-disable-next-line @typescript-eslint/no-require-imports
+      const fresh = require("../text") as typeof TextModule;
+      const text = "Ábaco ".repeat(100);
+      const spy = jest.spyOn(String.prototype, "normalize");
+
+      // Through `findMatches`: it is the one that folds character by
+      // character, twice per note on every letter typed.
+      fresh.findMatches(text, ["abaco"]);
+      fresh.findMatches(text, ["abaco"]);
+      const calls = spy.mock.calls.length;
+      spy.mockRestore();
+
+      expect(calls).toBeLessThanOrEqual(new Set(text).size);
+    });
   });
 });
 
