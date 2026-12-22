@@ -171,7 +171,11 @@ test("shakes the control and offers it again when a stop cannot be saved", async
   await page.getByTestId("home-goal-control").click();
   await first;
 
-  await expect(page.getByTestId("toast-error")).toBeVisible();
+  // A walk of seconds is a mis-tap: it leaves no record, and the toast says
+  // that rather than promising to upload one.
+  await expect(page.getByTestId("toast-error")).toContainText(
+    "Se borrará cuando vuelva la conexión.",
+  );
   // **The walk is no longer running: the tutor stopped it.** It used to stay
   // running so the control could be pressed again, and the press that
   // eventually landed wrote the hour it was made at. The intent is queued
@@ -417,7 +421,10 @@ test("un paseo sin subir lleva su marca y dice por qué", async ({ page }) => {
       : route.continue(),
   );
   await page.getByTestId("home-goal-control").click();
-  await expect(page.getByTestId("toast-error")).toBeVisible();
+  // La parada ya está guardada: pedir que se repita era mentira.
+  await expect(page.getByTestId("toast-error")).toContainText(
+    "Paseo terminado. Se subirá cuando vuelva la conexión.",
+  );
 
   // Ya no está en marcha, porque el tutor la paró, y lo que dice en su lugar
   // es su duración — la misma que la medida, que es el punto.

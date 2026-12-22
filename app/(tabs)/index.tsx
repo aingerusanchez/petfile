@@ -2233,7 +2233,17 @@ export default function Home() {
           // record as walking. The toast and the shake stay, because the tutor
           // has to know there was no network, and the intent is kept with the
           // hour the phone recorded.
-          toast.show({ variant: "error", message: error });
+          //
+          // **Its own sentence, not `error`'s**: that one ends in «Inténtalo
+          // otra vez», and there is nothing left to press — the queue uploads
+          // it by itself.
+          toast.show({
+            variant: "error",
+            message:
+              added === null
+                ? "El paseo no ha llegado al minuto. Se borrará cuando vuelva la conexión."
+                : "Paseo terminado. Se subirá cuando vuelva la conexión.",
+          });
           // The intent is the write that just failed, said again: a close with
           // its minutes, or the delete a clean mis-tap gets. An abandon writes
           // nothing and so cannot arrive here.
