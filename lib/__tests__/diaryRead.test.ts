@@ -59,6 +59,7 @@ function builder(answer: Answer) {
 }
 
 let answers: Record<string, Answer>;
+let rpcAnswers: Record<string, Answer>;
 
 beforeEach(() => {
   forgetReads();
@@ -70,7 +71,16 @@ beforeEach(() => {
   mockFrom.mockReset();
   mockFrom.mockImplementation((table: string) => builder(answers[table]));
   mockRpc.mockReset();
-  mockRpc.mockResolvedValue({ data: "owner", error: null });
+  rpcAnswers = {
+    pet_role: { data: "owner", error: null },
+    walk_author_names: {
+      data: [{ user_id: "u1", name: "Mikel" }],
+      error: null,
+    },
+  };
+  mockRpc.mockImplementation((name: string) =>
+    Promise.resolve(rpcAnswers[name]),
+  );
   mockSignOut.mockReset();
 });
 
@@ -81,6 +91,10 @@ afterAll(() => warn.mockRestore());
 const eventReads = () =>
   mockFrom.mock.calls.filter(([table]) => table === "pet_events").length;
 
+/** Whole reads: the role is asked for once in each. */
+const wholeReads = () =>
+  mockRpc.mock.calls.filter(([name]) => name === "pet_role").length;
+
 describe("readDiary", () => {
   it("serves a second read from the cache", async () => {
     const first = await readDiary("pet-1");
@@ -90,6 +104,7 @@ describe("readDiary", () => {
         events: [{ id: "e1" }],
         treatments: [{ id: "t1" }],
         marks: [{ id: "m1" }],
+        names: { u1: "Mikel" },
         role: "owner",
       },
       error: null,
@@ -100,7 +115,7 @@ describe("readDiary", () => {
 
     expect(second).toEqual(first);
     expect(mockFrom.mock.calls.length).toBe(calls);
-    expect(mockRpc).toHaveBeenCalledTimes(1);
+    expect(wholeReads()).toBe(1);
   });
 
   it("reads again when fresh", async () => {
@@ -110,7 +125,7 @@ describe("readDiary", () => {
     const { read } = await readDiary("pet-1", { fresh: true });
 
     expect(read?.events).toEqual([{ id: "e2" }]);
-    expect(mockRpc).toHaveBeenCalledTimes(2);
+    expect(wholeReads()).toBe(2);
     // …and what it read is what the next plain read serves.
     expect(cachedRead("pet-1")?.events).toEqual([{ id: "e2" }]);
   });
@@ -135,7 +150,8 @@ describe("readDiary", () => {
   it("returns the diary's error before the others", async () => {
     answers.pet_events = { data: null, error: { message: "boom" } };
     answers.pet_treatments = { data: null, error: { message: "boom" } };
-    mockRpc.mockResolvedValue({ data: null, error: { message: "boom" } });
+    rpcAnswers.pet_role = { data: null, error: { message: "boom" } };
+    rpcAnswers.walk_author_names = { data: null, error: { message: "boom" } };
 
     expect(await readDiary("pet-1")).toEqual({
       read: null,
@@ -151,6 +167,13 @@ describe("readDiary", () => {
       "Algo ha ido mal por nuestro lado al leer las tomas. Vuelve a intentarlo.",
     );
     answers.pet_meal_marks = { data: [], error: null };
+
+    // …then the names', which the diary lives without and this screen cannot:
+    // «no hay resultados para mikel» would be false.
+    expect((await readDiary("pet-1")).error).toBe(
+      "Algo ha ido mal por nuestro lado al leer quién pasea. Vuelve a intentarlo.",
+    );
+    rpcAnswers.walk_author_names = { data: [], error: null };
 
     // With the diary read, the role's failure is the one that shows — and it
     // names what it was doing, because this screen now enseña su frase.
@@ -169,15 +192,16 @@ describe("readDiary", () => {
     expect(nala.read?.events).toEqual([{ id: "nala" }]);
     const loki = await readDiary("pet-1");
     expect(loki.read?.events).toEqual([{ id: "loki" }]);
-    expect(mockRpc).toHaveBeenCalledTimes(2);
+    expect(wholeReads()).toBe(2);
   });
 
   it("does not cache a read that a write overtook", async () => {
     let answerRole: (value: Answer) => void = () => {};
-    mockRpc.mockReturnValueOnce(
-      new Promise<Answer>((resolve) => {
-        answerRole = resolve;
-      }),
+    const role = new Promise<Answer>((resolve) => {
+      answerRole = resolve;
+    });
+    mockRpc.mockImplementation((name: string) =>
+      name === "pet_role" ? role : Promise.resolve(rpcAnswers[name]),
     );
     const pending = readDiary("pet-1");
 
@@ -195,7 +219,7 @@ describe("readDiary", () => {
     // …but it is not kept, so the next read asks the server again.
     expect(cachedRead("pet-1")).toBeNull();
     await readDiary("pet-1");
-    expect(mockRpc).toHaveBeenCalledTimes(2);
+    expect(wholeReads()).toBe(2);
   });
 
   it("forgets the read when this phone writes", async () => {

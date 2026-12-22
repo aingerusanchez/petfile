@@ -1,3 +1,4 @@
+import { walkTitle } from "./authors";
 import { EVENT_KIND_LABELS, dayKey, eventDetail } from "./events";
 import type { EventKind, PetEventRow } from "./events";
 import { parseBlocks } from "./markdown";
@@ -8,6 +9,7 @@ import { STOOL_SCALE, readStools } from "./stools";
 import { describeTreatment, treatmentLabel } from "./treatments";
 import type { PetTreatmentRow, TreatmentKind } from "./treatments";
 import { findMatches, searchTerms, fold, type Range } from "./text";
+import { openWalkIn } from "./walk";
 
 export type SearchKind = EventKind | "treatment";
 export type SearchQuery = { text: string; kind: SearchKind | null };
@@ -125,16 +127,30 @@ function matchesAll(haystack: string, terms: string[]): boolean {
   return terms.every((term) => folded.includes(term));
 }
 
-function eventHit(event: PetEventRow, terms: string[]): SearchHit | null {
+/**
+ * An entry of the diary, found by anything written in it.
+ *
+ * **A walk is titled as the diary titles it** (`walkTitle`), and searched by
+ * that title too, so a name finds the walks of whoever took the dog out. No
+ * other kind says who logged it.
+ */
+function eventHit(
+  event: PetEventRow,
+  terms: string[],
+  names: Readonly<Record<string, string>>,
+  running: boolean,
+): SearchHit | null {
   const kind = event.kind as EventKind;
   const word = EVENT_KIND_LABELS[kind];
   const what = eventDetail(event, "what");
   const note = event.note ? plainNote(event.note) : "";
   const stools = kind === "walk" ? stoolWords(event) : "";
 
-  if (!matchesAll([what, note, word, stools].join("\n"), terms)) return null;
+  const title = walkTitle(event, names, running) ?? what ?? word;
 
-  const title = what ?? word;
+  if (!matchesAll([title, what, note, word, stools].join("\n"), terms))
+    return null;
+
   const noteHit = note ? findMatches(note, terms) : [];
   const stoolHit = stools ? findMatches(stools, terms) : [];
   const reason =
@@ -231,7 +247,8 @@ export function searchDiary(
     events,
     treatments,
     marks,
-  }: Pick<DiaryRead, "events" | "treatments" | "marks">,
+    names,
+  }: Pick<DiaryRead, "events" | "treatments" | "marks" | "names">,
   query: SearchQuery,
 ): SearchHit[] {
   const terms = searchTerms(query.text);
@@ -249,10 +266,14 @@ export function searchDiary(
           .sort((a, b) => b.slot - a.slot)
           .flatMap((mark) => markHit(mark, terms) ?? [])
       : [];
+  // The diary's own rule for which walk is in progress; at most one is.
+  const running = openWalkIn(events, new Date());
   const fromEvents = wantEvents
     ? events
         .filter((event) => query.kind === null || event.kind === query.kind)
-        .flatMap((event) => eventHit(event, terms) ?? [])
+        .flatMap(
+          (event) => eventHit(event, terms, names, event === running) ?? [],
+        )
     : [];
 
   const byDay = new Map<

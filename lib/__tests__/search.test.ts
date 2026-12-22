@@ -72,6 +72,7 @@ const read = (parts: Partial<Searched>): Searched => ({
   events: [],
   treatments: [],
   marks: [],
+  names: {},
   ...parts,
 });
 
@@ -142,6 +143,57 @@ describe("searchDiary", () => {
     ];
     expect(keys(searchDiary(read({ events }), q("paseo")))).toEqual([
       "event:w",
+    ]);
+  });
+
+  it("finds a person's walks by their name", () => {
+    const names = { m: "Mikel", l: "Laura" };
+    const events = [
+      event("his", "walk", "2026-03-10T12:00:00Z", {
+        created_by: "m",
+        duration_minutes: 30,
+      }),
+      event("hers", "walk", "2026-03-11T12:00:00Z", {
+        created_by: "l",
+        duration_minutes: 30,
+      }),
+      // Only a walk says who logged it, in the diary and so here.
+      event("meal", "meal", "2026-03-12T12:00:00Z", { created_by: "m" }),
+    ];
+    const hits = searchDiary(read({ events, names }), q("mikel"));
+    expect(keys(hits)).toEqual(["event:his"]);
+    expect(hits[0].title).toBe("Paseo con Mikel");
+    expect(hits[0].titleMatches).toEqual([{ start: 10, end: 15 }]);
+  });
+
+  it("titles a walk with no known author just Paseo", () => {
+    const events = [
+      event("gone", "walk", "2026-03-10T12:00:00Z", { duration_minutes: 30 }),
+      event("unnamed", "walk", "2026-03-11T12:00:00Z", {
+        created_by: "x",
+        duration_minutes: 30,
+      }),
+    ];
+    const hits = searchDiary(
+      read({ events, names: { m: "Mikel" } }),
+      q("paseo"),
+    );
+    expect(hits.map((hit) => hit.title)).toEqual(["Paseo", "Paseo"]);
+  });
+
+  it("titles the walk in progress as the diary does", () => {
+    const ago = (minutes: number) =>
+      new Date(Date.now() - minutes * 60_000).toISOString();
+    const names = { m: "Mikel" };
+    const events = [
+      event("now", "walk", ago(5), { created_by: "m" }),
+      // No length either, and not in progress: nobody ever stopped it.
+      event("left", "walk", ago(60 * 24 * 3), { created_by: "m" }),
+    ];
+    const hits = searchDiary(read({ events, names }), q("mikel"));
+    expect(hits.map((hit) => hit.title)).toEqual([
+      "De paseo con Mikel",
+      "Paseo con Mikel",
     ]);
   });
 

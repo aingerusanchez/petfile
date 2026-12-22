@@ -22,6 +22,8 @@ export type DiaryRead = {
   treatments: PetTreatmentRow[];
   /** The meals of the plan somebody answered for; an unanswered one has no row. */
   marks: MealMarkRow[];
+  /** First names by author id, for the walks' titles: see `walkTitle`. */
+  names: Record<string, string>;
   /** `pet_role`'s answer; null is a lapsed access, not a failure. */
   role: string | null;
 };

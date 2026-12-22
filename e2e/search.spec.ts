@@ -28,8 +28,10 @@ import {
   guestConfigured,
   guestSkipReason,
   mealsReady,
+  nameAccount,
   sharingReady,
   signInGuest,
+  walkAuthorNamesReady,
 } from "./sharing";
 
 let ready = false;
@@ -224,6 +226,64 @@ test("finds an entry written a moment ago", async ({ page }) => {
   await expect(page.getByTestId("search-list")).toContainText(
     "Mordisqueó la zapatilla",
   );
+});
+
+/**
+ * The names go back in `afterEach`, as in `home-author.spec.ts`: one left
+ * behind would turn the other specs' «Paseo» into «Paseo con…».
+ */
+test("finds the walks of whoever took him out", async ({ page }) => {
+  test.skip(!guestConfigured(), guestSkipReason());
+  const sharing = await sharingReady();
+  test.skip(!sharing.ready, sharing.why);
+  const names = await walkAuthorNamesReady();
+  test.skip(!names.ready, names.why);
+
+  const owner = await e2eOwner();
+  const guest = await signInGuest();
+  for (const [who, name] of [
+    [owner, "Mikel Prueba"],
+    [guest, "Ane Prueba"],
+  ] as const) {
+    const before = await nameAccount(who.client, who.userId, name);
+    restore.push(() => nameAccount(who.client, who.userId, before));
+  }
+  expect(
+    (
+      await grantPetAccess(owner.client, {
+        petId,
+        userId: guest.userId,
+        role: "tutor",
+      })
+    ).error,
+  ).toBeNull();
+
+  const on = daysAgo(4);
+  await seedE2EEvents(petId, [
+    { kind: "walk", occurredAt: daysAgo(3), durationMinutes: 40 },
+    { kind: "meal", occurredAt: daysAgo(2) },
+  ]);
+  const written = await guest.client.from("pet_events").insert({
+    pet_id: petId,
+    kind: "walk",
+    occurred_at: on.toISOString(),
+    duration_minutes: 35,
+  });
+  expect(written.error).toBeNull();
+
+  await openDiary(page);
+  await openSearch(page);
+  const rows = page.getByTestId(/^search-row-/);
+  await page.getByTestId("search-field").fill("mikel");
+  await expect(rows).toHaveCount(1);
+  await expect(rows).toContainText("Paseo con Mikel");
+
+  await page.getByTestId("search-field").fill("ane");
+  await expect(rows).toHaveCount(1);
+  // The title already says «Paseo», so its kind is not said again.
+  await expect(rows).toHaveAccessibleName(/^Paseo con Ane, el /);
+  await rows.click();
+  await expectDiaryOn(page, on);
 });
 
 /**

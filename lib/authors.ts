@@ -61,9 +61,10 @@ export function unknownWalkAuthors(
 /**
  * Every walk author's first name on one ficha.
  *
- * **The error is for the console, never for the screen**: a title without a
- * name is true, and no read the tutor asked for may fail because a name did
- * not arrive. See `UNNAMED_FAILURES`.
+ * **The diary throws the error away; the search shows it.** On a day's rows a
+ * title without a name is true, and that read may not fail because a name did
+ * not arrive. In the search «No hay resultados para «mikel»» would be false,
+ * so there it is a failed read like any other (`readDiary`).
  */
 export async function walkAuthorNames(
   petId: string,
