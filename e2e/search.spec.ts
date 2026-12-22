@@ -344,6 +344,41 @@ test("refreshes from an empty result", async ({ page }) => {
   await expect(page.getByTestId("search-refresh")).toBeAttached();
 });
 
+test("clears the search with one tap", async ({ page }) => {
+  const [id] = await seedE2EEvents(petId, [
+    {
+      kind: "walk",
+      occurredAt: daysAgo(4),
+      durationMinutes: 150,
+      note: "Subida al Gorbea",
+    },
+  ]);
+
+  await openDiary(page);
+  await openSearch(page);
+  const field = page.getByTestId("search-field");
+  const clear = page.getByTestId("search-clear");
+  await expect(clear).toHaveCount(0);
+
+  await field.fill("gorbea");
+  await clear.click();
+  await expect(field).toHaveValue("");
+  await expect(field).toBeFocused();
+  await expect(clear).toHaveCount(0);
+  await expect(page.getByTestId("search-hint")).toBeVisible();
+
+  // With a chip chosen, clearing leaves the chip's own list.
+  await page.getByTestId("search-kind-walk").click();
+  await field.fill("zapatilla");
+  await expect(page.getByTestId("search-empty")).toBeVisible();
+  await clear.click();
+  await expect(page.getByTestId(`search-row-event:${id}`)).toBeVisible();
+  await expect(page.getByTestId("search-kind-walk")).toHaveAttribute(
+    "aria-checked",
+    "true",
+  );
+});
+
 test("restores the last search on reopening", async ({ page }) => {
   const [id] = await seedE2EEvents(petId, [
     {

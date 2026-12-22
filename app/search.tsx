@@ -1,9 +1,10 @@
 import { useNavigation, useRouter } from "expo-router";
 import type { NativeStackNavigationProp } from "expo-router/native-stack";
 import type { ParamListBase } from "expo-router/react-navigation";
-import { Search as SearchIcon, ShieldPlus } from "lucide-react-native";
+import { Search as SearchIcon, ShieldPlus, X } from "lucide-react-native";
 import { useEffect, useRef, useState } from "react";
 import {
+  Keyboard,
   Platform,
   Pressable,
   RefreshControl,
@@ -114,6 +115,16 @@ export default function SearchScreen() {
     });
   }, [navigation, startsEmpty]);
 
+  // **The keyboard stays with the field.** Android closes it with Back and
+  // leaves the field focused, and `focus()` on a focused field is a no-op
+  // (`TextInputState.focusTextInput`), so it is blurred first. Only with the
+  // keyboard down: with it up there is nothing to reopen.
+  const clear = () => {
+    changeText("");
+    if (!Keyboard.isVisible()) field.current?.blur();
+    field.current?.focus();
+  };
+
   // Waits for the stored choice like `app/treatments.tsx`, and resolves the
   // pet with `getMyPet` so a failure there still says «leer la ficha». **A
   // retry asks the server**: the press follows a failure, and after a failed
@@ -213,6 +224,21 @@ export default function SearchScreen() {
           }}
           className="flex-1 font-sans text-text-primary"
         />
+        {text ? (
+          // As tall as the field's floor, so the row does not move when it
+          // appears; the negative margin leaves the glyph where the
+          // magnifier's is, at the other end.
+          <Pressable
+            testID="search-clear"
+            onPress={clear}
+            accessibilityRole="button"
+            accessibilityLabel="Borrar la búsqueda"
+            style={{ width: TOUCH_TARGET, height: TOUCH_TARGET }}
+            className="-mr-4 items-center justify-center active:opacity-70"
+          >
+            <X size={18} color={colors.textTertiary} />
+          </Pressable>
+        ) : null}
       </View>
 
       <View className="mb-4 flex-row flex-wrap gap-3">
