@@ -1,7 +1,10 @@
-import { useRouter } from "expo-router";
+import { useNavigation, useRouter } from "expo-router";
+import type { NativeStackNavigationProp } from "expo-router/native-stack";
+import type { ParamListBase } from "expo-router/react-navigation";
 import { Search as SearchIcon, ShieldPlus } from "lucide-react-native";
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import {
+  Platform,
   Pressable,
   RefreshControl,
   SectionList,
@@ -94,6 +97,23 @@ export default function SearchScreen() {
     rememberSearch({ text, kind: next });
   };
 
+  // **On a phone the field is focused once the screen has arrived**, not as it
+  // mounts. `autoFocus` asked Android for the keyboard while the calendar's
+  // sheet — a `Modal`, a window of its own — was still closing, and the system
+  // ignored it: a cursor and no keyboard (`mInputShown=false`), until a tap.
+  // `focus()` on a field already focused asks for nothing, so the two cannot
+  // both be on. A restored search keeps the keyboard down either way: it would
+  // cover the results the tutor came back to.
+  const field = useRef<TextInput>(null);
+  const navigation = useNavigation<NativeStackNavigationProp<ParamListBase>>();
+  const startsEmpty = restored.text === "";
+  useEffect(() => {
+    if (Platform.OS === "web" || !startsEmpty) return;
+    return navigation.addListener("transitionEnd", ({ data }) => {
+      if (!data.closing) field.current?.focus();
+    });
+  }, [navigation, startsEmpty]);
+
   // Waits for the stored choice like `app/treatments.tsx`, and resolves the
   // pet with `getMyPet` so a failure there still says «leer la ficha». **A
   // retry asks the server**: the press follows a failure, and after a failed
@@ -174,6 +194,7 @@ export default function SearchScreen() {
       <View className="mb-4 flex-row items-center gap-3 rounded-xl border border-border-default bg-surface pr-4 pl-4">
         <SearchIcon size={18} color={colors.textTertiary} />
         <TextInput
+          ref={field}
           testID="search-field"
           value={text}
           onChangeText={changeText}
@@ -182,9 +203,8 @@ export default function SearchScreen() {
           accessibilityLabel="Buscar en el diario"
           autoCapitalize="none"
           autoCorrect={false}
-          // A restored search keeps the keyboard down: it would cover the
-          // results the tutor came back to.
-          autoFocus={restored.text === ""}
+          // The browser only; a phone focuses in the effect above.
+          autoFocus={Platform.OS === "web" && startsEmpty}
           returnKeyType="search"
           style={{
             minHeight: TOUCH_TARGET,
