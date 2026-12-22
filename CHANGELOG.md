@@ -18,6 +18,18 @@ Las versiones 0.3.0 y 0.4.x se anotan **en retrospectiva**: ese trabajo entró a
 `main` en un solo merge, antes de que este fichero existiera. De 0.5.0 en
 adelante cada entrada corresponde a lo que se construyó bajo ese número.
 
+## [v0.40.2] — 2026-12-22
+
+### Corregido
+
+- **La nota de una toma ya no tapa lo que comió.** Ocupaba el sitio de la
+  ración, y no se perdía nada mientras la ración fue siempre la de la dieta;
+  desde que los gramos se corrigen, escondía justo lo que habías cambiado.
+  Ahora van las dos: la ración y, debajo, la nota. «No ha comido» sigue
+  enseñando solo la nota.
+- **Con el teclado abierto, las hojas suben un poco más** y dejan ver enteros
+  los botones de abajo. En la de la toma, «Guardar» salía cortado.
+
 ## [v0.40.1] — 2026-12-22
 
 ### Cambiado
