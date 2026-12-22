@@ -45,7 +45,7 @@ import {
 
 const EVENT_KINDS: EventKind[] = ["walk", "meal", "medication", "incident"];
 
-/** «Nada con «x» en …» and «Todavía no hay …», per chip. */
+/** «No hay resultados para «x» en …» and «Todavía no hay …», per chip. */
 const KIND_WORDS: Record<SearchKind, { within: string; none: string }> = {
   walk: { within: "los paseos", none: "ningún paseo" },
   meal: { within: "las comidas", none: "ninguna comida" },
@@ -175,8 +175,8 @@ export default function SearchScreen() {
 
   const emptyLine = typed
     ? kind
-      ? `Nada con «${typed}» en ${KIND_WORDS[kind].within}.`
-      : `Nada con «${typed}».`
+      ? `No hay resultados para «${typed}» en ${KIND_WORDS[kind].within}.`
+      : `No hay resultados para «${typed}».`
     : kind
       ? `Todavía no hay ${KIND_WORDS[kind].none}.`
       : "";
@@ -198,7 +198,7 @@ export default function SearchScreen() {
           testID="search-field"
           value={text}
           onChangeText={changeText}
-          placeholder="Monte, pienso, un nombre…"
+          placeholder="Busca por persona, perro o lugar…"
           placeholderTextColor={PLACEHOLDER_COLOR}
           accessibilityLabel="Buscar en el diario"
           autoCapitalize="none"
@@ -277,14 +277,14 @@ export default function SearchScreen() {
         </View>
       ) : idle ? (
         <Text testID="search-hint" className="text-text-tertiary">
-          Busca en las notas, en lo que comió o le diste y en las kakas de los
-          paseos. Toca un tipo para verlos todos.
+          Busca entre las notas de paseos, comidas o medicaciones que se hayan
+          apuntado.
         </Text>
       ) : read === null ? (
         <TreatmentSkeleton testID="search-loading" />
       ) : (
         // **Mounted with no hits too**, the empty line as its empty component:
-        // «Nada con…» is exactly when the tutor pulls, to bring in what
+        // «No hay resultados…» is exactly when the tutor pulls, to bring in what
         // another phone just wrote, and the gesture belongs to the list.
         // **Keyed by the search, so that another search is another list.** A
         // sticky header keeps, in its own `nextHeaderLayoutY` state

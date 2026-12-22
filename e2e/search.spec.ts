@@ -225,7 +225,7 @@ test("finds an entry written a moment ago", async ({ page }) => {
 });
 
 /**
- * **«Nada con…» is a statement about the diary**, and a failed read cannot
+ * **«No hay resultados…» is a statement about the diary**, and a failed read cannot
  * make it. Refused with a 500 rather than aborted, for the reason
  * `refuseReads` gives: an aborted read goes through the client's retries
  * first, seconds a side, for a branch that ends the same way. The sentence is
@@ -310,7 +310,7 @@ test("offers no treatment chip to a relative", async ({ page }) => {
 
 /**
  * **The search is over what was downloaded**, so what another phone writes
- * is not found until the tutor pulls the list down — and «Nada con…» is the
+ * is not found until the tutor pulls the list down — and «No hay resultados…» is the
  * moment they would. The gesture itself cannot be driven here:
  * react-native-web's `RefreshControl` drops `onRefresh` and draws a bare
  * `View` (see `e2e/AGENTS.md`). What can be pinned is that the control is
@@ -323,7 +323,7 @@ test("refreshes from an empty result", async ({ page }) => {
   await openSearch(page);
   await page.getByTestId("search-field").fill("gorbea");
   await expect(page.getByTestId("search-empty")).toHaveText(
-    "Nada con «gorbea».",
+    "No hay resultados para «gorbea».",
   );
 
   // Written on the other phone after this one read the diary.
@@ -337,7 +337,7 @@ test("refreshes from an empty result", async ({ page }) => {
   ]);
   await page.getByTestId("search-kind-walk").click();
   await expect(page.getByTestId("search-empty")).toHaveText(
-    "Nada con «gorbea» en los paseos.",
+    "No hay resultados para «gorbea» en los paseos.",
   );
 
   await expect(page.getByTestId("search-list")).toBeAttached();
