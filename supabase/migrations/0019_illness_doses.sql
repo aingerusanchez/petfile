@@ -47,6 +47,8 @@
 -- entry must be a medication and carry its slot and its day. The reverse, «a
 -- slot implies a medicine», is false the moment the medicine is deleted: the
 -- slot and the day survive it, and a two-way check would refuse the delete.
+-- They survive without effect, so `pet_events_dose_near` asks only a linked
+-- entry too: a loose one can be moved to any day.
 --
 -- **Who may do what** — `pet_illnesses`' row from `0018`, word for word:
 --
@@ -127,7 +129,7 @@ alter table public.pet_events
     or (kind = 'medication' and dose_slot is not null and dose_day is not null)
   ),
   add constraint pet_events_dose_near check (
-    dose_day is null
+    medicine_id is null
     or abs((occurred_at at time zone 'UTC')::date - dose_day) <= 1
   ),
   add constraint pet_events_dose_once unique (medicine_id, dose_day, dose_slot);

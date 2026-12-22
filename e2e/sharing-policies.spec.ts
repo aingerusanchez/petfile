@@ -2762,6 +2762,17 @@ test.describe("las tomas — quién escribe la pauta y quién la marca", () => {
       details: { what: WHAT },
       note: null,
     });
+
+    // Suelta, su día ya no la ata: se puede llevar a otra fecha.
+    const at = new Date();
+    at.setDate(at.getDate() - 3);
+    const moved = await owner.client
+      .from("pet_events")
+      .update({ occurred_at: at.toISOString() })
+      .eq("id", givenId)
+      .select("id");
+    expect(moved.error).toBeNull();
+    expect(moved.data).toEqual([{ id: givenId }]);
   });
 
   test("borrar la ficha con tomas dadas funciona", async () => {

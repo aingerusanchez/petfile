@@ -394,7 +394,7 @@ alter table public.pet_events
     or (kind = 'medication' and dose_slot is not null and dose_day is not null)
   ),
   add constraint pet_events_dose_near check (
-    dose_day is null
+    medicine_id is null
     or abs((occurred_at at time zone 'UTC')::date - dose_day) <= 1
   ),
   add constraint pet_events_dose_once unique (medicine_id, dose_day, dose_slot);
