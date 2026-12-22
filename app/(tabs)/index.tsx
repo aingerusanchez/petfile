@@ -7,6 +7,7 @@ import {
   ChevronRight,
   CloudOff,
   type LucideIcon,
+  Search,
 } from "lucide-react-native";
 import { useCallback, useEffect, useRef, useState } from "react";
 import { AppState, Pressable, View } from "react-native";
@@ -2869,6 +2870,7 @@ export default function Home() {
           <NavRow
             testID="calendar-search"
             label="Buscar en el diario"
+            icon={Search}
             onPress={() => {
               setPicking(false);
               router.push("/search");
