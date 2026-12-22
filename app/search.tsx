@@ -286,7 +286,14 @@ export default function SearchScreen() {
         // **Mounted with no hits too**, the empty line as its empty component:
         // «Nada con…» is exactly when the tutor pulls, to bring in what
         // another phone just wrote, and the gesture belongs to the list.
+        // **Keyed by the search, so that another search is another list.** A
+        // sticky header keeps, in its own `nextHeaderLayoutY` state
+        // (`ScrollViewStickyHeader.js`), where the header after it laid out,
+        // and nothing clears it when that header goes away: from «Medicación»,
+        // with 2026 and 2025, to «Paseo», all 2026, the 2026 header was still
+        // pushed off where 2025 had been. A new list also starts at the top.
         <SectionList
+          key={`${kind ?? "all"}:${typed}`}
           testID="search-list"
           style={{ flex: 1 }}
           sections={groupByYear(hits)}
