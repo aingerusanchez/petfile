@@ -521,6 +521,28 @@ test("writes an illness and leaves it open to read", async ({ page }) => {
   await expect(page.getByTestId(/^health-illness-[0-9a-f]/)).toHaveCount(1);
 });
 
+test("saves the date on screen, though its field never lost focus", async ({
+  page,
+}) => {
+  await openHealth(page);
+  await page.getByTestId("health-add").click();
+  await page.getByTestId("health-add-illness").click();
+  await page.getByTestId("illness-title").fill("Giardias");
+
+  const yesterday = addDays(new Date(), -1);
+  const on = page.getByTestId("illness-on");
+  await on.fill(typed(yesterday));
+  // On the phone, Back hides the keyboard and Guardar is pressed without
+  // either one blurring the field. A dispatched click is that: no focus moves.
+  await expect(on).toBeFocused();
+  await page.getByTestId("illness-save").dispatchEvent("click");
+  await expect(page.getByTestId("illness-edit")).toBeVisible();
+
+  await expect(page.getByTestId("illness-sheet")).toContainText(
+    `Desde el ${formatSpokenDate(iso(yesterday))}`,
+  );
+});
+
 test("opens a stored illness to read, and corrects it behind «Editar»", async ({
   page,
 }) => {

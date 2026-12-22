@@ -109,8 +109,32 @@ export function DateField({
     setTypedError(null);
   }
 
+  /** The date that was typed, or why it is not one this field takes. */
+  function readTyped(typed: string): { iso: string } | { refused: string } {
+    const parts = parseTypedDate(typed);
+    if (!parts) return { refused: "Escríbela como DD/MM/AAAA" };
+
+    const at = new Date(parts.year, parts.month - 1, parts.day);
+    if (reach === "past" && at.getTime() > endOfToday(today)) {
+      return { refused: "Todavía no ha llegado ese día" };
+    }
+    return { iso: toISO(parts) };
+  }
+
+  /** Hands a typed date to the parent, leaving the text as it is. */
+  function report(iso: string) {
+    setSyncedValue(iso);
+    if (iso !== value) onChange(iso);
+  }
+
   /**
-   * Turns what was typed into a date, when focus leaves.
+   * Tidies what was typed, and judges it, when focus leaves.
+   *
+   * **The date itself does not wait for this.** A complete one reaches the
+   * parent as it is typed, because on Android neither Back closing the keyboard
+   * nor a button pressed with it open blurs the field: Guardar stored the
+   * previous date under the one on screen. What does wait is rewriting the text
+   * and saying what is wrong with it.
    *
    * Empty is an answer where the field allows one and a blank where it does
    * not — the same `clearable` the picker's "Sin fecha" honours — and anything
@@ -126,26 +150,18 @@ export function DateField({
       return;
     }
 
-    const parts = parseTypedDate(trimmed);
-    if (!parts) {
-      setTypedError("Escríbela como DD/MM/AAAA");
-      return;
-    }
-
-    const at = new Date(parts.year, parts.month - 1, parts.day);
-    if (reach === "past" && at.getTime() > endOfToday(today)) {
-      setTypedError("Todavía no ha llegado ese día");
+    const read = readTyped(trimmed);
+    if ("refused" in read) {
+      setTypedError(read.refused);
       return;
     }
 
     setTypedError(null);
-    const iso = toISO(parts);
     // Normalising in place is the correction Android honours, and the one a
     // live mask does not: "1092026" becomes "01/09/2026" the moment focus
     // goes somewhere else.
-    setText(formatDisplayDate(iso));
-    setSyncedValue(iso);
-    if (iso !== value) onChange(iso);
+    setText(formatDisplayDate(read.iso));
+    report(read.iso);
   }
   const [draft, setDraft] = useState<Date>(today);
   const [draftYear, setDraftYear] = useState(today.getFullYear());
@@ -241,6 +257,8 @@ export function DateField({
             onChangeText={(next) => {
               setText(next);
               setTypedError(null);
+              const read = readTyped(next);
+              if ("iso" in read) report(read.iso);
             }}
             onBlur={commitTyped}
             placeholder="DD/MM/AAAA"
