@@ -2864,7 +2864,7 @@ export default function Home() {
                   })
                 }
               />
-            ) : (
+            ) : row.type === "toma" ? (
               <MealEntry
                 key={`toma-${row.toma.slot}`}
                 toma={row.toma}
@@ -2880,7 +2880,8 @@ export default function Home() {
                   if (!row.toma.pending) setMealOpen(row.toma);
                 }}
               />
-            ),
+            ) : // `mergeLog` is given no doses here yet, so there is no such row.
+            null,
           )}
         </Group>
       )}

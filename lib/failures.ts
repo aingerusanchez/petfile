@@ -118,6 +118,11 @@ export const FAILURE_ACTIONS: Record<string, string> = {
   illnessesFor: "leer las enfermedades",
   saveIllness: "guardar la enfermedad",
   deleteIllness: "borrar la enfermedad",
+  medicinesFor: "leer la pauta",
+  saveMedicine: "guardar la medicación",
+  endMedicine: "terminar la medicación",
+  dosesFor: "leer las tomas",
+  giveDose: "guardar la toma",
   saveVet: "guardar el veterinario",
   mealPlansFor: "leer la dieta",
   saveMealPlan: "guardar la dieta",
@@ -291,3 +296,10 @@ export const MARK_MEAL_REFUSED =
  */
 export const ILLNESS_NOT_SAVED =
   "No se ha guardado: la enfermedad ya no está, o tu acceso no deja cambiarla.";
+
+/**
+ * The course a write named is not there to take it: ended or deleted from the
+ * other phone, or refused by the policies, which match nothing and say so to
+ * nobody.
+ */
+export const MEDICINE_GONE = "Esa medicación ya no está en la pauta.";

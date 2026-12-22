@@ -1,5 +1,6 @@
 import { formatClock, parseClock } from "./clock";
 import type { Database } from "./database.types";
+import type { Dose } from "./doses";
 import { dayKey, formatTimeOfDay, type PetEventRow } from "./events";
 import {
   MARK_MEAL_REFUSED,
@@ -84,8 +85,8 @@ export const MAX_DAILY_GRAMS = 5000;
 export const SLOT_NAME_LIMIT = 40;
 export const FOOD_NAME_LIMIT = 60;
 
-/** How long after its hour an unanswered meal starts saying so. */
-const GRACE_MINUTES = 60;
+/** How long after its hour an unanswered meal, or dose, starts saying so. */
+export const GRACE_MINUTES = 60;
 
 export const MEAL_KIND_LABELS: Record<MealKind, string> = {
   kibble: "Pienso",
@@ -301,31 +302,48 @@ export function dayTomas(plan: MealPlan | null, marks: MealMarkRow[]): Toma[] {
 }
 
 export type LogRow =
-  { type: "event"; event: PetEventRow } | { type: "toma"; toma: Toma };
+  | { type: "event"; event: PetEventRow }
+  | { type: "toma"; toma: Toma }
+  | { type: "dose"; dose: Dose };
 
 /**
- * The day's entries with its meals among them.
+ * The day's entries with its meals and its pending doses among them.
  *
- * Each meal goes in front of the first entry later than its hour, so an entry
- * at the meal's own minute stays ahead of it. `events` arrive oldest first,
- * which is how `eventsForDay` reads them.
+ * Each goes in front of the first entry later than its hour, so an entry at
+ * that same minute stays ahead of it; a dose goes behind the meal of its
+ * minute. `events` arrive oldest first, which is how `eventsForDay` reads them.
  */
-export function mergeLog(events: PetEventRow[], tomas: Toma[]): LogRow[] {
-  const timed = tomas.filter((toma) => toma.at !== null);
+export function mergeLog(
+  events: PetEventRow[],
+  tomas: Toma[],
+  doses: Dose[] = [],
+): LogRow[] {
+  // Meals first and a stable sort: that is the whole tie-break.
+  const timed: { at: number; row: LogRow }[] = [];
+  for (const toma of tomas) {
+    if (toma.at !== null) {
+      timed.push({ at: toma.at, row: { type: "toma", toma } });
+    }
+  }
+  for (const dose of doses) {
+    timed.push({ at: dose.at, row: { type: "dose", dose } });
+  }
+  timed.sort((a, b) => a.at - b.at);
+
   const rows: LogRow[] = [];
   let next = 0;
 
   for (const event of events) {
     const at = new Date(event.occurred_at);
     const minutes = at.getHours() * 60 + at.getMinutes();
-    while (next < timed.length && (timed[next].at as number) < minutes) {
-      rows.push({ type: "toma", toma: timed[next] });
+    while (next < timed.length && timed[next].at < minutes) {
+      rows.push(timed[next].row);
       next += 1;
     }
     rows.push({ type: "event", event });
   }
 
-  for (const toma of timed.slice(next)) rows.push({ type: "toma", toma });
+  for (const { row } of timed.slice(next)) rows.push(row);
   for (const toma of tomas) {
     if (toma.at === null) rows.push({ type: "toma", toma });
   }
