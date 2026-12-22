@@ -60,6 +60,11 @@ type SheetProps = {
  * the window minus the status bar and a strip of scrim, and its content
  * scrolls inside that; a sheet shorter than the cap is unchanged, because a
  * `ScrollView` takes the height of what is in it until there is more.
+ *
+ * **With the keyboard up it goes higher, and keeps its margin over the keys.**
+ * Android's keyboard height leaves out the navigation bar, so that bar ate the
+ * panel's bottom padding, while the cap gave the same 20dp away again at the
+ * top. Measured on the meal's sheet: Guardar was cut 10dp short.
  */
 export function Sheet({
   children,
@@ -73,6 +78,7 @@ export function Sheet({
   const insets = useSafeAreaInsets();
   const keyboard = useKeyboardInset();
   const fromTop = anchor === "top";
+  const typing = !fromTop && keyboard > 0;
 
   return (
     <Modal visible transparent animationType="fade" onRequestClose={onClose}>
@@ -104,14 +110,18 @@ export function Sheet({
           // stays a `View` and only the overflow is delegated.
           style={{
             maxHeight:
-              height - insets.top - spacing.lg - (fromTop ? 0 : insets.bottom),
+              height -
+              insets.top -
+              (typing
+                ? spacing.sm
+                : spacing.lg + (fromTop ? 0 : insets.bottom)),
             ...(fromTop
               ? {
                   paddingTop: spacing.md + insets.top,
                   paddingBottom: spacing.md,
                 }
               : {
-                  paddingBottom: spacing.md + Math.max(insets.bottom, keyboard),
+                  paddingBottom: spacing.md + insets.bottom + keyboard,
                 }),
           }}
           // `rounded-xl` on all four corners for both anchors: the pair
