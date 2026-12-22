@@ -178,6 +178,25 @@ tratamiento. Sin esto, «nexgard» encontraría los antiguos y no los nuevos.
 - **Un solo chip, «Tratamiento»**, para los tres tipos. Distinguirlos es
   trabajo del buscador de Salud.
 
+### Las tomas también
+
+Decidido por el tutor el 22-12-2026, al usarlo: desde la v0.38.0 la comida de
+la pauta se apunta marcando tomas, así que «food for joe» no encontraba nada
+de lo que el diario enseña ese mismo día. Sirve para ver cuándo se cambió de
+una dieta a otra.
+
+- **Se buscan las tomas respondidas** (`pet_meal_marks`), que copiaron su
+  nombre y su ración al marcarse. Una toma sin confirmar no afirma nada, y
+  aquí tampoco: no sale.
+- **Se mira** en el nombre («Cena»), la ración, la nota, la palabra «Comida» y
+  el estado si no es un sí («No ha comido»). Una toma que no se comió lo dice
+  en su título, para que no cuente como comida.
+- **Van en el chip Comida**, con las comidas sueltas.
+- **No llevan hora**, así que en su día van tras los tratamientos y antes de
+  las entradas con hora, la última del día primero.
+- Las lee cualquier rol con acceso (`0016`), familiar incluido, igual que en
+  el día.
+
 ### Qué coincide
 
 - **Por trozos, sin acentos ni mayúsculas.** `fold` sale de
@@ -189,6 +208,11 @@ tratamiento. Sin esto, «nexgard» encontraría los antiguos y no los nuevos.
   («Paseo», «Comida», «Medicación», «Incidencia») y, en un paseo, las palabras
   de sus kakas (`STOOL_SCALE[].label`). Así «diarrea» encuentra la incidencia
   y los paseos marcados con Diarrea.
+- **Y el título de un paseo tal como lo enseña el diario**, con el nombre de
+  quien lo empezó («Paseo con Mikel»), desde el 22-12-2026. «mikel» y «laura»
+  dan los paseos de cada uno, con su recuento por año. Solo los paseos: las
+  demás entradas no enseñan quién las apuntó.
+- **Y las tomas respondidas** (ver «Las tomas también»).
 - **Un chip sin texto es una búsqueda válida**: todas las entradas de ese tipo.
   Es la lista de incidencias completa que Salud no da.
 - **«Todos» sin texto no lista nada.**
@@ -225,7 +249,7 @@ desc)`, sirve esa lectura. No hay índice nuevo.
   que se guarde será la primera página de resultados.
 - **Cualquier escritura de este móvil en lo que se busca la descarta**:
   entradas de `pet_events` (también los cierres de paseo que reenvía la cola)
-  y tratamientos. Las tomas viven en `pet_meal_marks`, que no se busca. Lo recién
+  de tratamientos y de tomas. Lo recién
   escrito aquí tiene que aparecer siempre: es el anti-objetivo «un resultado
   que no se encuentra estando escrito».
 - **Tirar de la lista hacia abajo la vuelve a leer.** Es la forma de traer lo
@@ -272,7 +296,9 @@ No las tomó el tutor; están aquí para que las revise.
 
 - **En un mismo día, el tratamiento va antes que las entradas con hora**,
   como en el día, donde su sección está sobre el registro.
-- **Las tres lecturas tienen que salir bien** (diario, tratamientos y rol).
+- **Las cinco lecturas tienen que salir bien** (diario, tratamientos, tomas,
+  nombres y rol). La de los nombres falla en silencio en el diario, donde
+  «Paseo» a secas es verdad; aquí «no hay resultados para mikel» no lo sería.
   Si falla cualquiera, la pantalla enseña el error de esa y no una lista sin
   su parte.
 - **La paginación para en una página vacía**, avanzando por las filas
@@ -296,11 +322,10 @@ No las tomó el tutor; están aquí para que las revise.
   tendría sentido en un buscador de salud. Ni entradas recientes.
 - **El trozo de nota se enseña como texto llano**, sin las marcas de Markdown,
   centrado en la primera coincidencia y en dos líneas como mucho.
-- **La coincidencia se resalta, en el título y en el fragmento.** Se prueban
-  dos formas en el móvil con varios ejemplos antes de elegir: `font-semibold`
-  y un fondo resaltado, como la búsqueda en página del navegador. El título ya
-  va en semibold, así que ahí el semibold no se ve; el fondo necesita un token
-  nuevo de Nordic Ice. Las dos quedan detrás de una sola constante.
+- **La coincidencia se resalta con un fondo, en el título y en el fragmento**
+  (token `highlight`), como la búsqueda en página del navegador. Lo eligió el
+  tutor en el móvil frente a `font-semibold`, que en los títulos no se ve
+  porque ya van en semibold.
 - **El chip de Medicación existe mientras el tipo exista en `KINDS`.** Su
   final lo decide el plan de enfermedades
   (`2026-12-21-medicacion-y-tratamientos-sin-duplicados-design.md`).
@@ -346,7 +371,9 @@ No las tomó el tutor; están aquí para que las revise.
 - **El texto exacto** de la fila del calendario, del campo, de la línea de
   ayuda y de los estados. El plan propone unos y se confirman en la revisión
   de cada parte.
-- **Cuál de las dos formas de resaltar**, que se elige en el móvil.
+- **Un mínimo de caracteres para buscar.** Hoy no hace falta: la primera letra
+  tarda menos de un segundo con unas 600 entradas (medido el 22-12-2026). Si la
+  búsqueda se vuelve más cara, es lo primero que se prueba.
 
 ## Defecto latente encontrado de paso
 
@@ -379,3 +406,16 @@ Lo que cambió respecto a lo acordado primero, y por qué:
 - **Placeholder y ayuda sin ejemplos desagradables.**
 - **Resaltado sí**, con dos formas a comparar en el móvil.
 - **Orden: primero la paginación**, como versión propia.
+
+## Revisión tras usarlo en el móvil (22-12-2026)
+
+- **Lupa en la fila del calendario**, delante de «Buscar en el diario».
+- **Placeholder:** «Busca por persona, perro o lugar…». Ninguna medicación de
+  ejemplo, porque no todos los roles pueden verlas.
+- **Ayuda:** «Busca entre las notas de paseos, comidas o medicaciones que se
+  hayan apuntado.» En impersonal, porque también encuentra lo que apuntó otro.
+- **Sin coincidencias:** «No hay resultados para «baloncesto».»
+- **Una X al final del campo** borra el texto de un toque y deja el teclado
+  abierto. El chip elegido se queda.
+- **Se busca por quien pasea y en las tomas.**
+- **Resaltado de fondo.**

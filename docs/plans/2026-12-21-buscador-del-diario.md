@@ -257,3 +257,14 @@ Necesita el móvil y las cuentas e2e libres: pide permiso antes de empezar.
 - [ ] **Paso 3:** restaura en el teléfono cualquier ajuste que hayas tocado (fuente, giro, apagado de pantalla).
 - [ ] **Paso 4:** lee la skill `release`; sube a `0.39.0` y escribe la entrada de `CHANGELOG.md` en la voz de las demás. No cambian ni scripts ni dependencias, así que el README no se toca.
 - [ ] **Paso 5:** `pnpm lint && pnpm typecheck && pnpm test` → verde; `git commit -m "chore(release): v0.39.0"`.
+
+### Task 10: lupa, textos, X y un solo resaltado
+
+Tras usarlo en el móvil (22-12-2026); el detalle está en «Revisión tras usarlo en el móvil», en el spec.
+
+- [ ] Lupa en la fila del calendario, textos nuevos, X para borrar, fuera el resaltado en negrita, y su e2e.
+
+### Task 11: buscar por quien pasea y en las tomas
+
+- [ ] `allMealMarksFor` por páginas, nombres y tomas en `DiaryRead`, `forgetReads()` en las escrituras de tomas, `searchDiary` con títulos y tomas, tests y e2e.
+- [ ] Después, la Task 9: comprobar en el móvil y sacar la v0.39.0.
