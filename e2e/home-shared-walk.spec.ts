@@ -164,6 +164,12 @@ test.describe("con el otro tutor", () => {
     expect(await title.textContent()).toBe(
       `Ane está paseando a Loki desde las ${clockTime(startedAt ?? new Date())}`,
     );
+    await expect(page.getByTestId("shared-walk-body")).toHaveText(
+      "Si lo paras, se apunta entero hasta ahora y empieza el tuyo.",
+    );
+    await expect(page.getByTestId("shared-walk-close")).toHaveText(
+      "Parar y salir",
+    );
     await page.getByTestId("shared-walk-close").click();
 
     // El control dice «Terminar paseo» desde que el diálogo releyó el día —
@@ -184,7 +190,9 @@ test.describe("con el otro tutor", () => {
     );
   });
 
-  test("Déjalo no escribe nada y enseña el paseo que hay", async ({ page }) => {
+  test("«Que siga» no escribe nada y enseña el paseo que hay", async ({
+    page,
+  }) => {
     const startedAt = minutesAgo(3);
     test.skip(startedAt === null, "the open walk would be yesterday's");
     const { owner, guest } = await household();
@@ -382,7 +390,7 @@ test.describe("con el otro tutor", () => {
       return { id, startedAt: startedAt ?? new Date() };
     }
 
-    test("pregunta, y Déjalo no lo corta", async ({ page }) => {
+    test("pregunta, y «Que siga» no lo corta", async ({ page }) => {
       const { owner, guest } = await household();
       const { id, startedAt } = await theirsOnScreen(page, petId, guest);
 
@@ -392,8 +400,27 @@ test.describe("con el otro tutor", () => {
         `Ane está paseando a Loki desde las ${clockTime(startedAt)}`,
       );
       await expect(page.getByTestId("shared-walk-body")).toHaveText(
-        "Si lo terminas, se apunta entero hasta ahora.",
+        "Si lo paras, se apunta entero hasta ahora.",
       );
+      // «Parar» a la izquierda de «Que siga», en la misma fila: la esquina
+      // del pulgar es para lo que no corta el paseo de nadie. Con `poll`
+      // porque la hoja puede estar aún entrando entre una caja y la otra.
+      const stop = page.getByTestId("shared-walk-close");
+      const keep = page.getByTestId("shared-walk-keep");
+      await expect(stop).toHaveText("Parar");
+      await expect(keep).toHaveText("Que siga");
+      await expect
+        .poll(async () => {
+          const left = await stop.boundingBox();
+          const right = await keep.boundingBox();
+          return (
+            left !== null &&
+            right !== null &&
+            left.x + left.width <= right.x &&
+            left.y === right.y
+          );
+        })
+        .toBe(true);
       await page.getByTestId("shared-walk-keep").click();
 
       await expect(page.getByTestId("shared-walk-title")).toHaveCount(0);
@@ -406,7 +433,7 @@ test.describe("con el otro tutor", () => {
       ]);
     });
 
-    test("Terminarlo lo apunta entero y no empieza otro", async ({ page }) => {
+    test("«Parar» lo apunta entero y no empieza otro", async ({ page }) => {
       const { owner, guest } = await household();
       const { id } = await theirsOnScreen(page, petId, guest);
 

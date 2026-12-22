@@ -1938,7 +1938,7 @@ export default function Home() {
     /** The walker's first name, read with the dialog rather than after it. */
     name: string | null;
     /**
-     * What «Terminarlo» goes on to do: `begin` from «Empezar» on a stale
+     * What «Parar» goes on to do: `begin` from «Empezar» on a stale
      * screen, `stop` from «Terminar paseo» on somebody else's walk.
      */
     then: "begin" | "stop";
@@ -2024,7 +2024,7 @@ export default function Home() {
         return;
       }
       await ask(open, "begin");
-      // The read behind the dialog goes on screen too, so «Déjalo» lands on
+      // The read behind the dialog goes on screen too, so «Que siga» lands on
       // a diary that shows the walk, its stop control and its walker's name.
       keepDiaryOnFailedRead.current = true;
       setAttempt((n) => n + 1);
@@ -2038,7 +2038,7 @@ export default function Home() {
   }, [petId, ask, begin]);
 
   /**
-   * «Terminarlo y salgo yo»: the open walk closed whole, then ours opened.
+   * «Parar y salir»: the open walk closed whole, then ours opened.
    *
    * Three answers, and only one of them starts a walk:
    * - **done** — closed by us, or already closed or deleted by the other
@@ -3046,39 +3046,43 @@ export default function Home() {
             {!shared.canClose
               ? "Solo quien lo empezó o un tutor puede terminarlo."
               : shared.then === "begin"
-                ? "Si lo terminas, se apunta entero hasta ahora y empieza el tuyo."
-                : "Si lo terminas, se apunta entero hasta ahora."}
+                ? "Si lo paras, se apunta entero hasta ahora y empieza el tuyo."
+                : "Si lo paras, se apunta entero hasta ahora."}
           </Text>
-          {shared.canClose ? (
-            <View className="mb-3">
+          {/* **The reverse of `FormActions`, on purpose.** The bottom right
+              corner is where the thumb rests, and here the mis-tap that costs
+              something is stopping somebody else's walk, which cannot be
+              undone; on a form it is Cancelar. */}
+          <View className="flex-row gap-3">
+            {shared.canClose ? (
+              <View className="flex-1">
+                <Button
+                  testID="shared-walk-close"
+                  variant="primary"
+                  label={shared.then === "begin" ? "Parar y salir" : "Parar"}
+                  onPress={() => {
+                    if (shared.then === "begin") {
+                      void closeAndBegin();
+                      return;
+                    }
+                    setShared(null);
+                    void stop({
+                      id: shared.walk.id,
+                      roleKnown: shared.roleKnown,
+                    });
+                  }}
+                />
+              </View>
+            ) : null}
+            <View className="flex-1">
               <Button
-                testID="shared-walk-close"
-                variant="primary"
-                label={
-                  shared.then === "begin"
-                    ? "Terminarlo y salgo yo"
-                    : "Terminarlo"
-                }
-                onPress={() => {
-                  if (shared.then === "begin") {
-                    void closeAndBegin();
-                    return;
-                  }
-                  setShared(null);
-                  void stop({
-                    id: shared.walk.id,
-                    roleKnown: shared.roleKnown,
-                  });
-                }}
+                testID="shared-walk-keep"
+                variant="secondary"
+                label={shared.canClose ? "Que siga" : "Vale"}
+                onPress={() => setShared(null)}
               />
             </View>
-          ) : null}
-          <Button
-            testID="shared-walk-keep"
-            variant="secondary"
-            label={shared.canClose ? "Déjalo" : "Vale"}
-            onPress={() => setShared(null)}
-          />
+          </View>
         </Sheet>
       ) : null}
     </Screen>
