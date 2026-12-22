@@ -1,25 +1,27 @@
 import type { PetEventRow } from "./events";
+import type { MealMarkRow } from "./meals";
 import type { SearchQuery } from "./search";
 import type { PetTreatmentRow } from "./treatments";
 
 /**
  * What the search screen read for one ficha, held until the app closes.
  *
- * **No imports but types**, because every writer of `pet_events` and
- * `pet_treatments` calls `forgetReads()`, and a value import from any of them
- * would close a cycle. `import type` leaves nothing behind at runtime.
+ * **No imports but types**, because every writer of `pet_events`,
+ * `pet_treatments` and `pet_meal_marks` calls `forgetReads()`, and a value
+ * import from any of them would close a cycle. `import type` leaves nothing behind at runtime.
  *
  * **Any write from this phone to what is searched forgets every read**, not
  * just its ficha's: `deleteEvent(id)` does not know which ficha the row was
  * on, and reading again is one request a page, while a result that is not
- * found when it was just written is the anti-goal the spec names. Meal marks
- * live in another table that is not searched, so they forget nothing. What
- * another phone writes appears on a pull to refresh (`fresh`).
+ * found when it was just written is the anti-goal the spec names. What another
+ * phone writes appears on a pull to refresh (`fresh`).
  */
 export type DiaryRead = {
   petId: string;
   events: PetEventRow[];
   treatments: PetTreatmentRow[];
+  /** The meals of the plan somebody answered for; an unanswered one has no row. */
+  marks: MealMarkRow[];
   /** `pet_role`'s answer; null is a lapsed access, not a failure. */
   role: string | null;
 };

@@ -18,6 +18,7 @@ import {
   eventsTableExists,
   resetE2EPets,
   seedE2EEvents,
+  seedE2EMealPlan,
   seedE2EPet,
   seedSession,
 } from "./auth";
@@ -26,6 +27,7 @@ import {
   grantPetAccess,
   guestConfigured,
   guestSkipReason,
+  mealsReady,
   sharingReady,
   signInGuest,
 } from "./sharing";
@@ -222,6 +224,50 @@ test("finds an entry written a moment ago", async ({ page }) => {
   await expect(page.getByTestId("search-list")).toContainText(
     "Mordisqueó la zapatilla",
   );
+});
+
+/**
+ * **Marked from this phone, after a search that read the diary**: the mark is
+ * a write like any other, so without the forgetting it would not be found.
+ * The dinner nobody answered for is the other half: it claims nothing in the
+ * diary, and here it is not a result.
+ */
+test("finds an answered meal", async ({ page }) => {
+  const meals = await mealsReady();
+  test.skip(!meals.ready, meals.why);
+  await seedE2EMealPlan(petId);
+
+  await openDiary(page);
+  await openSearch(page);
+  await page.getByTestId("search-kind-meal").click();
+  await expect(page.getByTestId("search-empty")).toHaveText(
+    "Todavía no hay ninguna comida.",
+  );
+  await page.getByTestId("search-back").click();
+
+  const breakfast = page.getByTestId("home-toma-check-1");
+  await breakfast.click();
+  await expect(breakfast).toHaveAttribute("aria-checked", "true");
+  // Drawn ticked before the server answers; the search needs it written.
+  await expect(breakfast).not.toHaveAttribute("aria-busy", "true");
+
+  await openSearch(page);
+  const rows = page.getByTestId(/^search-row-/);
+  await expect(rows).toHaveCount(1);
+  await page.getByTestId("search-kind-all").click();
+  await page.getByTestId("search-field").fill("ffj salmon");
+  await expect(rows).toHaveCount(1);
+  await expect(rows).toContainText("200 g FfJ + 70 g SP salmón");
+  await expect(rows).toHaveAccessibleName(/^Desayuno, Comida, el /);
+
+  await page.getByTestId("search-field").fill("cena");
+  await expect(page.getByTestId("search-empty")).toHaveText(
+    "No hay resultados para «cena».",
+  );
+
+  await page.getByTestId("search-field").fill("ffj");
+  await rows.click();
+  await expectDiaryOn(page, new Date());
 });
 
 /**

@@ -168,9 +168,7 @@ export default function SearchScreen() {
   const typed = text.trim();
   const idle = typed === "" && kind === null;
 
-  const hits = read
-    ? searchDiary(read.events, read.treatments, { text, kind })
-    : [];
+  const hits = read ? searchDiary(read, { text, kind }) : [];
   const offered = idle ? suggestions("") : typed ? suggestions(text) : [];
 
   const open = (hit: SearchHit) => {

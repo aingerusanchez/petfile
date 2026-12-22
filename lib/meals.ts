@@ -7,6 +7,8 @@ import {
   isAccessRefusal,
   withTimeout,
 } from "./failures";
+import { readAllPages } from "./paging";
+import { forgetReads } from "./searchCache";
 import { supabase } from "./supabase";
 
 /**
@@ -610,6 +612,30 @@ export async function mealMarksFor(
   }
 }
 
+/**
+ * Every answer ever given on a ficha, newest day first, for the search screen.
+ *
+ * `allEventsFor`'s shape, for its reasons: the Data API stops at 1,000 rows
+ * without saying so — a year and a half of two meals a day — and `day` alone
+ * is not a total order, because a day has as many marks as meals.
+ */
+export async function allMealMarksFor(
+  petId: string,
+): Promise<{ marks: MealMarkRow[]; error: string | null }> {
+  const { rows, error } = await readAllPages<MealMarkRow>(
+    (start, end) =>
+      supabase
+        .from("pet_meal_marks")
+        .select("*")
+        .eq("pet_id", petId)
+        .order("day", { ascending: false })
+        .order("id", { ascending: false })
+        .range(start, end),
+    "allMealMarksFor",
+  );
+  return { marks: rows, error };
+}
+
 /** «No ha comido» always says why — the sheet's rule and the table's. */
 export const SKIPPED_NEEDS_NOTE = "Cuenta qué ha pasado";
 
@@ -621,6 +647,9 @@ export const SKIPPED_NEEDS_NOTE = "Cuenta qué ha pasado";
  * `23505`. That phone had a stale screen, so `conflict` says «somebody already
  * did» and the caller re-reads the day — letting it win instead would let a
  * bare «sí» overwrite a «no ha comido» and its note.
+ *
+ * **A conflict forgets the search's read too**: it says this phone's copy of
+ * the marks was already old.
  */
 export async function markMeal(
   petId: string,
@@ -647,8 +676,10 @@ export async function markMeal(
 
   try {
     const { error } = await withTimeout(query, "markMeal");
-    if (!error) return { error: null, conflict: false };
-    if (error.code === "23505") return { error: null, conflict: true };
+    if (!error || error.code === "23505") {
+      forgetReads();
+      return { error: null, conflict: Boolean(error) };
+    }
     if (isAccessRefusal(error)) {
       return { error: MARK_MEAL_REFUSED, conflict: false };
     }
@@ -681,7 +712,9 @@ export async function updateMealMark(
 
   try {
     const { error } = await withTimeout(query, "updateMealMark");
-    return { error: error ? describeFailure(error, "updateMealMark") : null };
+    if (error) return { error: describeFailure(error, "updateMealMark") };
+    forgetReads();
+    return { error: null };
   } catch (cause) {
     return { error: describeFailure(cause, "updateMealMark") };
   }
@@ -700,7 +733,9 @@ export async function deleteMealMark(
 
   try {
     const { error } = await withTimeout(query, "deleteMealMark");
-    return { error: error ? describeFailure(error, "deleteMealMark") : null };
+    if (error) return { error: describeFailure(error, "deleteMealMark") };
+    forgetReads();
+    return { error: null };
   } catch (cause) {
     return { error: describeFailure(cause, "deleteMealMark") };
   }

@@ -2,6 +2,7 @@ import type { Session } from "@supabase/supabase-js";
 import { forgetOnAccountChange, signOut } from "../auth";
 import { readDiary } from "../diaryRead";
 import { logEvent, replayStop } from "../events";
+import { deleteMealMark, markMeal, updateMealMark } from "../meals";
 import {
   cachedRead,
   forgetReads,
@@ -64,6 +65,7 @@ beforeEach(() => {
   answers = {
     pet_events: { data: [{ id: "e1" }], error: null },
     pet_treatments: { data: [{ id: "t1" }], error: null },
+    pet_meal_marks: { data: [{ id: "m1" }], error: null },
   };
   mockFrom.mockReset();
   mockFrom.mockImplementation((table: string) => builder(answers[table]));
@@ -87,6 +89,7 @@ describe("readDiary", () => {
         petId: "pet-1",
         events: [{ id: "e1" }],
         treatments: [{ id: "t1" }],
+        marks: [{ id: "m1" }],
         role: "owner",
       },
       error: null,
@@ -140,10 +143,17 @@ describe("readDiary", () => {
         "Algo ha ido mal por nuestro lado al leer el diario. Vuelve a intentarlo.",
     });
 
-    // With the diary read, the role's failure is the one that shows — and it
-    // names what it was doing, because this screen now enseña su frase.
+    // Then the meals', which has its own sentence…
     answers.pet_events = { data: [], error: null };
     answers.pet_treatments = { data: [], error: null };
+    answers.pet_meal_marks = { data: null, error: { message: "boom" } };
+    expect((await readDiary("pet-1")).error).toBe(
+      "Algo ha ido mal por nuestro lado al leer las tomas. Vuelve a intentarlo.",
+    );
+    answers.pet_meal_marks = { data: [], error: null };
+
+    // With the diary read, the role's failure is the one that shows — and it
+    // names what it was doing, because this screen now enseña su frase.
     expect((await readDiary("pet-1")).error).toBe(
       "Algo ha ido mal por nuestro lado al comprobar tu acceso. Vuelve a intentarlo.",
     );
@@ -225,6 +235,49 @@ describe("readDiary", () => {
     const before = eventReads();
     await readDiary("pet-1");
     expect(eventReads()).toBe(before);
+  });
+});
+
+describe("a meal answered from this phone", () => {
+  const cena = {
+    slot: 2,
+    name: "Cena",
+    at: null,
+    ration: null,
+    kind: null,
+    mark: null,
+  };
+  const writes: [string, () => Promise<{ error: string | null }>][] = [
+    ["marking", () => markMeal("pet-1", "2026-12-21", cena, "eaten", null)],
+    ["correcting", () => updateMealMark("m1", "pet-1", "partial", null)],
+    ["taking back", () => deleteMealMark("m1", "pet-1")],
+  ];
+
+  it.each(writes)("forgets the read after %s it", async (_name, write) => {
+    await readDiary("pet-1");
+    answers.pet_meal_marks = { data: null, error: null };
+    expect((await write()).error).toBeNull();
+    expect(cachedRead("pet-1")).toBeNull();
+  });
+
+  it.each(writes)("keeps the read when %s it fails", async (_name, write) => {
+    await readDiary("pet-1");
+    answers.pet_meal_marks = { data: null, error: { message: "boom" } };
+    expect((await write()).error).toBeTruthy();
+    expect(cachedRead("pet-1")).not.toBeNull();
+  });
+
+  it("forgets the read on a conflict: the other phone answered first", async () => {
+    await readDiary("pet-1");
+    answers.pet_meal_marks = {
+      data: null,
+      error: { code: "23505", message: "duplicate key value" },
+    };
+    expect(await markMeal("pet-1", "2026-12-21", cena, "eaten", null)).toEqual({
+      error: null,
+      conflict: true,
+    });
+    expect(cachedRead("pet-1")).toBeNull();
   });
 });
 

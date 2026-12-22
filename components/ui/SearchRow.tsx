@@ -4,6 +4,7 @@ import { formatDuration } from "../../lib/duration";
 import { EVENT_KIND_LABELS, type EventKind } from "../../lib/events";
 import type { SearchHit } from "../../lib/search";
 import { useSettings } from "../../lib/settings";
+import { fold } from "../../lib/text";
 import { treatmentLabel } from "../../lib/treatments";
 import { EVENT_ICONS } from "./eventIcons";
 import { Highlighted } from "./Highlighted";
@@ -24,6 +25,9 @@ const DATE_COLUMN = 36;
  *
  * **A treatment carries its kind's glyph in amber and no time**: it is a
  * date, `administered_on`, and it is read here, never written.
+ *
+ * **A meal of the plan carries the glyph of any meal.** The diary draws its
+ * diet, which the plan knows and the mark did not copy.
  */
 export function SearchRow({
   hit,
@@ -54,9 +58,12 @@ export function SearchRow({
       ? formatDuration(hit.durationMinutes, settings.durationFormat)
       : "";
 
-  // An entry with nothing written in «what» is titled by its kind's word, and
-  // saying both read «Paseo, Paseo, el 21 de diciembre…».
-  const name = hit.title === kindWord ? kindWord : `${hit.title}, ${kindWord}`;
+  // A title that already says its kind says it once: an entry with nothing
+  // written in «what» read «Paseo, Paseo, el 21 de diciembre…», and a meal of
+  // the plan can be called «Comida».
+  const name = fold(hit.title).includes(fold(kindWord))
+    ? hit.title
+    : `${hit.title}, ${kindWord}`;
 
   return (
     <Pressable

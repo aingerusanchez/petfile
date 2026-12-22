@@ -119,6 +119,7 @@ export const FAILURE_ACTIONS: Record<string, string> = {
   mealPlansFor: "leer la dieta",
   saveMealPlan: "guardar la dieta",
   mealMarksFor: "leer las tomas",
+  allMealMarksFor: "leer las tomas",
   markMeal: "guardar la toma",
   updateMealMark: "guardar la toma",
   deleteMealMark: "desmarcar la toma",

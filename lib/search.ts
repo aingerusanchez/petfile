@@ -1,6 +1,9 @@
 import { EVENT_KIND_LABELS, dayKey, eventDetail } from "./events";
 import type { EventKind, PetEventRow } from "./events";
 import { parseBlocks } from "./markdown";
+import { MEAL_STATUS_LABELS } from "./meals";
+import type { MealMarkRow, MealStatus } from "./meals";
+import type { DiaryRead } from "./searchCache";
 import { STOOL_SCALE, readStools } from "./stools";
 import { describeTreatment, treatmentLabel } from "./treatments";
 import type { PetTreatmentRow, TreatmentKind } from "./treatments";
@@ -10,11 +13,11 @@ export type SearchKind = EventKind | "treatment";
 export type SearchQuery = { text: string; kind: SearchKind | null };
 
 export type SearchHit = {
-  key: string; // `event:${id}` o `treatment:${id}`
+  key: string; // `event:${id}`, `treatment:${id}` o `mark:${id}`
   kind: SearchKind;
   treatmentKind: TreatmentKind | null;
   day: string; // AAAA-MM-DD local
-  at: string | null; // occurred_at; null en tratamientos
+  at: string | null; // occurred_at; null en tratamientos y tomas
   title: string;
   titleMatches: Range[];
   reason: { text: string; matches: Range[] } | null;
@@ -176,14 +179,59 @@ function treatmentHit(row: PetTreatmentRow, terms: string[]): SearchHit | null {
 }
 
 /**
- * Every entry and treatment that holds all the words typed, newest day first.
+ * An answered meal, found by its name, its ration, its note and «Comida».
+ *
+ * **The title says when it was not eaten**, as the diary's row does (`tomaLine`):
+ * a list that answers «cuándo comió X» must not count a full bowl left there.
+ * The ration explains the row unless the note is what matched: it is what
+ * tells one diet from the next.
+ */
+function markHit(mark: MealMarkRow, terms: string[]): SearchHit | null {
+  const title =
+    mark.status === "eaten"
+      ? mark.slot_name
+      : `${mark.slot_name} (${MEAL_STATUS_LABELS[mark.status as MealStatus].toLowerCase()})`;
+  const ration = mark.ration ?? "";
+  const note = mark.note ? plainNote(mark.note) : "";
+
+  if (
+    !matchesAll([title, ration, note, EVENT_KIND_LABELS.meal].join("\n"), terms)
+  )
+    return null;
+
+  const noteHit = findMatches(note, terms);
+  return {
+    key: `mark:${mark.id}`,
+    kind: "meal",
+    treatmentKind: null,
+    day: mark.day,
+    at: null,
+    title,
+    titleMatches: findMatches(title, terms),
+    reason:
+      ration && noteHit.length === 0
+        ? noteSnippet(ration, findMatches(ration, terms))
+        : noteReason(mark.note, terms),
+    durationMinutes: null,
+  };
+}
+
+/**
+ * Every entry, treatment and answered meal that holds all the words typed,
+ * newest day first.
  *
  * **«Todos» with nothing typed lists nothing**: the whole diary is not a
  * search result. A kind chip with nothing typed lists everything of that kind.
+ *
+ * **Within a day: treatments, meals, then the timed entries**, latest first.
+ * Neither of the first two has an hour; a meal's place in the plan orders it.
  */
 export function searchDiary(
-  events: PetEventRow[],
-  treatments: PetTreatmentRow[],
+  {
+    events,
+    treatments,
+    marks,
+  }: Pick<DiaryRead, "events" | "treatments" | "marks">,
   query: SearchQuery,
 ): SearchHit[] {
   const terms = searchTerms(query.text);
@@ -195,6 +243,12 @@ export function searchDiary(
   const fromTreatments = wantTreatments
     ? treatments.flatMap((row) => treatmentHit(row, terms) ?? [])
     : [];
+  const fromMarks =
+    query.kind === null || query.kind === "meal"
+      ? [...marks]
+          .sort((a, b) => b.slot - a.slot)
+          .flatMap((mark) => markHit(mark, terms) ?? [])
+      : [];
   const fromEvents = wantEvents
     ? events
         .filter((event) => query.kind === null || event.kind === query.kind)
@@ -203,14 +257,16 @@ export function searchDiary(
 
   const byDay = new Map<
     string,
-    { treatments: SearchHit[]; events: SearchHit[] }
+    { untimed: SearchHit[]; events: SearchHit[] }
   >();
   const slot = (day: string) => {
     let entry = byDay.get(day);
-    if (!entry) byDay.set(day, (entry = { treatments: [], events: [] }));
+    if (!entry) byDay.set(day, (entry = { untimed: [], events: [] }));
     return entry;
   };
-  fromTreatments.forEach((hit) => slot(hit.day).treatments.push(hit));
+  [...fromTreatments, ...fromMarks].forEach((hit) =>
+    slot(hit.day).untimed.push(hit),
+  );
   fromEvents.forEach((hit) => slot(hit.day).events.push(hit));
 
   return [...byDay.keys()]
@@ -220,7 +276,7 @@ export function searchDiary(
       const events = [...entry.events].sort((a, b) =>
         (a.at ?? "") < (b.at ?? "") ? 1 : -1,
       );
-      return [...entry.treatments, ...events];
+      return [...entry.untimed, ...events];
     });
 }
 

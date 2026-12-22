@@ -1,4 +1,5 @@
 import type { PetEventRow } from "../events";
+import type { MealMarkRow } from "../meals";
 import {
   groupByYear,
   noteSnippet,
@@ -47,6 +48,33 @@ const treatment = (
   ...extra,
 });
 
+const mark = (
+  id: string,
+  day: string,
+  extra: Partial<MealMarkRow> = {},
+): MealMarkRow => ({
+  id,
+  pet_id: "p",
+  day,
+  slot: 2,
+  status: "eaten",
+  slot_name: "Cena",
+  ration: "200 g Food for Joe + 70 g Select Picart",
+  note: null,
+  created_at: day,
+  created_by: null,
+  ...extra,
+});
+
+type Searched = Parameters<typeof searchDiary>[0];
+/** A read with only what the test is about in it. */
+const read = (parts: Partial<Searched>): Searched => ({
+  events: [],
+  treatments: [],
+  marks: [],
+  ...parts,
+});
+
 const q = (text: string, kind: SearchHit["kind"] | null = null) => ({
   text,
   kind,
@@ -60,7 +88,9 @@ describe("searchDiary", () => {
         details: { what: "Vómito" },
       }),
     ];
-    expect(keys(searchDiary(events, [], q("VOMITO")))).toEqual(["event:a"]);
+    expect(keys(searchDiary(read({ events }), q("VOMITO")))).toEqual([
+      "event:a",
+    ]);
   });
 
   it("finds a fragment inside a word", () => {
@@ -69,7 +99,7 @@ describe("searchDiary", () => {
         details: { what: "Picart" },
       }),
     ];
-    expect(keys(searchDiary(events, [], q("pic")))).toEqual(["event:a"]);
+    expect(keys(searchDiary(read({ events }), q("pic")))).toEqual(["event:a"]);
   });
 
   it("needs every word, in any field", () => {
@@ -82,7 +112,9 @@ describe("searchDiary", () => {
         details: { what: "Pavo" },
       }),
     ];
-    expect(keys(searchDiary(events, [], q("ffj pavo")))).toEqual(["event:a"]);
+    expect(keys(searchDiary(read({ events }), q("ffj pavo")))).toEqual([
+      "event:a",
+    ]);
   });
 
   it("finds walks by their stools", () => {
@@ -97,7 +129,7 @@ describe("searchDiary", () => {
         details: { what: "Diarrea" },
       }),
     ];
-    expect(keys(searchDiary(events, [], q("diarrea")))).toEqual([
+    expect(keys(searchDiary(read({ events }), q("diarrea")))).toEqual([
       "event:i",
       "event:w",
     ]);
@@ -108,7 +140,9 @@ describe("searchDiary", () => {
       event("w", "walk", "2026-03-10T12:00:00Z"),
       event("m", "meal", "2026-03-10T13:00:00Z"),
     ];
-    expect(keys(searchDiary(events, [], q("paseo")))).toEqual(["event:w"]);
+    expect(keys(searchDiary(read({ events }), q("paseo")))).toEqual([
+      "event:w",
+    ]);
   });
 
   it("lists a whole kind with no text", () => {
@@ -116,8 +150,10 @@ describe("searchDiary", () => {
       event("w", "walk", "2026-03-10T12:00:00Z"),
       event("m", "meal", "2026-03-10T13:00:00Z"),
     ];
-    expect(keys(searchDiary(events, [], q("", "walk")))).toEqual(["event:w"]);
-    const hit = searchDiary(events, [], q("", "walk"))[0];
+    expect(keys(searchDiary(read({ events }), q("", "walk")))).toEqual([
+      "event:w",
+    ]);
+    const hit = searchDiary(read({ events }), q("", "walk"))[0];
     expect(hit.titleMatches).toEqual([]);
     expect(hit.reason).toBeNull();
   });
@@ -125,14 +161,23 @@ describe("searchDiary", () => {
   it("lists nothing for Todos with no text", () => {
     const events = [event("w", "walk", "2026-03-10T12:00:00Z")];
     expect(
-      searchDiary(events, [treatment("t", "vaccine", "2026-03-10")], q("")),
+      searchDiary(
+        read({
+          events,
+          treatments: [treatment("t", "vaccine", "2026-03-10")],
+          marks: [mark("m", "2026-03-10")],
+        }),
+        q(""),
+      ),
     ).toEqual([]);
   });
 
   it("treats blank text as no text", () => {
     const events = [event("w", "walk", "2026-03-10T12:00:00Z")];
-    expect(searchDiary(events, [], q("   "))).toEqual([]);
-    expect(keys(searchDiary(events, [], q("  ", "walk")))).toEqual(["event:w"]);
+    expect(searchDiary(read({ events }), q("   "))).toEqual([]);
+    expect(keys(searchDiary(read({ events }), q("  ", "walk")))).toEqual([
+      "event:w",
+    ]);
   });
 
   it("finds treatments by name, note and kind", () => {
@@ -141,15 +186,19 @@ describe("searchDiary", () => {
       treatment("b", "deworming", "2026-03-11", { note: "Con la comida" }),
       treatment("c", "antiparasitic", "2026-03-12"),
     ];
-    expect(keys(searchDiary([], rows, q("rabia")))).toEqual(["treatment:a"]);
-    expect(keys(searchDiary([], rows, q("comida")))).toEqual(["treatment:b"]);
-    expect(keys(searchDiary([], rows, q("vacuna")))).toEqual(["treatment:a"]);
-    expect(keys(searchDiary([], rows, q("", "treatment")))).toEqual([
-      "treatment:c",
-      "treatment:b",
+    expect(keys(searchDiary(read({ treatments: rows }), q("rabia")))).toEqual([
       "treatment:a",
     ]);
-    const hit = searchDiary([], rows, q("rabia"))[0];
+    expect(keys(searchDiary(read({ treatments: rows }), q("comida")))).toEqual([
+      "treatment:b",
+    ]);
+    expect(keys(searchDiary(read({ treatments: rows }), q("vacuna")))).toEqual([
+      "treatment:a",
+    ]);
+    expect(
+      keys(searchDiary(read({ treatments: rows }), q("", "treatment"))),
+    ).toEqual(["treatment:c", "treatment:b", "treatment:a"]);
+    const hit = searchDiary(read({ treatments: rows }), q("rabia"))[0];
     expect(hit).toMatchObject({
       kind: "treatment",
       treatmentKind: "vaccine",
@@ -169,10 +218,112 @@ describe("searchDiary", () => {
       event("late", "meal", "2026-03-10T14:00:00Z", { note: "x" }),
     ];
     const rows = [treatment("t", "vaccine", key, { note: "x" })];
-    expect(keys(searchDiary(events, rows, q("x")))).toEqual([
+    expect(
+      keys(searchDiary(read({ events, treatments: rows }), q("x"))),
+    ).toEqual(["treatment:t", "event:late", "event:early"]);
+  });
+
+  it("puts a day's meals after its treatments and before its timed entries", () => {
+    // Noon UTC is the same local day in every zone the suite runs in.
+    const events = [
+      event("early", "meal", "2026-03-10T11:00:00Z", { note: "x" }),
+      event("late", "meal", "2026-03-10T13:00:00Z", { note: "x" }),
+    ];
+    const treatments = [treatment("t", "vaccine", "2026-03-10", { note: "x" })];
+    const marks = [
+      mark("breakfast", "2026-03-10", { slot: 1, note: "x" }),
+      mark("dinner", "2026-03-10", { slot: 2, note: "x" }),
+      mark("next", "2026-03-11", { slot: 1, note: "x" }),
+    ];
+    expect(
+      keys(searchDiary(read({ events, treatments, marks }), q("x"))),
+    ).toEqual([
+      "mark:next",
       "treatment:t",
+      "mark:dinner",
+      "mark:breakfast",
       "event:late",
       "event:early",
+    ]);
+  });
+
+  it("finds an answered meal by its ration", () => {
+    const marks = [
+      mark("a", "2026-03-10"),
+      mark("b", "2026-03-11", { ration: "140 g SP salmón" }),
+    ];
+    const hits = searchDiary(read({ marks }), q("joe"));
+    expect(hits).toEqual([
+      {
+        key: "mark:a",
+        kind: "meal",
+        treatmentKind: null,
+        day: "2026-03-10",
+        at: null,
+        title: "Cena",
+        titleMatches: [],
+        reason: {
+          text: "200 g Food for Joe + 70 g Select Picart",
+          matches: [{ start: 15, end: 18 }],
+        },
+        durationMinutes: null,
+      },
+    ]);
+  });
+
+  it("shows a long ration from where it matches", () => {
+    // The row draws two lines: a name past them would be highlighted unseen.
+    const ration = `200 g ${"Guiso ".repeat(9)}+ 70 g ${"Pienso ".repeat(7)}Picart`;
+    const [hit] = searchDiary(
+      read({ marks: [mark("a", "2026-03-10", { ration })] }),
+      q("picart"),
+    );
+    const { text, matches } = hit.reason!;
+    expect(text.startsWith("…")).toBe(true);
+    expect(text.slice(matches[0].start, matches[0].end)).toBe("Picart");
+  });
+
+  it("says a skipped meal was not eaten", () => {
+    const marks = [
+      mark("no", "2026-03-10", { status: "skipped", note: "Ha **vomitado**" }),
+      mark("poco", "2026-03-11", { status: "partial" }),
+      mark("si", "2026-03-12"),
+    ];
+    const [hit, ...others] = searchDiary(read({ marks }), q("no ha comido"));
+    expect(others).toEqual([]);
+    expect(hit.title).toBe("Cena (no ha comido)");
+    expect(hit.titleMatches).toEqual([
+      { start: 6, end: 8 },
+      { start: 9, end: 11 },
+      { start: 12, end: 18 },
+    ]);
+
+    expect(searchDiary(read({ marks }), q("poco"))[0].title).toBe(
+      "Cena (ha comido poco)",
+    );
+    // Its note, as the reader sees it, when that is what matched.
+    expect(searchDiary(read({ marks }), q("vomitado"))[0].reason).toEqual({
+      text: "Ha vomitado",
+      matches: [{ start: 3, end: 11 }],
+    });
+  });
+
+  it("lists answered meals under Comida, with the loose ones", () => {
+    const events = [
+      event("m", "meal", "2026-03-10T12:00:00Z"),
+      event("w", "walk", "2026-03-10T13:00:00Z"),
+    ];
+    // Nothing in the bowl to show: the start of its note says it instead.
+    const marks = [mark("a", "2026-03-10", { ration: null, note: "Con agua" })];
+    const hits = searchDiary(read({ events, marks }), q("", "meal"));
+    expect(keys(hits)).toEqual(["mark:a", "event:m"]);
+    expect(hits[0].reason).toEqual({ text: "Con agua", matches: [] });
+    expect(keys(searchDiary(read({ events, marks }), q("comida")))).toEqual([
+      "mark:a",
+      "event:m",
+    ]);
+    expect(keys(searchDiary(read({ events, marks }), q("", "walk")))).toEqual([
+      "event:w",
     ]);
   });
 
@@ -183,7 +334,7 @@ describe("searchDiary", () => {
         duration_minutes: 25,
       }),
     ];
-    const [hit] = searchDiary(events, [], q("blanda"));
+    const [hit] = searchDiary(read({ events }), q("blanda"));
     expect(hit.reason?.text).toBe("Perfecta · Blanda");
     expect(hit.reason?.matches).toEqual([{ start: 11, end: 17 }]);
     expect(hit.durationMinutes).toBe(25);
@@ -195,13 +346,13 @@ describe("searchDiary", () => {
         note: "## Pauta\n\nDale **pollo cocido** con `arroz`",
       }),
     ];
-    const [hit] = searchDiary(events, [], q("pollo cocido"));
+    const [hit] = searchDiary(read({ events }), q("pollo cocido"));
     expect(hit.reason?.text).toBe("Pauta Dale pollo cocido con arroz");
     expect(hit.reason?.matches).toEqual([
       { start: 11, end: 16 },
       { start: 17, end: 23 },
     ]);
-    expect(searchDiary(events, [], q("**"))).toEqual([]);
+    expect(searchDiary(read({ events }), q("**"))).toEqual([]);
   });
 });
 
