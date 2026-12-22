@@ -50,11 +50,14 @@ const mark = (over: Partial<MealMarkRow> = {}): MealMarkRow => ({
   ...over,
 });
 
-/** An entry at a local hour of 21-12-2026, which is all `mergeLog` reads. */
+/** An ordinary entry, no dose, at a local hour of 21-12-2026. */
 const entry = (id: string, hour: number, minute = 0): PetEventRow =>
   ({
     id,
     occurred_at: new Date(2026, 11, 21, hour, minute).toISOString(),
+    medicine_id: null,
+    dose_slot: null,
+    dose_day: null,
   }) as PetEventRow;
 
 describe("planOn", () => {

@@ -257,6 +257,8 @@ export async function seedE2EEvents(
     durationMinutes?: number | null;
     note?: string | null;
     what?: string | null;
+    /** The dose of a course this entry answers. Needs `0019`. */
+    dose?: { medicineId: string; slot: number; day: string };
   }[],
 ): Promise<string[]> {
   requireTestAccount("seed events");
@@ -272,6 +274,15 @@ export async function seedE2EEvents(
         duration_minutes: row.durationMinutes ?? null,
         note: row.note ?? null,
         details: row.what ? { what: row.what } : {},
+        // Absent rather than null, so every spec that seeds no dose still
+        // runs on a database without `0019`.
+        ...(row.dose
+          ? {
+              medicine_id: row.dose.medicineId,
+              dose_slot: row.dose.slot,
+              dose_day: row.dose.day,
+            }
+          : {}),
       })),
     )
     .select("id");
@@ -380,6 +391,42 @@ export async function seedE2EIllnesses(
     )
     .select("id");
   if (error) throw new Error(`Failed to seed e2e illnesses: ${error.message}`);
+  return data.map((row) => row.id);
+}
+
+/**
+ * The course of an illness, written by the pet's opener. A null in `times` is
+ * the gap of a dose taken away. Returns their ids, in the order given.
+ */
+export async function seedE2EMedicines(
+  petId: string,
+  illnessId: string,
+  rows: {
+    name: string;
+    amount?: string | null;
+    times: (string | null)[];
+    startsOn: string;
+    endsOn?: string | null;
+  }[],
+): Promise<string[]> {
+  requireTestAccount("seed medicines");
+
+  const { client } = await signInE2EUser();
+  const { data, error } = await client
+    .from("pet_illness_medicines")
+    .insert(
+      rows.map((row) => ({
+        pet_id: petId,
+        illness_id: illnessId,
+        name: row.name,
+        amount: row.amount ?? null,
+        times: row.times,
+        starts_on: row.startsOn,
+        ends_on: row.endsOn ?? null,
+      })),
+    )
+    .select("id");
+  if (error) throw new Error(`Failed to seed e2e medicines: ${error.message}`);
   return data.map((row) => row.id);
 }
 
