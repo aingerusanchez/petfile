@@ -166,8 +166,10 @@ REGISTRO
   el check, y es el caso de casi todos los días. El tutor: «cuando todo está
   bajo normalidad, no hace falta dar explicaciones extra». Enseña el nombre y
   la ración. Solo lo que se sale de lo normal lleva palabras: «Ha comido
-  poco», «No ha comido», y la nota en el sitio de la ración si la hay («No ha
-  comido · ha vomitado»).
+  poco», «No ha comido», y la nota si la hay. La nota va **debajo de la
+  ración** desde la v0.40.2: antes ocupaba su sitio, y con los gramos
+  corregibles tapaba justo lo que se había cambiado. Solo «No ha comido» va
+  sin ración («No ha comido · ha vomitado»).
 - **Las tomas no llevan hora.** Su sitio en el día lo da la hora de la pauta.
   El tutor: si las dos se marcan por la noche después de cenar, la hora
   guardada sería «ambigua y confusa». La hora es para lo que sí la tiene, como

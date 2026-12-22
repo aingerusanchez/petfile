@@ -304,7 +304,7 @@ test("says «ha comido poco» with the ration, or with the note in its place", a
   await expect(page.getByTestId("home-toma-title-2")).toHaveText(
     "Cena (ha comido poco)",
   );
-  await expect(page.getByTestId("home-toma-says-2")).toHaveCount(0);
+  await expect(page.getByTestId("home-toma-says-2")).toHaveText(RATION_SHOWN);
   await expect(page.getByTestId("home-toma-row-2")).toContainText(
     "Dos bocados",
   );

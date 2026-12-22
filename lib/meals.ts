@@ -348,8 +348,9 @@ export function mergeLog(events: PetEventRow[], tomas: Toma[]): LogRow[] {
  * circle, which draws it as a question.
  *
  * `note` is the tutor's own text, kept apart because it renders its Markdown
- * like every other note in the diary. **It takes the ration's place**: a row
- * says one thing under its name.
+ * like every other note in the diary. **It goes under the ration and not in
+ * its place**: the grams can be corrected, and a note over them hid that they
+ * had been. Only «no ha comido» drops the ration, which would say it had.
  */
 export function tomaLine(
   toma: Toma,
@@ -378,7 +379,7 @@ export function tomaLine(
   return {
     state: markState(mark),
     unconfirmed: false,
-    ration: note ? null : readRation(ration).food,
+    ration: mark.status === "skipped" ? null : readRation(ration).food,
     note,
   };
 }

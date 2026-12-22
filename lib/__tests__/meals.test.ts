@@ -260,10 +260,10 @@ describe("the grams of one meal", () => {
     expect(line({ status: "partial" }).state).toBe(
       "ha comido poco, solo pienso",
     );
-    // A note takes the ration's place, and the state still says it.
     expect(line({ note: "Se acabó" })).toMatchObject({
       state: "solo pienso",
-      ration: null,
+      ration: "140 g SP salmón",
+      note: "Se acabó",
     });
   });
 });
@@ -320,11 +320,12 @@ describe("tomaLine", () => {
     });
   });
 
-  it("puts the note where the ration was", () => {
+  it("keeps the ration beside the note", () => {
+    // The grams can be corrected, and a note over them hid that they were.
     expect(tomaLine(marked({ note: "Hoy tocaba pollo" }), morning)).toEqual({
       state: null,
       unconfirmed: false,
-      ration: null,
+      ration: "200 g FfJ + 70 g SP salmón",
       note: "Hoy tocaba pollo",
     });
   });
