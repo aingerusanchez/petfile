@@ -18,6 +18,17 @@ Las versiones 0.3.0 y 0.4.x se anotan **en retrospectiva**: ese trabajo entró a
 `main` en un solo merge, antes de que este fichero existiera. De 0.5.0 en
 adelante cada entrada corresponde a lo que se construyó bajo ese número.
 
+## [v0.39.1] — 2026-12-22
+
+### Corregido
+
+- **Parar un paseo sin cobertura ya no pide que lo repitas.** La parada se
+  guardaba con su hora y se subía sola, pero el aviso decía «No hay conexión
+  para terminar el paseo. Inténtalo otra vez cuando vuelva», como si no hubiera
+  servido. Ahora dice «Paseo terminado. Se subirá cuando vuelva la conexión». Y
+  uno que no ha llegado al minuto dice que se borrará, que es lo que pasa con
+  él.
+
 ## [v0.39.0] — 2026-12-22
 
 ### Añadido
