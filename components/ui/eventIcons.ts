@@ -1,6 +1,7 @@
 import {
   Footprints,
   Pill,
+  Thermometer,
   TriangleAlert,
   UtensilsCrossed,
   type LucideIcon,
@@ -24,3 +25,6 @@ export const EVENT_ICONS: Record<
   medication: { icon: Pill, tone: colors.warning },
   incident: { icon: TriangleAlert, tone: colors.error },
 };
+
+/** An illness, red like the incident: both are out of the ordinary. */
+export const ILLNESS_ICON = { icon: Thermometer, tone: colors.error };

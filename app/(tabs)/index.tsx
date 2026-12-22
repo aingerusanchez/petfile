@@ -371,16 +371,15 @@ export default function Home() {
   /**
    * The day on screen, which another screen may have asked for.
    *
-   * **`?day=` exists so Salud can point at an illness.** The incidents are
-   * written here and read there, and a list of them that could not lead back
-   * to the day each one happened would be a list of dates you then have to go
-   * and find.
+   * **`?day=` exists so another screen can point at a day.** The search finds
+   * what happened, and a result that could not lead back to its day would be a
+   * date you then have to go and find.
    *
    * **Applied when it changes, not only at mount — measured on the device.**
    * Reading it in the `useState` initialiser looked right and did nothing at
-   * all: this screen is a tab, so it is already mounted when Salud pushes, the
-   * initialiser never runs again, and tapping an illness from December landed
-   * on today. This is React's own "adjust state when an input changes" shape —
+   * all: this screen is a tab, so it is already mounted when another one
+   * pushes, the initialiser never runs again, and tapping an entry from
+   * December landed on today. This is React's own "adjust state when an input changes" shape —
    * during render, against a remembered value — rather than an effect, which
    * is the derived-state mistake `react-hooks/set-state-in-effect` catches.
    *

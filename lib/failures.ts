@@ -95,7 +95,6 @@ export const FAILURE_ACTIONS: Record<string, string> = {
   deleteEvent: "borrar la entrada",
   eventsForDay: "leer el día",
   eventsForMonths: "leer el calendario",
-  incidentsFor: "leer los incidentes",
   allEventsFor: "leer el diario",
   petRole: "comprobar tu acceso",
   walkAuthorNames: "leer quién pasea",

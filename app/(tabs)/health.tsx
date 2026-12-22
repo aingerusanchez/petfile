@@ -8,6 +8,8 @@ import {
   ErrorNote,
   Fab,
   Group,
+  ILLNESS_ICON,
+  IllnessSheet,
   LoadingScreen,
   Markdown,
   Screen,
@@ -21,15 +23,10 @@ import {
   WeightSheet,
   WeightLine,
 } from "../../components/ui";
-import { MONTHS_ES, parseISO } from "../../lib/dates";
-import {
-  dayKey,
-  eventDetail,
-  incidentsFor,
-  type PetEventRow,
-} from "../../lib/events";
+import { formatSpokenDate } from "../../lib/dates";
+import { illnessesFor, type PetIllnessRow } from "../../lib/illnesses";
 import { useActivePet } from "../../lib/pet";
-import { getMyPet, type PetRow } from "../../lib/pets";
+import { getMyPet, myPetRole, type PetRow } from "../../lib/pets";
 import { readVet } from "../../lib/vets";
 import {
   dueStatus,
@@ -49,7 +46,8 @@ import {
 } from "../../lib/weights";
 
 /**
- * The file the app's name promises: what the animal weighs, and what he is due.
+ * The file the app's name promises: what the animal weighs, what he is due and
+ * what the vet said is wrong with him.
  *
  * **One scrolling screen with sections, not sub-navigation.** Two tutors and
  * one dog produce a handful of rows a year; splitting that into tabs would be
@@ -57,11 +55,10 @@ import {
  * the tab is opened with — *is there anything pending?* — before it answers
  * any other.
  *
- * **What is written here is written here; what happened today is the diary's.**
+ * **What happens to him is the diary's; what is decided about him is here.**
  * An incident is logged on the day it happened, on the day view, because that
- * is where the tutor already is. This screen owns the two kinds of fact the
- * app computes from: a weight, which becomes a line, and a treatment, which
- * becomes a date.
+ * is where the tutor already is. A weight, a treatment and an illness with its
+ * diagnosis are written on this screen.
  */
 /**
  * How many of the history the section shows before handing over to the screen.
@@ -72,9 +69,6 @@ import {
  */
 const HISTORY_PREVIEW = 5;
 
-/** The incidents of a pet whose rows have not arrived: one array every render. */
-const NO_EVENTS: PetEventRow[] = [];
-
 export default function Health() {
   const router = useRouter();
   const toast = useToast();
@@ -83,8 +77,8 @@ export default function Health() {
   const [pet, setPet] = useState<PetRow | null>(null);
   const [petError, setPetError] = useState<string | null>(null);
   /**
-   * The weights, the treatments and the incidents, **and the pet they are
-   * of**.
+   * The weights, the treatments, the illnesses and the reader's role, **and
+   * the pet they are of**.
    *
    * **One state with its owner in it, because the pet and its rows arrive in
    * two reads.** `pet` lands first and the rows a request later, so for the
@@ -107,7 +101,9 @@ export default function Health() {
     petId: string;
     weights: PetWeightRow[];
     treatments: PetTreatmentRow[];
-    incidents: PetEventRow[];
+    /** `null` when the read failed: nothing is claimed about them. */
+    illnesses: PetIllnessRow[] | null;
+    role: string | null;
     error: string | null;
   } | null>(null);
   const petId = pet?.id ?? null;
@@ -126,13 +122,17 @@ export default function Health() {
   const current = read && read.petId === petId ? read : null;
   const weights = current?.weights ?? null;
   const treatments = current?.treatments ?? null;
-  const incidents = current?.incidents ?? NO_EVENTS;
+  const illnesses = current?.illnesses ?? null;
+  // Only a role that is known to be refused hides anything: with it unread the
+  // controls show, and the database decides.
+  const canEdit = current?.role !== "sitter" && current?.role !== "relative";
   const dataError = current?.error ?? null;
   const [attempt, setAttempt] = useState(0);
   const [weighing, setWeighing] = useState<PetWeightRow | "new" | null>(null);
   const [treating, setTreating] = useState<PetTreatmentRow | "new" | null>(
     null,
   );
+  const [ailing, setAiling] = useState<PetIllnessRow | "new" | null>(null);
 
   /**
    * The treatment another screen asked to see.
@@ -176,6 +176,30 @@ export default function Health() {
       router.setParams({ treatment: undefined });
     }
   }, [askedFor, handled, router]);
+
+  /** `?illness=`, the same machine as `?treatment=` with its own memory. */
+  const { illness: askedIllness } = useLocalSearchParams<{
+    illness?: string;
+  }>();
+  const [handledIllness, setHandledIllness] = useState<string | undefined>(
+    undefined,
+  );
+
+  if (!askedIllness && handledIllness !== undefined) {
+    setHandledIllness(undefined);
+  } else if (askedIllness && askedIllness !== handledIllness && current) {
+    setHandledIllness(askedIllness);
+    const row = current.illnesses?.find(
+      (candidate) => candidate.id === askedIllness,
+    );
+    if (row) setAiling(row);
+  }
+
+  useEffect(() => {
+    if (askedIllness && askedIllness === handledIllness) {
+      router.setParams({ illness: undefined });
+    }
+  }, [askedIllness, handledIllness, router]);
 
   /**
    * Today, read once per mount.
@@ -242,17 +266,19 @@ export default function Health() {
     Promise.all([
       weightsFor(petId),
       treatmentsFor(petId),
-      incidentsFor(petId),
-    ]).then(([weighed, treated, incident]) => {
+      illnessesFor(petId),
+      myPetRole(petId),
+    ]).then(([weighed, treated, ill, membership]) => {
       if (cancelled) return;
       setRead({
         petId,
         weights: weighed.weights,
         treatments: treated.treatments,
-        incidents: incident.events,
-        // One message for both: a tutor who cannot reach the server cannot
+        illnesses: ill.error ? null : ill.illnesses,
+        role: membership.role,
+        // One message for all: a tutor who cannot reach the server cannot
         // reach it twice, and two identical lines read as two faults.
-        error: weighed.error ?? treated.error,
+        error: weighed.error ?? treated.error ?? ill.error ?? membership.error,
       });
     });
 
@@ -313,6 +339,17 @@ export default function Health() {
               icon: ShieldPlus,
               onPress: () => setTreating("new"),
             },
+            ...(canEdit
+              ? [
+                  {
+                    key: "illness",
+                    testID: "health-add-illness",
+                    label: "Enfermedad",
+                    icon: ILLNESS_ICON.icon,
+                    onPress: () => setAiling("new"),
+                  },
+                ]
+              : []),
           ]}
         />
       )}
@@ -347,6 +384,53 @@ export default function Health() {
         )}
       </Group>
 
+      {/* **Second, and whole.** It is the schedule somebody is following
+          tonight, and a household writes a handful of these in a dog's life.
+          A relative is shown none by the database, so the empty sentence
+          would be lying to them. */}
+      {illnesses && current?.role !== "relative" ? (
+        <Group title="ENFERMEDADES" testID="health-illnesses" className="mb-6">
+          {illnesses.length === 0 ? (
+            <Text className="mb-4 text-text-tertiary">
+              Aquí va lo que diga el veterinario: qué tiene y la pauta a seguir.
+            </Text>
+          ) : (
+            illnesses.map((row) => (
+              <Pressable
+                key={row.id}
+                testID={`health-illness-${row.id}`}
+                onPress={() => setAiling(row)}
+                accessibilityRole="button"
+                accessibilityLabel={`${row.title}, desde el ${formatSpokenDate(
+                  row.started_on,
+                )}. Leerla`}
+                className="flex-row items-start justify-between gap-3 py-3 active:opacity-70"
+              >
+                <View className="min-w-0 flex-1">
+                  <Text className="font-semibold text-text-primary">
+                    {row.title}
+                  </Text>
+                  {row.description ? (
+                    <View className="mt-0.5">
+                      <Markdown
+                        text={row.description}
+                        className="text-xs text-text-tertiary"
+                        compact
+                        // The whole schedule is one tap away, in its sheet.
+                        lines={3}
+                      />
+                    </View>
+                  ) : null}
+                </View>
+                <Text className="shrink-0 text-xs text-text-tertiary">
+                  {formatSpokenDate(row.started_on)}
+                </Text>
+              </Pressable>
+            ))
+          )}
+        </Group>
+      ) : null}
+
       <Group title="PESO" testID="health-weight" className="mb-6">
         {loading ? (
           <View className="gap-3 pb-4">
@@ -369,7 +453,7 @@ export default function Health() {
             testID="health-weight-latest"
             onPress={() => setWeighing(latest)}
             accessibilityRole="button"
-            accessibilityLabel={`${formatWeight(latest.grams)} el ${displayDate(
+            accessibilityLabel={`${formatWeight(latest.grams)} el ${formatSpokenDate(
               latest.measured_on,
             )}. Corregirlo`}
             className="mb-4 active:opacity-70"
@@ -381,12 +465,12 @@ export default function Health() {
               {change ? (
                 <Text className="text-text-tertiary">
                   {formatChange(change.grams)} desde el{" "}
-                  {displayDate(change.since)}
+                  {formatSpokenDate(change.since)}
                 </Text>
               ) : null}
             </View>
             <Text className="mt-1 text-xs text-text-muted">
-              {displayDate(latest.measured_on)}
+              {formatSpokenDate(latest.measured_on)}
             </Text>
             {/* A field somebody can write into and never read back is a trap.
                 The note belongs to the weight, so it appears with it. */}
@@ -451,7 +535,7 @@ export default function Health() {
                 accessibilityRole="button"
                 accessibilityLabel={`${treatmentLabel(
                   row.kind as TreatmentKind,
-                )}${row.name ? `, ${row.name}` : ""}, el ${displayDate(
+                )}${row.name ? `, ${row.name}` : ""}, el ${formatSpokenDate(
                   row.administered_on,
                 )}. Editarlo`}
                 className="flex-row items-start justify-between gap-3 py-3 active:opacity-70"
@@ -488,7 +572,7 @@ export default function Health() {
                   ) : null}
                 </View>
                 <Text className="shrink-0 text-xs text-text-tertiary">
-                  {displayDate(row.administered_on)}
+                  {formatSpokenDate(row.administered_on)}
                 </Text>
               </Pressable>
             ))}
@@ -514,63 +598,6 @@ export default function Health() {
           </Text>
         )}
       </Group>
-
-      {/* **Read here, written in the diary.** An incident happens at a time on
-          a day and is logged where the tutor already is; but "¿cuándo fue lo
-          del oído?" is a health question, and walking a calendar backwards is
-          not an answer to it. Each one leads to its own day, which is where
-          the medication that went with it lives — four rows at 11:31 that are
-          really one episode, until the data model learns to say so. */}
-      {incidents.length > 0 ? (
-        <Group title="ENFERMEDADES" testID="health-incidents" className="mb-6">
-          {incidents.map((event) => (
-            <Pressable
-              key={event.id}
-              testID={`health-incident-${event.id}`}
-              onPress={() =>
-                router.push(`/?day=${dayKey(new Date(event.occurred_at))}`)
-              }
-              accessibilityRole="button"
-              accessibilityLabel={`${
-                eventDetail(event, "what") ?? "Incidencia"
-              }, el ${displayDate(
-                dayKey(new Date(event.occurred_at)),
-              )}. Ver ese día`}
-              className="flex-row items-start justify-between gap-3 py-3 active:opacity-70"
-            >
-              <View className="min-w-0 flex-1">
-                {/* **The name of the illness first, then whatever was written
-                    about it.** The note tends to hold the vet's protocol —
-                    three medicines and the hours between them — and a section
-                    that opened with that was answering "what was the
-                    treatment" to somebody asking "what did he have". The
-                    entry already carries the answer: "Qué ha pasado" is the
-                    incident's own field in the diary. */}
-                <Text className="font-semibold text-text-primary">
-                  {eventDetail(event, "what") ?? "Incidencia"}
-                </Text>
-                {event.note ? (
-                  <View className="mt-0.5">
-                    <Markdown
-                      text={event.note}
-                      className="text-xs text-text-tertiary"
-                      compact
-                      // Three, because the vet's whole protocol is a perfectly
-                      // good thing to write in a note and a bad thing to
-                      // render five lines of in a section that summarises. The
-                      // rest is one tap away, on the day it happened.
-                      lines={3}
-                    />
-                  </View>
-                ) : null}
-              </View>
-              <Text className="shrink-0 text-xs text-text-tertiary">
-                {displayDate(dayKey(new Date(event.occurred_at)))}
-              </Text>
-            </Pressable>
-          ))}
-        </Group>
-      ) : null}
 
       {/* **Both clinics in one card, behind a selector.** They are a
           property of the animal rather than a record that accumulates, so
@@ -620,28 +647,29 @@ export default function Health() {
           onFailed={(message) => toast.show({ variant: "error", message })}
         />
       ) : null}
+
+      {ailing ? (
+        <IllnessSheet
+          key={ailing === "new" ? "new" : ailing.id}
+          petId={pet.id}
+          today={today}
+          existing={ailing === "new" ? null : ailing}
+          canEdit={canEdit}
+          onClose={() => setAiling(null)}
+          onChanged={(message) => {
+            toast.show({ variant: "success", message });
+            reload();
+          }}
+          onDeleted={(message) => {
+            setAiling(null);
+            toast.show({ variant: "success", message });
+            reload();
+          }}
+          onFailed={(message) => toast.show({ variant: "error", message })}
+        />
+      ) : null}
     </Screen>
   );
-}
-
-/**
- * "4 de septiembre", and "4 de septiembre de 2025" when it is another year.
- *
- * The words rather than `DD/MM/AAAA`, which is the form the app *collects*
- * dates in because a number pad is what a keyboard offers. Read back, a
- * vaccine given "el 12 de junio" is a memory and "12/06/2026" is a receipt —
- * and the year is the half that matters here, so it appears exactly when it
- * is not the obvious one.
- */
-function displayDate(iso: string): string {
-  const parts = parseISO(iso);
-  if (!parts) return iso;
-  // Lowercase, the way Spanish writes a month inside a sentence — and the
-  // way the day view already writes it two tabs away.
-  const month = MONTHS_ES[parts.month - 1].toLowerCase();
-  const year =
-    parts.year === new Date().getFullYear() ? "" : ` de ${parts.year}`;
-  return `${parts.day} de ${month}${year}`;
 }
 
 /**
@@ -672,7 +700,7 @@ function DueRow({ row, today }: { row: PetTreatmentRow; today: Date }) {
       </Text>
       <Text className={`shrink-0 text-xs ${tone}`}>
         {status === "overdue" ? "Venció el " : ""}
-        {displayDate(row.next_due_on ?? "")}
+        {formatSpokenDate(row.next_due_on ?? "")}
       </Text>
     </View>
   );

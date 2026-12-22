@@ -8,6 +8,7 @@ import {
   formatGap,
   formatDayHeadline,
   formatDisplayDate,
+  formatSpokenDate,
   parseISO,
   parseTypedDate,
   toApproximateISO,
@@ -326,5 +327,15 @@ describe("la fecha de columna sin año, y el lapso", () => {
     expect(formatGap(13)).toBe("13 d");
     expect(formatGap(50)).toBe("50 d");
     expect(formatGap(400)).toBe("13 meses");
+  });
+});
+
+describe("formatSpokenDate", () => {
+  it("names the year only when it is not this one", () => {
+    const year = new Date().getFullYear();
+    expect(formatSpokenDate(`${year}-09-04`)).toBe("4 de septiembre");
+    expect(formatSpokenDate(`${year - 1}-09-04`)).toBe(
+      `4 de septiembre de ${year - 1}`,
+    );
   });
 });

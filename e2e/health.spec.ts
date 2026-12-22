@@ -1,8 +1,14 @@
 import { expect, test, type Page } from "@playwright/test";
-import { resetE2EPets, seedE2EPet, seedSession } from "./auth";
+import {
+  resetE2EPets,
+  seedE2EEvents,
+  seedE2EIllnesses,
+  seedE2EPet,
+  seedSession,
+} from "./auth";
 
 /**
- * The health tab: the weight line and the treatment schedule.
+ * The health tab: the weight line, the treatment schedule and the illnesses.
  *
  * **Every date here is derived from a "now" the test owns.** The day view's
  * specs hard-coded working-day times and failed before nine in the morning for
@@ -27,14 +33,22 @@ async function addHealth(page: Page, what: "weight" | "treatment") {
   await page.getByTestId(`health-add-${what}`).click();
 }
 
+const iso = (day: Date) =>
+  `${day.getFullYear()}-${pad(day.getMonth() + 1)}-${pad(day.getDate())}`;
+
+const EMPTY_ILLNESSES =
+  "Aquí va lo que diga el veterinario: qué tiene y la pauta a seguir.";
+
 async function openHealth(page: Page) {
   await page.goto("/health");
   await expect(page.getByTestId("health-title")).toBeVisible();
 }
 
+let petId: string;
+
 test.beforeEach(async ({ page }) => {
   await resetE2EPets();
-  await seedE2EPet();
+  petId = await seedE2EPet();
   await seedSession(page);
 });
 
@@ -421,35 +435,214 @@ test("will not save a clinic nobody changed", async ({ page }) => {
   );
 });
 
-test("reads the illnesses back, and each one leads to its day", async ({
+test("reads the illnesses back, newest first, under what is pending", async ({
   page,
 }) => {
+  const [older, newer] = await seedE2EIllnesses(petId, [
+    { startedOn: iso(addDays(new Date(), -40)), title: "Otitis" },
+    {
+      startedOn: iso(addDays(new Date(), -2)),
+      title: "Giardias",
+      description: "**Flora** un sobre al día",
+    },
+  ]);
   await openHealth(page);
 
-  // Written where it happened — the day view — and read here.
-  await expect(page.getByTestId("health-incidents")).toBeHidden();
+  const rows = page.getByTestId(/^health-illness-[0-9a-f]/);
+  await expect(rows).toHaveCount(2);
+  await expect(rows.nth(0)).toHaveAttribute(
+    "data-testid",
+    `health-illness-${newer}`,
+  );
+  await expect(rows.nth(1)).toHaveAttribute(
+    "data-testid",
+    `health-illness-${older}`,
+  );
+  await expect(rows.nth(0)).toContainText("Flora un sobre al día");
+  // The description renders its Markdown: the asterisks are emphasis.
+  await expect(rows.nth(0)).not.toContainText("**");
 
-  await page.goto("/");
-  await page.getByTestId("home-add").click();
-  await page.getByTestId("home-add-incident").click();
-  await page.getByTestId("entry-note").fill("**Diarrea** y vómitos");
-  await page.getByTestId("entry-save").click();
-  await expect(page.getByTestId("home-log")).toContainText("Diarrea");
+  const due = await page.getByTestId("health-due").boundingBox();
+  const section = await page.getByTestId("health-illnesses").boundingBox();
+  const weight = await page.getByTestId("health-weight").boundingBox();
+  expect(section!.y).toBeGreaterThan(due!.y);
+  expect(section!.y).toBeLessThan(weight!.y);
+});
 
-  await page.goto("/health");
-  await expect(page.getByTestId("health-incidents")).toContainText("Diarrea");
-  // The note renders its Markdown: the asterisks are emphasis, not text.
-  await expect(page.getByTestId("health-incidents")).not.toContainText("**");
+test("writes an illness and leaves it open to read", async ({ page }) => {
+  await openHealth(page);
+  await expect(page.getByTestId("health-illnesses")).toContainText(
+    EMPTY_ILLNESSES,
+  );
 
-  await page
-    .getByTestId(/^health-incident-[0-9a-f]/)
-    .first()
-    .click();
-  // The diary clears `?day=` once it has moved to it, so asking for the same
-  // day again is a change; what is left to see is the day itself.
-  await expect(page.getByTestId("home-title")).toHaveText("Hoy");
-  await expect(page).not.toHaveURL(/day=/);
-  await expect(page.getByTestId("home-log")).toContainText("Diarrea");
+  await page.getByTestId("health-add").click();
+  await page.getByTestId("health-add-illness").click();
+  await page.getByTestId("illness-description").fill("## Pauta\n\n1. Flora");
+
+  // The errors come out on the attempt, and name the field.
+  await page.getByTestId("illness-save").click();
+  await expect(page.getByTestId("illness-sheet")).toContainText("¿Qué tiene?");
+
+  await page.getByTestId("illness-title").fill("Vómitos y diarrea");
+  await page.getByTestId("illness-save").click();
+
+  // Still open, now to read: the schedule is what the tutor came for.
+  const sheet = page.getByTestId("illness-sheet");
+  await expect(page.getByTestId("illness-edit")).toBeVisible();
+  await expect(page.getByTestId("illness-title")).toHaveCount(0);
+  await expect(sheet).toContainText("Vómitos y diarrea");
+  await expect(sheet).toContainText("Desde el ");
+  await expect(sheet).toContainText("Flora");
+  await expect(sheet).not.toContainText("##");
+
+  // And «Editar» now corrects that row, with «Cancelar» going back to it.
+  await page.getByTestId("illness-edit").click();
+  await page.getByTestId("illness-title").fill("Otra cosa");
+  await page.getByRole("button", { name: "Cancelar" }).click();
+  await expect(sheet).toContainText("Vómitos y diarrea");
+  await expect(sheet).not.toContainText("Otra cosa");
+
+  await page.getByTestId("illness-close").click();
+  await expect(sheet).toBeHidden();
+  await expect(page.getByTestId("health-illnesses")).toContainText(
+    "Vómitos y diarrea",
+  );
+  await expect(page.getByTestId(/^health-illness-[0-9a-f]/)).toHaveCount(1);
+});
+
+test("opens a stored illness to read, and corrects it behind «Editar»", async ({
+  page,
+}) => {
+  const [id] = await seedE2EIllnesses(petId, [
+    { startedOn: iso(new Date()), title: "Otitiss" },
+  ]);
+  await openHealth(page);
+
+  await page.getByTestId(`health-illness-${id}`).click();
+  await expect(page.getByTestId("illness-sheet")).toContainText("Otitiss");
+  await expect(page.getByTestId("illness-title")).toHaveCount(0);
+
+  await page.getByTestId("illness-edit").click();
+  await expect(page.getByTestId("illness-save")).toHaveAttribute(
+    "aria-disabled",
+    "true",
+  );
+  await page.getByTestId("illness-title").fill("Otitis");
+  await page.getByTestId("illness-save").click();
+
+  await expect(page.getByTestId("illness-edit")).toBeVisible();
+  await page.getByTestId("illness-close").click();
+  await expect(page.getByTestId(`health-illness-${id}`)).toContainText(
+    "Otitis",
+  );
+  await expect(page.getByTestId("health-illnesses")).not.toContainText(
+    "Otitiss",
+  );
+});
+
+test("asks before deleting an illness", async ({ page }) => {
+  const [id] = await seedE2EIllnesses(petId, [
+    { startedOn: iso(new Date()), title: "Otitis" },
+  ]);
+  await openHealth(page);
+
+  await page.getByTestId(`health-illness-${id}`).click();
+  await page.getByTestId("illness-edit").click();
+  await page.getByTestId("illness-delete").click();
+  await expect(page.getByTestId("illness-sheet")).toContainText("¿La borro?");
+
+  await page.getByRole("button", { name: "No borrarla" }).click();
+  await expect(page.getByTestId("illness-delete-confirm")).toHaveCount(0);
+
+  await page.getByTestId("illness-delete").click();
+  await page.getByTestId("illness-delete-confirm").click();
+  await expect(page.getByTestId("illness-sheet")).toBeHidden();
+  await expect(page.getByTestId("health-illnesses")).toContainText(
+    EMPTY_ILLNESSES,
+  );
+});
+
+test("lists no incidents under ENFERMEDADES", async ({ page }) => {
+  // An accident happens to him and lives in the diary; an illness is decided.
+  await seedE2EEvents(petId, [
+    { kind: "incident", occurredAt: new Date(), what: "Diarrea" },
+  ]);
+  await openHealth(page);
+
+  const section = page.getByTestId("health-illnesses");
+  await expect(section).toContainText(EMPTY_ILLNESSES);
+  await expect(section).not.toContainText("Diarrea");
+});
+
+test("?illness= opens that one, once", async ({ page }) => {
+  const [, asked] = await seedE2EIllnesses(petId, [
+    { startedOn: iso(new Date()), title: "Otitis" },
+    { startedOn: iso(addDays(new Date(), -3)), title: "Giardias" },
+  ]);
+  await page.goto(`/health?illness=${asked}`);
+
+  // The one asked for, not the first of the list.
+  const sheet = page.getByTestId("illness-sheet");
+  await expect(sheet).toContainText("Giardias");
+  await expect(page).not.toHaveURL(/illness=/);
+
+  // Close it, leave, and come back: clearing the parameter is what keeps the
+  // sheet from reopening.
+  await page.getByTestId("illness-close").click();
+  await expect(sheet).toBeHidden();
+  await page.getByRole("tab", { name: /Diario/ }).click();
+  await expect(page.getByTestId("home-title")).toBeVisible();
+  await page.getByRole("tab", { name: /Salud/ }).click();
+  await expect(page.getByTestId("health-title")).toBeVisible();
+  await expect(sheet).toBeHidden();
+
+  // One deleted on the other phone opens nothing and is let go of too.
+  await page.goto("/health?illness=00000000-0000-0000-0000-000000000000");
+  await expect(page.getByTestId("health-illnesses")).toContainText("Otitis");
+  await expect(page).not.toHaveURL(/illness=/);
+  await expect(sheet).toBeHidden();
+});
+
+test("claims nothing about illnesses it could not read", async ({ page }) => {
+  await page.route("**/rest/v1/pet_illnesses*", (route) =>
+    route.fulfill({ status: 400, json: { message: "boom" } }),
+  );
+  await openHealth(page);
+
+  await expect(page.getByTestId("health-error")).toContainText(
+    "Algo ha ido mal por nuestro lado al leer las enfermedades.",
+  );
+  // The rest of the tab is read and drawn; only this section stays unsaid.
+  await expect(page.getByTestId("health-due")).toContainText("Nada pendiente");
+  await expect(page.getByTestId("health-illnesses")).toHaveCount(0);
+});
+
+test("offers a sitter nothing to write, and a relative no section", async ({
+  page,
+}) => {
+  const [id] = await seedE2EIllnesses(petId, [
+    { startedOn: iso(new Date()), title: "Otitis" },
+  ]);
+  // The database's refusals are `sharing-policies`' business; this is what the
+  // screen offers once it is told the role.
+  let role = "sitter";
+  await page.route("**/rest/v1/rpc/pet_role", (route) =>
+    route.fulfill({ json: role }),
+  );
+  await openHealth(page);
+
+  await page.getByTestId(`health-illness-${id}`).click();
+  await expect(page.getByTestId("illness-close")).toBeVisible();
+  await expect(page.getByTestId("illness-edit")).toHaveCount(0);
+  await page.getByTestId("illness-close").click();
+  await page.getByTestId("health-add").click();
+  await expect(page.getByTestId("health-add-weight")).toBeVisible();
+  await expect(page.getByTestId("health-add-illness")).toHaveCount(0);
+
+  role = "relative";
+  await openHealth(page);
+  await expect(page.getByTestId("health-due")).toContainText("Nada pendiente");
+  await expect(page.getByTestId("health-illnesses")).toHaveCount(0);
 });
 
 test("takes a date typed into the field, and keeps the calendar behind its icon", async ({
