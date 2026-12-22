@@ -1,6 +1,9 @@
 import { useState } from "react";
 import { View } from "react-native";
+import { parseClock } from "../../lib/clock";
 import { formatSpokenDate } from "../../lib/dates";
+import { doseLabel, type Medicine } from "../../lib/doses";
+import { formatTimeOfDay } from "../../lib/events";
 import {
   deleteIllness,
   draftFromIllness,
@@ -11,17 +14,21 @@ import {
   type IllnessDraft,
   type PetIllnessRow,
 } from "../../lib/illnesses";
+import { useSettings, type TimeFormat } from "../../lib/settings";
+import { dateKey } from "../../lib/treatments";
 import { Button } from "./Button";
 import { DateField } from "./DateField";
+import { FieldLabel } from "./FieldLabel";
 import { FormActions } from "./FormActions";
 import { Markdown } from "./Markdown";
 import { MarkdownHelp } from "./MarkdownHelp";
+import { MedicineForm } from "./MedicineForm";
 import { Sheet } from "./Sheet";
 import { Text } from "./Text";
 import { TextField } from "./TextField";
 
 /**
- * One illness: read, written and deleted in the same sheet.
+ * One illness and its course: read, written and deleted in the same sheet.
  *
  * **It opens to read**, unlike the treatment's. At nine in the evening the
  * gesture is following the vet's schedule, and a form would show it as raw
@@ -32,6 +39,7 @@ export function IllnessSheet({
   petId,
   today,
   existing,
+  medicines,
   canEdit,
   onClose,
   onChanged,
@@ -41,6 +49,11 @@ export function IllnessSheet({
   petId: string;
   today: Date;
   existing: PetIllnessRow | null;
+  /**
+   * Every course of the pet. Null while unread, `"failed"` when it could not
+   * be: neither is «no medicines».
+   */
+  medicines: Medicine[] | "failed" | null;
   canEdit: boolean;
   onClose: () => void;
   /** Saved: the sheet stays open, showing what was written. */
@@ -56,6 +69,32 @@ export function IllnessSheet({
   );
   const [errors, setErrors] = useState<ReturnType<typeof validateIllness>>({});
   const [confirmingDelete, setConfirmingDelete] = useState(false);
+  /** The course's form, which takes the sheet over while it is open. */
+  const [medicine, setMedicine] = useState<Medicine | "new" | null>(null);
+  const { settings } = useSettings();
+
+  const course = Array.isArray(medicines)
+    ? medicines.filter((one) => one.illnessId === shown?.id)
+    : null;
+
+  if (shown && medicine) {
+    return (
+      <Sheet onClose={onClose} testID="illness-sheet">
+        <MedicineForm
+          petId={petId}
+          illnessId={shown.id}
+          today={today}
+          existing={medicine === "new" ? null : medicine}
+          onDone={(message) => {
+            setMedicine(null);
+            onChanged(message);
+          }}
+          onCancel={() => setMedicine(null)}
+          onFailed={onFailed}
+        />
+      </Sheet>
+    );
+  }
 
   // No draft is the reading face, and only a stored row has one.
   if (shown && !draft) {
@@ -73,6 +112,50 @@ export function IllnessSheet({
         {shown.description ? (
           <View className="mb-5">
             <Markdown text={shown.description} />
+          </View>
+        ) : null}
+
+        {medicines === "failed" ? (
+          <Text className="mb-5 text-xs text-text-tertiary">
+            No se ha podido leer la pauta.
+          </Text>
+        ) : course && (course.length > 0 || canEdit) ? (
+          <View className="mb-5">
+            {course.length > 0 ? <FieldLabel>PAUTA</FieldLabel> : null}
+            {course.map((one) => (
+              <View
+                key={one.id}
+                testID={`illness-medicine-${one.id}`}
+                className="flex-row items-center justify-between gap-3"
+              >
+                <View className="min-w-0 flex-1 py-2">
+                  <Text className="font-semibold text-text-primary">
+                    {doseLabel(one)}
+                  </Text>
+                  <Text className="text-xs text-text-tertiary">
+                    {courseLine(one, today, settings.timeFormat)}
+                  </Text>
+                </View>
+                {canEdit ? (
+                  <Button
+                    variant="link"
+                    label="Editar"
+                    accessibilityLabel={`Editar ${one.name}`}
+                    onPress={() => setMedicine(one)}
+                  />
+                ) : null}
+              </View>
+            ))}
+            {canEdit ? (
+              <View className="items-start">
+                <Button
+                  testID="illness-medicine-add"
+                  variant="link"
+                  label="Añadir medicación"
+                  onPress={() => setMedicine("new")}
+                />
+              </View>
+            ) : null}
           </View>
         ) : null}
 
@@ -176,6 +259,12 @@ export function IllnessSheet({
 
       {shown ? (
         <View className="mt-6 border-t border-border-default pt-4">
+          {/* Said unless the course is known to be empty. */}
+          {confirmingDelete && course?.length !== 0 ? (
+            <Text className="mb-2 text-xs text-text-secondary">
+              Se borra también su pauta. Las tomas dadas se quedan en el diario.
+            </Text>
+          ) : null}
           {confirmingDelete ? (
             <View className="flex-row items-center justify-between">
               <Text className="text-text-secondary">¿La borro?</Text>
@@ -218,4 +307,23 @@ export function IllnessSheet({
       ) : null}
     </Sheet>
   );
+}
+
+/** A course's hours, in the order of the day, and how long it goes on. */
+function courseLine(
+  medicine: Medicine,
+  today: Date,
+  format: TimeFormat,
+): string {
+  const hours = medicine.times
+    .flatMap((time) => parseClock(time ?? "") ?? [])
+    .map(({ hour, minute }) => hour * 60 + minute)
+    // The stored positions stay as they are: this order is for reading.
+    .sort((a, b) => a - b)
+    .map((at) => formatTimeOfDay(new Date(2000, 0, 1, 0, at), format));
+  const { endsOn } = medicine;
+  const until = !endsOn
+    ? "sin fecha de fin"
+    : `${endsOn < dateKey(today) ? "terminó el" : "hasta el"} ${formatSpokenDate(endsOn)}`;
+  return `${hours.join(", ")} · ${until}`;
 }

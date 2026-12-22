@@ -1,4 +1,5 @@
 import type { PetEventRow } from "../events";
+import type { Medicine } from "../doses";
 import type { PetIllnessRow } from "../illnesses";
 import type { MealMarkRow } from "../meals";
 import {
@@ -68,6 +69,20 @@ const illness = (
   ...extra,
 });
 
+const medicine = (
+  illnessId: string,
+  name: string,
+  amount: string | null = null,
+): Medicine => ({
+  id: `${illnessId}-${name}`,
+  illnessId,
+  name,
+  amount,
+  times: ["10:00"],
+  startsOn: "2026-03-10",
+  endsOn: null,
+});
+
 const mark = (
   id: string,
   day: string,
@@ -92,6 +107,7 @@ const read = (parts: Partial<Searched>): Searched => ({
   events: [],
   treatments: [],
   illnesses: [],
+  medicines: [],
   marks: [],
   names: {},
   ...parts,
@@ -316,6 +332,40 @@ describe("searchDiary", () => {
       "illness:b",
       "illness:a",
     ]);
+  });
+
+  it("finds an illness by a medicine of its course", () => {
+    const illnesses = [
+      illness("a", "2026-03-10", { description: "Son giardias" }),
+      illness("b", "2026-03-11"),
+    ];
+    const medicines = [
+      medicine("a", "Flora", "1 sobre"),
+      medicine("a", "Panicur"),
+    ];
+    const parts = read({ illnesses, medicines });
+
+    // Only the course holds the word, so its line is what explains the row.
+    const hits = searchDiary(parts, q("flora"));
+    expect(keys(hits)).toEqual(["illness:a"]);
+    expect(hits[0].reason).toEqual({
+      text: "Flora · 1 sobre",
+      matches: [{ start: 0, end: 5 }],
+    });
+    // Both that matched are on the line, and words split between the title
+    // and the course still find it.
+    expect(searchDiary(parts, q("flora panicur"))[0].reason?.text).toBe(
+      "Flora · 1 sobre, Panicur",
+    );
+    expect(searchDiary(parts, q("otitis panicur"))[0].reason?.text).toBe(
+      "Panicur",
+    );
+    // What the title or the description finds by itself reads as before.
+    expect(searchDiary(parts, q("giardias"))[0].reason?.text).toBe(
+      "Son giardias",
+    );
+    // The amount is not a name.
+    expect(searchDiary(parts, q("sobre"))).toEqual([]);
   });
 
   it("the illness chip lists them all, and only them", () => {

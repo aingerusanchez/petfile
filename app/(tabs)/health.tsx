@@ -24,6 +24,7 @@ import {
   WeightLine,
 } from "../../components/ui";
 import { formatSpokenDate } from "../../lib/dates";
+import { medicinesFor, type Medicine } from "../../lib/doses";
 import { illnessesFor, type PetIllnessRow } from "../../lib/illnesses";
 import { useActivePet } from "../../lib/pet";
 import { getMyPet, myPetRole, type PetRow } from "../../lib/pets";
@@ -77,8 +78,8 @@ export default function Health() {
   const [pet, setPet] = useState<PetRow | null>(null);
   const [petError, setPetError] = useState<string | null>(null);
   /**
-   * The weights, the treatments, the illnesses and the reader's role, **and
-   * the pet they are of**.
+   * The weights, the treatments, the illnesses and their courses and the
+   * reader's role, **and the pet they are of**.
    *
    * **One state with its owner in it, because the pet and its rows arrive in
    * two reads.** `pet` lands first and the rows a request later, so for the
@@ -103,6 +104,8 @@ export default function Health() {
     treatments: PetTreatmentRow[];
     /** `null` when the read failed: nothing is claimed about them. */
     illnesses: PetIllnessRow[] | null;
+    /** `null` when the read failed, which is not «no medicines». */
+    medicines: Medicine[] | null;
     role: string | null;
     error: string | null;
     /** The `attempt` these rows answered. */
@@ -288,18 +291,25 @@ export default function Health() {
       weightsFor(petId),
       treatmentsFor(petId),
       illnessesFor(petId),
+      medicinesFor(petId),
       myPetRole(petId),
-    ]).then(([weighed, treated, ill, membership]) => {
+    ]).then(([weighed, treated, ill, courses, membership]) => {
       if (cancelled) return;
       setRead({
         petId,
         weights: weighed.weights,
         treatments: treated.treatments,
         illnesses: ill.error ? null : ill.illnesses,
+        medicines: courses.error ? null : courses.medicines,
         role: membership.role,
         // One message for all: a tutor who cannot reach the server cannot
         // reach it twice, and two identical lines read as two faults.
-        error: weighed.error ?? treated.error ?? ill.error ?? membership.error,
+        error:
+          weighed.error ??
+          treated.error ??
+          ill.error ??
+          courses.error ??
+          membership.error,
         attempt,
       });
     });
@@ -676,6 +686,7 @@ export default function Health() {
           petId={pet.id}
           today={today}
           existing={ailing === "new" ? null : ailing}
+          medicines={current ? (current.medicines ?? "failed") : null}
           canEdit={canEdit}
           onClose={() => setAiling(null)}
           onChanged={(message) => {

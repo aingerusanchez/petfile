@@ -23,6 +23,7 @@ export { MealEntry } from "./MealEntry";
 export { MEAL_KIND_ICONS } from "./mealIcons";
 export { MealPlanSection } from "./MealPlanSection";
 export { MealSheet } from "./MealSheet";
+export { MedicineForm } from "./MedicineForm";
 export { MonthCalendar, type CalendarMark } from "./MonthCalendar";
 export { Highlighted } from "./Highlighted";
 export { Inline, Markdown } from "./Markdown";

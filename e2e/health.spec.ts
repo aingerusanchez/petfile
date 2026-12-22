@@ -1,11 +1,22 @@
 import { expect, test, type Page } from "@playwright/test";
 import {
+  e2eOwner,
   resetE2EPets,
   seedE2EEvents,
   seedE2EIllnesses,
+  seedE2EMedicines,
   seedE2EPet,
   seedSession,
 } from "./auth";
+import { formatSpokenDate } from "../lib/dates";
+import {
+  dosesReady,
+  grantPetAccess,
+  guestConfigured,
+  guestSkipReason,
+  sharingReady,
+  signInGuest,
+} from "./sharing";
 
 /**
  * The health tab: the weight line, the treatment schedule and the illnesses.
@@ -675,4 +686,210 @@ test("takes a date typed into the field, and keeps the calendar behind its icon"
   await page.getByTestId("datepicker-confirm").click();
   await expect(page.getByTestId("treatment-on-typed-error")).toBeHidden();
   await expect(on).not.toHaveValue("");
+});
+
+/** An illness with a course, opened on its reading face. */
+async function openCourse(
+  page: Page,
+  medicines: Parameters<typeof seedE2EMedicines>[2],
+) {
+  const [illnessId] = await seedE2EIllnesses(petId, [
+    { startedOn: iso(addDays(new Date(), -1)), title: "Giardias" },
+  ]);
+  const ids = await seedE2EMedicines(petId, illnessId, medicines);
+  await openHealth(page);
+  await page.getByTestId(`health-illness-${illnessId}`).click();
+  return { illnessId, ids };
+}
+
+test.describe("the course of an illness", () => {
+  test.beforeEach(async () => {
+    const doses = await dosesReady();
+    test.skip(!doses.ready, doses.why);
+  });
+
+  test("hangs a medicine from an illness just written", async ({ page }) => {
+    await openHealth(page);
+    await page.getByTestId("health-add").click();
+    await page.getByTestId("health-add-illness").click();
+    await page.getByTestId("illness-title").fill("Giardias");
+    await page.getByTestId("illness-save").click();
+
+    await page.getByTestId("illness-medicine-add").click();
+    await expect(page.getByTestId("medicine-save")).toHaveAttribute(
+      "aria-disabled",
+      "true",
+    );
+    await page.getByTestId("medicine-name").fill("Flora");
+    await page.getByTestId("medicine-amount").fill("1 sobre");
+    // Typed as a number pad does: no colon.
+    await page.getByTestId("medicine-days").fill("7");
+    await page.getByTestId("medicine-time-0").fill("1000");
+    await page.getByTestId("medicine-save").click();
+
+    const course = page.getByTestId(/^illness-medicine-[0-9a-f]{8}-/);
+    await expect(course).toContainText("Flora · 1 sobre");
+    await expect(course).toContainText("10:00");
+    await expect(course).toContainText(
+      `hasta el ${formatSpokenDate(iso(addDays(new Date(), 6)))}`,
+    );
+    await expect(page.getByTestId("medicine-name")).toHaveCount(0);
+  });
+
+  test("takes one of two hours away and keeps the other", async ({ page }) => {
+    const { ids } = await openCourse(page, [
+      {
+        name: "Flora",
+        times: ["10:00", "22:00"],
+        startsOn: iso(new Date()),
+      },
+    ]);
+    const row = page.getByTestId(`illness-medicine-${ids[0]}`);
+    await expect(row).toContainText("10:00, 22:00 · sin fecha de fin");
+
+    await row.getByRole("button", { name: "Editar Flora" }).click();
+    await page.getByTestId("medicine-time-remove-0").click();
+    // One hour left: nothing to take it away with.
+    await expect(page.getByTestId("medicine-time-0")).toHaveCount(0);
+    await expect(page.getByTestId("medicine-time-remove-1")).toHaveCount(0);
+    await page.getByTestId("medicine-save").click();
+
+    await expect(row).toContainText("22:00");
+    await expect(row).not.toContainText("10:00");
+
+    // Up to four, and the new one goes after the gap.
+    await row.getByRole("button", { name: "Editar Flora" }).click();
+    for (const index of [2, 3]) {
+      await page.getByTestId("medicine-time-add").click();
+      await expect(page.getByTestId(`medicine-time-${index}`)).toBeVisible();
+    }
+    await page.getByTestId("medicine-time-add").click();
+    await expect(page.getByTestId("medicine-time-add")).toHaveCount(0);
+  });
+
+  test("ends a medicine from today", async ({ page }) => {
+    const yesterday = iso(addDays(new Date(), -1));
+    const { ids } = await openCourse(page, [
+      { name: "Flora", times: ["10:00"], startsOn: yesterday },
+    ]);
+    const row = page.getByTestId(`illness-medicine-${ids[0]}`);
+
+    await row.getByRole("button", { name: "Editar Flora" }).click();
+    await page.getByTestId("medicine-end").click();
+    const sheet = page.getByTestId("illness-sheet");
+    await expect(sheet).toContainText("Su último día habrá sido ayer.");
+    await page.getByTestId("medicine-end-confirm").click();
+
+    await expect(row).toContainText(
+      `terminó el ${formatSpokenDate(yesterday)}`,
+    );
+    // Over already: there is nothing left to end.
+    await row.getByRole("button", { name: "Editar Flora" }).click();
+    await expect(page.getByTestId("medicine-name")).toHaveValue("Flora");
+    await expect(page.getByTestId("medicine-end")).toHaveCount(0);
+  });
+
+  test("says that deleting an illness takes its course with it", async ({
+    page,
+  }) => {
+    await openCourse(page, [
+      { name: "Flora", times: ["10:00"], startsOn: iso(new Date()) },
+    ]);
+    await page.getByTestId("illness-edit").click();
+    await page.getByTestId("illness-delete").click();
+    await expect(page.getByTestId("illness-sheet")).toContainText(
+      "Se borra también su pauta. Las tomas dadas se quedan en el diario.",
+    );
+  });
+
+  test("does not draw a course it could not read as none", async ({ page }) => {
+    await page.route("**/rest/v1/pet_illness_medicines*", (route) =>
+      route.request().method() === "GET"
+        ? route.fulfill({ status: 400, json: { message: "boom" } })
+        : route.continue(),
+    );
+    const [id] = await seedE2EIllnesses(petId, [
+      { startedOn: iso(new Date()), title: "Otitis" },
+    ]);
+    await openHealth(page);
+    await expect(page.getByTestId("health-error")).toContainText(
+      "Algo ha ido mal por nuestro lado al leer la pauta.",
+    );
+
+    await page.getByTestId(`health-illness-${id}`).click();
+    const sheet = page.getByTestId("illness-sheet");
+    await expect(sheet).toContainText("No se ha podido leer la pauta.");
+    await expect(page.getByTestId("illness-medicine-add")).toHaveCount(0);
+  });
+
+  /** The ficha is the guest's, and this worker's account looks after it. */
+  test("a sitter reads the course and is offered no way to change it", async ({
+    page,
+  }) => {
+    test.skip(!guestConfigured(), guestSkipReason());
+    const sharing = await sharingReady();
+    test.skip(!sharing.ready, sharing.why);
+
+    const owner = await e2eOwner();
+    const guest = await signInGuest();
+    await resetE2EPets();
+    const created = await guest.client.rpc("create_pet_with_owner", {
+      pet: {
+        name: "Kira",
+        sex: "female",
+        breed_primary: "Beagle",
+        breed_secondary: null,
+        is_mixed: false,
+        birth_date: "2024-03-01",
+        birth_date_approximate: false,
+        spayed_neutered: true,
+        activity_level: "moderate",
+      },
+    });
+    expect(created.error).toBeNull();
+    const kira = (created.data as { id: string }).id;
+
+    try {
+      const granted = await grantPetAccess(guest.client, {
+        petId: kira,
+        userId: owner.userId,
+        role: "sitter",
+      });
+      expect(granted.error).toBeNull();
+      const illness = await guest.client
+        .from("pet_illnesses")
+        .insert({ pet_id: kira, started_on: iso(new Date()), title: "Otitis" })
+        .select("id")
+        .single();
+      expect(illness.error).toBeNull();
+      const medicine = await guest.client
+        .from("pet_illness_medicines")
+        .insert({
+          pet_id: kira,
+          illness_id: illness.data?.id,
+          name: "Flora",
+          amount: "1 sobre",
+          times: ["10:00"],
+          starts_on: iso(new Date()),
+        })
+        .select("id")
+        .single();
+      expect(medicine.error).toBeNull();
+
+      await openHealth(page);
+      await page.getByTestId(`health-illness-${illness.data?.id}`).click();
+
+      const row = page.getByTestId(`illness-medicine-${medicine.data?.id}`);
+      await expect(row).toContainText("Flora · 1 sobre");
+      await expect(page.getByTestId("illness-edit")).toHaveCount(0);
+      await expect(page.getByTestId("illness-medicine-add")).toHaveCount(0);
+      await expect(row.getByRole("button")).toHaveCount(0);
+      await page.getByTestId("illness-close").click();
+      await page.getByTestId("health-add").click();
+      await expect(page.getByTestId("health-add-weight")).toBeVisible();
+      await expect(page.getByTestId("health-add-illness")).toHaveCount(0);
+    } finally {
+      await guest.client.from("pets").delete().eq("id", kira);
+    }
+  });
 });

@@ -1,4 +1,5 @@
 import { walkTitle } from "./authors";
+import { doseLabel, type Medicine } from "./doses";
 import { EVENT_KIND_LABELS, dayKey, eventDetail } from "./events";
 import type { EventKind, PetEventRow } from "./events";
 import { ILLNESS_LABEL } from "./illnesses";
@@ -196,12 +197,29 @@ function treatmentHit(row: PetTreatmentRow, terms: string[]): SearchHit | null {
   };
 }
 
-/** An illness, on the day it started: that day of the diary is the way in. */
-function illnessHit(row: PetIllnessRow, terms: string[]): SearchHit | null {
+/**
+ * An illness, on the day it started: that day of the diary is the way in.
+ *
+ * Found by the names in its course too. When its own words would not have
+ * found it, the medicines that did are the reason shown: otherwise the row
+ * holds nothing of what was typed.
+ */
+function illnessHit(
+  row: PetIllnessRow,
+  course: Medicine[],
+  terms: string[],
+): SearchHit | null {
   const description = row.description ? plainNote(row.description) : "";
+  const own = [row.title, description, ILLNESS_LABEL];
+  const names = course.map((medicine) => medicine.name);
 
-  if (!matchesAll([row.title, description, ILLNESS_LABEL].join("\n"), terms))
-    return null;
+  if (!matchesAll([...own, ...names].join("\n"), terms)) return null;
+
+  const matched = course.filter(
+    (medicine) => findMatches(medicine.name, terms).length > 0,
+  );
+  // A course ended and started again is one name twice.
+  const line = [...new Set(matched.map(doseLabel))].join(", ");
 
   return {
     key: `illness:${row.id}`,
@@ -211,7 +229,9 @@ function illnessHit(row: PetIllnessRow, terms: string[]): SearchHit | null {
     at: null,
     title: row.title,
     titleMatches: findMatches(row.title, terms),
-    reason: noteReason(row.description, terms),
+    reason: matchesAll(own.join("\n"), terms)
+      ? noteReason(row.description, terms)
+      : noteSnippet(line, findMatches(line, terms)),
     durationMinutes: null,
   };
 }
@@ -268,9 +288,13 @@ export function searchDiary(
     events,
     treatments,
     illnesses,
+    medicines,
     marks,
     names,
-  }: Pick<DiaryRead, "events" | "treatments" | "illnesses" | "marks" | "names">,
+  }: Pick<
+    DiaryRead,
+    "events" | "treatments" | "illnesses" | "medicines" | "marks" | "names"
+  >,
   query: SearchQuery,
 ): SearchHit[] {
   const terms = searchTerms(query.text);
@@ -280,7 +304,10 @@ export function searchDiary(
     query.kind === null || query.kind === kind;
 
   const fromIllnesses = wants("illness")
-    ? illnesses.flatMap((row) => illnessHit(row, terms) ?? [])
+    ? illnesses.flatMap((row) => {
+        const course = medicines.filter((one) => one.illnessId === row.id);
+        return illnessHit(row, course, terms) ?? [];
+      })
     : [];
   const fromTreatments = wants("treatment")
     ? treatments.flatMap((row) => treatmentHit(row, terms) ?? [])

@@ -1,3 +1,4 @@
+import type { Medicine } from "./doses";
 import type { PetEventRow } from "./events";
 import type { PetIllnessRow } from "./illnesses";
 import type { MealMarkRow } from "./meals";
@@ -8,8 +9,8 @@ import type { PetTreatmentRow } from "./treatments";
  * What the search screen read for one ficha, held until the app closes.
  *
  * **No imports but types**, because every writer of `pet_events`,
- * `pet_treatments`, `pet_illnesses` and `pet_meal_marks` calls
- * `forgetReads()`, and a value import from any of them would close a cycle.
+ * `pet_treatments`, `pet_illnesses`, `pet_illness_medicines` and
+ * `pet_meal_marks` calls `forgetReads()`, and a value import from any of them would close a cycle.
  * `import type` leaves nothing behind at runtime.
  *
  * **Any write from this phone to what is searched forgets every read**, not
@@ -23,6 +24,8 @@ export type DiaryRead = {
   events: PetEventRow[];
   treatments: PetTreatmentRow[];
   illnesses: PetIllnessRow[];
+  /** Their courses, which an illness is also found by. */
+  medicines: Medicine[];
   /** The meals of the plan somebody answered for; an unanswered one has no row. */
   marks: MealMarkRow[];
   /** First names by author id, for the walks' titles: see `walkTitle`. */
