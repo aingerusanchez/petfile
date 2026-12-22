@@ -2,6 +2,7 @@ import { createClient, type SupabaseClient } from "@supabase/supabase-js";
 
 import { E2E_GUEST_ACCOUNTS } from "./accounts";
 import { e2eOwner } from "./auth";
+import { waitForToken } from "./token";
 
 /**
  * The other person.
@@ -117,6 +118,7 @@ async function authenticateGuest(): Promise<Guest> {
     );
   }
 
+  await waitForToken(() => client.from("pets").select("id").limit(1));
   return { client, userId: data.session.user.id };
 }
 

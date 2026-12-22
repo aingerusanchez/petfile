@@ -2,6 +2,7 @@ import type { Page } from "@playwright/test";
 import { createClient } from "@supabase/supabase-js";
 
 import { E2E_ACCOUNTS } from "./accounts";
+import { waitForToken } from "./token";
 
 const url = process.env.EXPO_PUBLIC_SUPABASE_URL;
 const anonKey = process.env.EXPO_PUBLIC_SUPABASE_KEY;
@@ -84,6 +85,7 @@ async function authenticate() {
     );
   }
 
+  await waitForToken(() => client.from("pets").select("id").limit(1));
   return { client, session: data.session, url: env.url };
 }
 
