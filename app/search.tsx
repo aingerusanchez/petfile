@@ -268,10 +268,19 @@ export default function SearchScreen() {
       </View>
 
       {offered.length > 0 && !error ? (
-        <View className="mb-4 flex-row flex-wrap gap-2">
+        // **Rows and not boxes.** In boxes under the chips they read as more
+        // filters. The glyph is a magnifier and not a clock because these are
+        // the searches used most, not the last ones.
+        <View className="mb-4">
+          {idle ? (
+            <Text
+              testID="search-suggestions-title"
+              className="text-sm text-text-tertiary"
+            >
+              Lo que más buscas
+            </Text>
+          ) : null}
           {offered.map((suggestion, i) => (
-            // A button, not a `Chip`: a chip is one option of a radio group,
-            // and a suggestion is an action that writes itself in the field.
             <Pressable
               key={suggestion}
               testID={`search-suggestion-${i}`}
@@ -279,9 +288,10 @@ export default function SearchScreen() {
               accessibilityRole="button"
               accessibilityLabel={`Buscar ${suggestion}`}
               style={{ minHeight: TOUCH_TARGET }}
-              className="justify-center rounded-xl border border-border-default bg-surface px-4 active:opacity-70"
+              className="flex-row items-center gap-3 active:opacity-70"
             >
-              <Text numberOfLines={1} className="text-text-secondary">
+              <SearchIcon size={16} color={colors.textTertiary} />
+              <Text numberOfLines={1} className="flex-1 text-text-secondary">
                 {suggestion}
               </Text>
             </Pressable>

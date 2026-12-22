@@ -87,11 +87,14 @@ export function recordSearch(
   );
 }
 
-/** Empty field: the most used. Typing: what starts with it, never itself. */
+/**
+ * Empty field: the most used. Typing: what starts with it, never itself.
+ * Three, because each takes a line and the keyboard is open under them.
+ */
 export function suggest(
   list: FrequentSearch[],
   typed: string,
-  limit = 5,
+  limit = 3,
 ): string[] {
   const key = fold(typed.trim());
   return list

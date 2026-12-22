@@ -485,6 +485,42 @@ test("clears the search with one tap", async ({ page }) => {
   );
 });
 
+/** A search counts when it opens a result, so the first visit offers nothing. */
+test("offers what was searched before, and a tap writes it", async ({
+  page,
+}) => {
+  const [id] = await seedE2EEvents(petId, [
+    {
+      kind: "walk",
+      occurredAt: daysAgo(4),
+      durationMinutes: 150,
+      note: "Subida al Gorbea",
+    },
+  ]);
+
+  await openDiary(page);
+  await openSearch(page);
+  await expect(page.getByTestId("search-suggestions-title")).toHaveCount(0);
+  await page.getByTestId("search-field").fill("gorbea");
+  await page.getByTestId(`search-row-event:${id}`).click();
+  await expect(page.getByTestId("search-field")).toBeHidden();
+
+  await openSearch(page);
+  await page.getByTestId("search-clear").click();
+  await expect(page.getByTestId("search-suggestions-title")).toHaveText(
+    "Lo que más buscas",
+  );
+  // While typing they sit over the results, with no title.
+  await page.getByTestId("search-field").fill("gor");
+  await expect(page.getByTestId("search-suggestion-0")).toHaveText("gorbea");
+  await expect(page.getByTestId("search-suggestions-title")).toHaveCount(0);
+
+  await page.getByTestId("search-suggestion-0").click();
+  await expect(page.getByTestId("search-field")).toHaveValue("gorbea");
+  await expect(page.getByTestId("search-suggestion-0")).toHaveCount(0);
+  await expect(page.getByTestId(`search-row-event:${id}`)).toBeVisible();
+});
+
 test("restores the last search on reopening", async ({ page }) => {
   const [id] = await seedE2EEvents(petId, [
     {

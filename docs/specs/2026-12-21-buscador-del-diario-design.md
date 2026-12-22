@@ -419,3 +419,6 @@ Lo que cambió respecto a lo acordado primero, y por qué:
   abierto. El chip elegido se queda.
 - **Se busca por quien pasea y en las tomas.**
 - **Resaltado de fondo.**
+- **Las sugerencias, en lista:** una por línea, sin caja, con una lupa y bajo
+  «Lo que más buscas»; tres como mucho. En cajas, justo debajo de los filtros,
+  parecían filtros. Mientras se escribe, las mismas filas sin título.
