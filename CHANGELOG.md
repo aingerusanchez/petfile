@@ -18,6 +18,42 @@ Las versiones 0.3.0 y 0.4.x se anotan **en retrospectiva**: ese trabajo entró a
 `main` en un solo merge, antes de que este fichero existiera. De 0.5.0 en
 adelante cada entrada corresponde a lo que se construyó bajo ese número.
 
+## [v0.42.0] — 2026-12-22
+
+### Añadido
+
+- **La pauta se apunta en la enfermedad.** «Un sobre al día, siete días» solo
+  se podía leer, y «¿le has dado ya la pastilla?» se contestaba preguntando.
+  Cada medicación lleva su nombre, la cantidad, de una a cuatro horas, desde
+  qué día y cuántos días; sin número, sigue hasta que pulses «Terminar».
+- **La escriben quien abrió la ficha y los tutores.** El cuidador la lee y
+  marca las tomas. Un familiar no la ve, pero sí las tomas dadas.
+- **El día enseña las tomas que tocan**, a la altura de su hora. A menos de
+  dos horas, un toque en el círculo la da por dada en ese momento; si no, se
+  abre una hoja para decir a qué hora fue. Pasada una hora sin marcar, dice
+  «Sin confirmar».
+- **La toma dada es una entrada de Medicación** con su hora real. El check no
+  se quita con un toque, para que nadie repita la dosis: se borra desde su
+  hoja, que pregunta antes.
+- **La de las 23:30 dada a las 00:20** cuenta para el día que tocaba, que dice
+  «dada a las 00:20 del día siguiente».
+- **Si otro ya la había marcado, se dice**: «Ya estaba apuntada a las …». Sin
+  conexión la marca falla y se avisa; no queda en cola.
+- **El buscador encuentra una enfermedad** también por los nombres de sus
+  medicinas.
+
+### Cambiado
+
+- **«Medicación» sale del botón flotante.** Se marca desde su pauta, para que
+  la toma quede unida a lo que mandó el veterinario; ya no se puede apuntar
+  una suelta. Las que ya estaban siguen ahí, y se corrigen igual.
+
+### Interno
+
+- Hace falta aplicar `supabase/migrations/0019_illness_doses.sql`. Sin ella
+  Salud da un error y no deja escribir la pauta, el buscador no puede leer y
+  el diario no enseña ninguna toma, sin avisar.
+
 ## [v0.41.0] — 2026-12-22
 
 ### Añadido
