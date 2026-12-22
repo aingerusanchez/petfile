@@ -10,8 +10,8 @@ import type { PetTreatmentRow } from "./treatments";
  *
  * **No imports but types**, because every writer of `pet_events`,
  * `pet_treatments`, `pet_illnesses`, `pet_illness_medicines` and
- * `pet_meal_marks` calls `forgetReads()`, and a value import from any of them would close a cycle.
- * `import type` leaves nothing behind at runtime.
+ * `pet_meal_marks` calls `forgetReads()`, and a value import from any of them
+ * would close a cycle. `import type` leaves nothing behind at runtime.
  *
  * **Any write from this phone to what is searched forgets every read**, not
  * just its ficha's: `deleteEvent(id)` does not know which ficha the row was

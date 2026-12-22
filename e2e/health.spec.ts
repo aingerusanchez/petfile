@@ -767,6 +767,48 @@ test.describe("the course of an illness", () => {
     await expect(page.getByTestId("medicine-time-add")).toHaveCount(0);
   });
 
+  test("shows no old hours while the course is being read again", async ({
+    page,
+  }) => {
+    const { ids } = await openCourse(page, [
+      { name: "Flora", times: ["10:00"], startsOn: iso(new Date()) },
+    ]);
+    const sheet = page.getByTestId("illness-sheet");
+    const row = page.getByTestId(`illness-medicine-${ids[0]}`);
+    const edit = page.getByRole("button", { name: "Editar Flora" });
+    await expect(row).toContainText("10:00");
+
+    // The save goes through; the read that follows it waits.
+    let release = () => {};
+    const held = new Promise<void>((resolve) => (release = resolve));
+    await page.route("**/rest/v1/pet_illness_medicines*", async (route) => {
+      if (route.request().method() === "GET") await held;
+      await route.continue();
+    });
+
+    await edit.click();
+    await page.getByTestId("medicine-time-0").fill("11:00");
+    await page.getByTestId("medicine-save").click();
+    await expect(page.getByTestId("illness-close")).toBeVisible();
+    await expect(sheet).not.toContainText("10:00");
+    await expect(edit).toHaveCount(0);
+
+    release();
+    await expect(row).toContainText("11:00");
+
+    // A reread that fails says so, and draws no hours either.
+    await page.route("**/rest/v1/pet_illness_medicines*", (route) =>
+      route.request().method() === "GET"
+        ? route.fulfill({ status: 400, json: { message: "boom" } })
+        : route.fallback(),
+    );
+    await edit.click();
+    await page.getByTestId("medicine-time-0").fill("12:00");
+    await page.getByTestId("medicine-save").click();
+    await expect(sheet).toContainText("No se ha podido leer la pauta.");
+    await expect(row).toHaveCount(0);
+  });
+
   test("ends a medicine from today", async ({ page }) => {
     const yesterday = iso(addDays(new Date(), -1));
     const { ids } = await openCourse(page, [

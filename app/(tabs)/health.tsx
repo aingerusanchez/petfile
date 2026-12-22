@@ -686,7 +686,12 @@ export default function Health() {
           petId={pet.id}
           today={today}
           existing={ailing === "new" ? null : ailing}
-          medicines={current ? (current.medicines ?? "failed") : null}
+          // Unread while a save's reread is out: old hours would be saved back.
+          medicines={
+            current?.attempt === attempt
+              ? (current.medicines ?? "failed")
+              : null
+          }
           canEdit={canEdit}
           onClose={() => setAiling(null)}
           onChanged={(message) => {
