@@ -209,19 +209,22 @@ Elegida frente a deslizar la fila o una pulsación larga: son gestos ocultos, y
   gastrointestinales. Su caso real: poco antes del año Loki pasó de vaciar el
   bol en un minuto a dar dos bocados, y hubo que bajar el pienso.
 - **«No ha comido» no se guarda sin nota.** En los otros dos es opcional.
-- **Con dieta mezcla, una segunda pregunta: «¿Qué ha comido?», Mezcla, Pienso
-  o Comida** (añadida el 22-12-2026, v0.40.0). Sale al contestar «Sí» o «Poco»
-  y con «Mezcla» puesta, así que el día normal no pide nada más. Es para el día
-  en que la comida no ha llegado o está mala.
-  - **Un alimento solo se propone con el doble de sus gramos**, para suplir al
-    que falta: 140 g de pienso donde tocaban 70. Se puede corregir, porque la
-    app no sabe si el otro faltaba o se quedó en el cuenco, ni si cada mitad
-    aporta la misma energía.
+- **Un campo de gramos por cada alimento de la dieta** (v0.40.1, 22-12-2026).
+  Salen al contestar «Sí» o «Poco», ya con los de la dieta, así que el día
+  normal no pide nada más. Son para el día que dejó parte, los días en que se
+  cambian las cantidades y el día en que la comida no ha llegado o está mala.
+  - **Un 0 es «de esto, nada»**: con un solo alimento servido la fila dice
+    «Desayuno (solo pienso)». Los dos a 0 no se guardan: eso es «No».
+  - **La app no propone otra cantidad.** La v0.40.0 ponía el doble del alimento
+    que quedaba, tras un selector «Mezcla, Pienso, Comida». Se quitó el mismo
+    día: cuánto hay que subir depende de las calorías, que la app no conoce, y
+    un doble puesto por ella se podía guardar sin que nadie lo mirara. Sin él,
+    los campos dicen lo mismo que el selector y caben en una fila a 320 dp.
   - **Se guarda en el texto de la ración**, «Solo pienso: 140 g Select
     Picart», y no en una columna: la marca ya copia ese texto, el buscador ya
-    lo lee y un cambio de dieta no lo reescribe. La fila lo dice junto al
-    nombre, «Desayuno (solo pienso)», y debajo solo lo que comió.
-  - El círculo no la desmarca de un toque: abre la hoja, como con una nota.
+    lo lee y un cambio de dieta no lo reescribe.
+  - El círculo no desmarca de un toque unos gramos corregidos: abre la hoja,
+    como con una nota.
 - **«Posponer» no es un estado.** Una toma pospuesta sigue sin marcar; se
   confirma cuando se da.
 - **La hoja no tiene más acciones que Cancelar y Guardar.** No hay «Quitar la

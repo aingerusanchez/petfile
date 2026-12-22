@@ -10,9 +10,10 @@ import {
   parseGrams,
   planArgs,
   planOn,
-  readRation,
+  parseServed,
+  rationOf,
+  readFoods,
   slotRation,
-  soloRation,
   tomaLine,
   validateMealPlan,
   withSlotCount,
@@ -187,48 +188,68 @@ describe("mergeLog", () => {
   });
 });
 
-describe("eating one food of a mixed diet", () => {
-  const only = soloRation("kibble", { grams: 140, name: "SP salmón" });
+describe("the grams of one meal", () => {
+  const [{ foods }] = dayTomas(loki, []);
+  const eating = (fresh: number, kibble: number) =>
+    rationOf([
+      { ...foods[0], grams: fresh },
+      { ...foods[1], grams: kibble },
+    ]);
 
-  it("says it in the ration, and reads it back", () => {
-    expect(only).toBe("Solo pienso: 140 g SP salmón");
-    expect(readRation(only)).toEqual({
-      eaten: "kibble",
-      food: "140 g SP salmón",
-      solo: { grams: 140, name: "SP salmón" },
-    });
-    // A diet of kibble alone is not «solo pienso»: nothing was missing.
-    expect(readRation("70 g SP salmón").eaten).toBe("mixed");
-  });
-
-  it("proposes twice the usual grams, to make up for the other food", () => {
-    // Half of 140 and half of 400 a meal; alone, each one doubles.
-    expect(dayTomas(loki, [])[0].bowls).toEqual({
-      mixed: "200 g FfJ + 70 g SP salmón",
-      kibble: { grams: 140, name: "SP salmón" },
-      fresh: { grams: 400, name: "FfJ" },
-    });
-    // Doubled before rounding: 2 × 145 / 3 is 97, not twice 48.
-    const three = {
-      ...loki,
-      kibbleGrams: 145,
-      kibbleName: null,
-      slots: defaultSlots(3),
-    };
-    expect(dayTomas(three, [])[0].bowls?.kibble).toEqual({
-      grams: 97,
-      name: "de pienso",
-    });
-  });
-
-  it("is offered on a mixed diet only", () => {
+  it("starts from the plan's, food by food", () => {
+    expect(foods).toEqual([
+      { kind: "fresh", grams: 200, name: "FfJ" },
+      { kind: "kibble", grams: 70, name: "SP salmón" },
+    ]);
     const kibble = { ...loki, kind: "kibble" as const, freshGrams: null };
-    expect(dayTomas(kibble, [])[0].bowls).toBeNull();
+    expect(dayTomas(kibble, [])[0].foods).toHaveLength(1);
+    // Kibble is all there is, so nothing was missing.
+    expect(slotRation(kibble)).toBe("70 g SP salmón");
+  });
+
+  it("says «solo» when the other food is at zero", () => {
+    expect(eating(100, 70)).toBe("100 g FfJ + 70 g SP salmón");
+    expect(eating(0, 140)).toBe("Solo pienso: 140 g SP salmón");
+    expect(eating(400, 0)).toBe("Solo comida: 400 g FfJ");
+    expect(eating(0, 0)).toBeNull();
+  });
+
+  it("reads back what the mark kept, whatever the plan says by now", () => {
+    const now = foods.map((one) => ({ ...one, grams: 999, name: "Otra" }));
+    expect(readFoods(eating(100, 70), now)).toEqual([
+      { kind: "fresh", grams: 100, name: "FfJ" },
+      { kind: "kibble", grams: 70, name: "SP salmón" },
+    ]);
+    expect(readFoods(eating(0, 140), now)).toEqual([
+      { kind: "fresh", grams: 0, name: "Otra" },
+      { kind: "kibble", grams: 140, name: "SP salmón" },
+    ]);
+    // A name with a plus in it is still one food.
+    expect(
+      readFoods("200 g Pollo + arroz + 70 g SP", foods).map((f) => f.name),
+    ).toEqual(["Pollo + arroz", "SP"]);
+  });
+
+  it("falls back to the plan's when the text is of another diet", () => {
+    expect(readFoods("140 g SP salmón", foods)).toBe(foods);
+    expect(readFoods("un puñado", foods)).toBe(foods);
+    expect(readFoods(null, foods)).toBe(foods);
+    expect(readFoods("Solo pienso: 70 g SP", [foods[0]])).toEqual([foods[0]]);
+  });
+
+  it("takes zero, and not an empty field", () => {
+    expect(["0", "70", "", "7x", "9999"].map(parseServed)).toEqual([
+      0,
+      70,
+      null,
+      null,
+      null,
+    ]);
   });
 
   it("stands beside the name, with the food alone under it", () => {
     const line = (over: Partial<MealMarkRow>) =>
-      tomaLine(dayTomas(loki, [mark({ ration: only, ...over })])[0], {
+      tomaLine(dayTomas(loki, [mark({ ration: eating(0, 140), ...over })])[0], {
         past: false,
         nowMinutes: 0,
       });
@@ -244,10 +265,6 @@ describe("eating one food of a mixed diet", () => {
       state: "solo pienso",
       ration: null,
     });
-  });
-
-  it("is not something the circle throws away", () => {
-    expect(canUntick(mark({ ration: only }))).toBe(false);
   });
 });
 
@@ -337,11 +354,23 @@ describe("tomaLine", () => {
 });
 
 describe("canUntick", () => {
+  const untick = (
+    over: Partial<MealMarkRow> = {},
+    plan: MealPlan | null = loki,
+  ) => canUntick(dayTomas(plan, [mark(over)])[0]);
+
   it("lets the circle undo only what has nothing to lose", () => {
-    expect(canUntick(mark())).toBe(true);
-    expect(canUntick(mark({ note: "  " }))).toBe(true);
-    expect(canUntick(mark({ note: "Hoy tocaba pollo" }))).toBe(false);
-    expect(canUntick(mark({ status: "partial" }))).toBe(false);
+    expect(untick()).toBe(true);
+    expect(untick({ note: "  " })).toBe(true);
+    expect(untick({ note: "Hoy tocaba pollo" })).toBe(false);
+    expect(untick({ status: "partial" })).toBe(false);
+  });
+
+  it("does not throw corrected grams away", () => {
+    expect(untick({ ration: "100 g FfJ + 70 g SP salmón" })).toBe(false);
+    expect(untick({ ration: "Solo pienso: 140 g SP salmón" })).toBe(false);
+    // The plan lost this meal: there is no ration to say it was corrected.
+    expect(untick({}, null)).toBe(true);
   });
 });
 

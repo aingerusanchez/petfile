@@ -269,7 +269,7 @@ describe("a meal answered from this phone", () => {
     at: null,
     ration: null,
     kind: null,
-    bowls: null,
+    foods: [],
     mark: null,
   };
   const writes: [string, () => Promise<{ error: string | null }>][] = [

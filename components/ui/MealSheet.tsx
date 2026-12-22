@@ -9,15 +9,15 @@ import {
   MEAL_STATUS_LABELS,
   MEAL_STATUS_SHORT,
   mealMarksFor,
-  parseGrams,
+  parseServed,
+  rationOf,
+  readFoods,
   readRation,
   SKIPPED_NEEDS_NOTE,
-  soloRation,
   updateMealMark,
-  type MealKind,
+  type Food,
   type MealMarkRow,
   type MealStatus,
-  type SoloKind,
   type Toma,
 } from "../../lib/meals";
 import { Button } from "./Button";
@@ -31,8 +31,6 @@ import { TextField } from "./TextField";
 import { TOUCH_TARGET } from "./tokens";
 
 const STATUSES: MealStatus[] = ["eaten", "partial", "skipped"];
-/** The whole bowl first: it is what a mixed diet gives nearly every day. */
-const BOWLS: MealKind[] = ["mixed", "kibble", "fresh"];
 
 /**
  * The sheet behind a meal's row: how much it ate, and a note.
@@ -49,10 +47,12 @@ const BOWLS: MealKind[] = ["mixed", "kibble", "fresh"];
  * **«No ha comido» always says why.** That is the difference between this and
  * an empty row: somebody stated it, and the note is the statement.
  *
- * **On a mixed diet, a second question: which of the two foods.** Only once
- * something was eaten, and already answered with both, so the usual day has
- * nothing more to press. One food alone comes with its grams doubled, to make
- * up for the other, and they can be corrected: see `Bowls` in `lib/meals.ts`.
+ * **Its grams, a field for each food of the diet**, already filled in with the
+ * plan's so the usual day has nothing to type. They are for the day it left
+ * some, the week the amounts change, or the one there was no food and it had
+ * kibble alone: that is a zero, not another question. **The app proposes no
+ * other amount**: what makes up for a missing food depends on its energy,
+ * which it does not know.
  *
  * **Another phone may have answered while this was open.** The table keeps
  * the first answer and refuses the second, and here the second has a note
@@ -90,34 +90,27 @@ export function MealSheet({
   const [asked, setAsked] = useState(false);
   const [found, setFound] = useState<MealMarkRow | null>(null);
 
-  /** What the mark says was in the bowl, which is what a choice is against. */
-  const held = readRation(mark?.ration ?? null);
-  const [bowl, setBowl] = useState<MealKind>(held.eaten);
-  const [grams, setGrams] = useState(String(held.solo?.grams ?? ""));
+  /** What the mark says it ate, or the plan's while there is no mark. */
+  const held = mark ? readFoods(mark.ration, toma.foods) : toma.foods;
+  const [grams, setGrams] = useState<Partial<Record<Food["kind"], string>>>(
+    () => Object.fromEntries(held.map((one) => [one.kind, String(one.grams)])),
+  );
 
-  const { bowls } = toma;
-  const asksBowl = bowls !== null && status !== null && status !== "skipped";
-  const alone = asksBowl && bowl !== "mixed" ? bowl : null;
-  const portion = (kind: SoloKind) =>
-    (held.eaten === kind ? held.solo : null) ?? bowls?.[kind] ?? null;
-  const chooseBowl = (next: MealKind) => {
-    if (next === bowl) return;
-    setBowl(next);
-    setGrams(next === "mixed" ? "" : String(portion(next)?.grams ?? ""));
-  };
-
-  const weighed = parseGrams(grams);
-  const gramsMissing = alone !== null && weighed === null;
-  /** The ration to write; undefined when the mark already says it. */
+  const asksGrams = held.length > 0 && status !== null && status !== "skipped";
+  const served = held.map((one) => parseServed(grams[one.kind] ?? ""));
+  const gramsMissing = asksGrams && served.includes(null);
+  const nothingServed = asksGrams && served.every((amount) => amount === 0);
+  /** The ration to write; undefined when the mark's, or the plan's, stands. */
   let ration: string | null | undefined;
-  if (alone && weighed !== null) {
-    const next = soloRation(alone, {
-      grams: weighed,
-      name: portion(alone)?.name ?? "",
-    });
-    if (next !== mark?.ration) ration = next;
-  } else if (bowls && status !== null && !alone && held.eaten !== "mixed") {
-    ration = bowls.mixed;
+  if (asksGrams && !gramsMissing) {
+    if (held.some((one, index) => one.grams !== served[index])) {
+      ration = rationOf(
+        held.map((one, index) => ({ ...one, grams: served[index] ?? 0 })),
+      );
+    }
+  } else if (status === "skipped" && readRation(mark?.ration ?? null).only) {
+    // «No ha comido» is about the whole meal: «solo pienso» goes with the «sí».
+    ration = rationOf(toma.foods) ?? undefined;
   }
 
   const typed = note.trim();
@@ -127,6 +120,13 @@ export function MealSheet({
     status !== ((mark?.status ?? null) as MealStatus | null) ||
     typed !== (mark?.note ?? "").trim();
 
+  const gramsError = !asked
+    ? null
+    : gramsMissing
+      ? "¿Cuántos gramos? Pon 0 si no hubo."
+      : nothingServed
+        ? "Si no ha comido nada, marca «No»."
+        : null;
   const statusError = asked && !mark && status === null ? "¿Ha comido?" : null;
   const noteError =
     asked && status === "skipped" && !typed ? SKIPPED_NEEDS_NOTE : null;
@@ -140,7 +140,8 @@ export function MealSheet({
     if (
       (!mark && status === null) ||
       (status === "skipped" && !typed) ||
-      gramsMissing
+      gramsMissing ||
+      nothingServed
     ) {
       setAsked(true);
       return false;
@@ -196,6 +197,7 @@ export function MealSheet({
     typed,
     ration,
     gramsMissing,
+    nothingServed,
     petId,
     day,
     toma,
@@ -254,33 +256,42 @@ export function MealSheet({
           </Text>
         ) : null}
 
-        {asksBowl ? (
-          <>
-            <FieldLabel>¿Qué ha comido?</FieldLabel>
-            <Segmented
-              label="¿Qué ha comido?"
-              value={bowl}
-              onChange={chooseBowl}
-              options={BOWLS.map((value) => ({
-                value,
-                label: MEAL_KIND_LABELS[value],
-                testID: `toma-bowl-${value}`,
-              }))}
-            />
-          </>
-        ) : null}
-        {alone ? (
-          <TextField
-            testID="toma-grams"
-            label="Cantidad"
-            value={grams}
-            onChangeText={setGrams}
-            keyboardType="number-pad"
-            maxLength={4}
-            suffix="g"
-            suffixLabel="gramos"
-            error={asked && gramsMissing ? "¿Cuántos gramos?" : null}
-          />
+        {asksGrams ? (
+          <View className="mb-5">
+            <View className="flex-row gap-3">
+              {held.map(({ kind }) => (
+                <View key={kind} className="min-w-0 flex-1">
+                  <TextField
+                    testID={`toma-grams-${kind}`}
+                    label={MEAL_KIND_LABELS[kind]}
+                    value={grams[kind] ?? ""}
+                    onChangeText={(text) =>
+                      setGrams((typedSoFar) => ({
+                        ...typedSoFar,
+                        [kind]: text,
+                      }))
+                    }
+                    keyboardType="number-pad"
+                    maxLength={4}
+                    suffix="g"
+                    suffixLabel="gramos"
+                    className=""
+                  />
+                </View>
+              ))}
+              {/* A single food keeps the half it has beside another. */}
+              {held.length === 1 ? <View className="flex-1" /> : null}
+            </View>
+            {gramsError ? (
+              <Text
+                testID="toma-grams-error"
+                accessibilityLiveRegion="polite"
+                className="mt-2 text-sm text-error"
+              >
+                {gramsError}
+              </Text>
+            ) : null}
+          </View>
         ) : null}
 
         <TextField
@@ -312,7 +323,8 @@ export function MealSheet({
               variant="primary"
               label={mark ? "Guardar cambios" : "Guardar"}
               successLabel="Apuntado"
-              errorLabel="No se ha podido guardar"
+              // Short: this button is half a row, and the longer one spilled.
+              errorLabel="Sin guardar"
               disabled={!dirty}
               onPress={save}
             />

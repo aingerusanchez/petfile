@@ -50,11 +50,12 @@ export type MealPlan = {
 
 export type MealMarkRow = Database["public"]["Tables"]["pet_meal_marks"]["Row"];
 
-/** One food of a bowl, and how much of it. */
-export type Portion = { grams: number; name: string };
-export type SoloKind = Exclude<MealKind, "mixed">;
-/** What a mixed diet's bowl may have held: the usual, or one food alone. */
-export type Bowls = { mixed: string | null } & Record<SoloKind, Portion>;
+/** One food of a meal: which it is, how much of it, and its name. */
+export type Food = {
+  kind: Exclude<MealKind, "mixed">;
+  grams: number;
+  name: string;
+};
 
 /** One meal of one day: what the plan expects, and what was answered. */
 export type Toma = {
@@ -68,8 +69,8 @@ export type Toma = {
   /** The diet of the plan in force that day; null for a meal the plan lost. */
   kind: MealKind | null;
   mark: MealMarkRow | null;
-  /** Null unless the diet is a mixed one: there is nothing to choose. */
-  bowls: Bowls | null;
+  /** What the plan puts in it; none for a meal the plan lost. */
+  foods: Food[];
   /**
    * A press on its circle is still on its way to the server. Only the diary's
    * hook sets it: the row is drawn as answered already, and waits.
@@ -111,7 +112,7 @@ export const MEAL_STATUS_SHORT: Record<MealStatus, string> = {
 };
 
 /** Eating one food of a mixed diet. The words open the mark's ration. */
-const ONLY: Record<SoloKind, string> = {
+const ONLY: Record<Food["kind"], string> = {
   kibble: "Solo pienso",
   fresh: "Solo comida",
 };
@@ -155,80 +156,87 @@ export function planOn(plans: MealPlan[], day: string): MealPlan | null {
  * component with no name is called by what it is.
  */
 export function slotRation(plan: MealPlan): string | null {
-  const meals = plan.slots.length;
-  if (meals === 0) return null;
+  return rationOf(slotFoods(plan));
+}
 
-  const parts: string[] = [];
+/** The same meal as a list, for the sheet that corrects its grams. */
+function slotFoods(plan: MealPlan): Food[] {
+  const meals = plan.slots.length;
+  if (meals === 0) return [];
+
+  const share = (daily: number) => Math.max(1, Math.round(daily / meals));
+  const foods: Food[] = [];
   if (hasFresh(plan.kind) && plan.freshGrams) {
-    parts.push(
-      `${Math.round(plan.freshGrams / meals)} g ${plan.freshName ?? "de comida"}`,
-    );
+    foods.push({
+      kind: "fresh",
+      grams: share(plan.freshGrams),
+      name: plan.freshName ?? "de comida",
+    });
   }
   if (hasKibble(plan.kind) && plan.kibbleGrams) {
-    parts.push(
-      `${Math.round(plan.kibbleGrams / meals)} g ${plan.kibbleName ?? "de pienso"}`,
-    );
-  }
-  return parts.length > 0 ? parts.join(" + ") : null;
-}
-
-/**
- * A mixed diet's bowl on a day with only one of its foods.
- *
- * **Twice its usual grams, to make up for the one that is missing**: the food
- * did not arrive, or had gone off. It is exact when each food carries half of
- * the energy, which the app cannot know, and wrong on the day the other one
- * was served and left. So it is what the sheet proposes, never what it
- * insists on.
- */
-function bowlsOf(plan: MealPlan | null): Bowls | null {
-  if (plan?.kind !== "mixed" || !plan.kibbleGrams || !plan.freshGrams)
-    return null;
-  const twice = (daily: number) =>
-    Math.min(MAX_DAILY_GRAMS, Math.round((2 * daily) / plan.slots.length));
-  return {
-    mixed: slotRation(plan),
-    kibble: {
-      grams: twice(plan.kibbleGrams),
+    foods.push({
+      kind: "kibble",
+      grams: share(plan.kibbleGrams),
       name: plan.kibbleName ?? "de pienso",
-    },
-    fresh: {
-      grams: twice(plan.freshGrams),
-      name: plan.freshName ?? "de comida",
-    },
-  };
+    });
+  }
+  return foods;
 }
 
 /**
- * «Solo pienso: 140 g Select Picart», which is what the mark keeps.
+ * Foods as the text a mark keeps: «200 g Food for Joe + 70 g Select Picart»,
+ * or «Solo pienso: 140 g Select Picart» when the other one was at zero.
  *
- * **The words travel in the text** because the mark copies the text: it still
- * says what was missing after the plan changes, with no column to read it
- * from. A plan's ration always starts with a number, so none begins like this.
+ * **Those words travel in the text** because the mark copies the text: it
+ * still says what was missing after the plan changes, with no column to read
+ * it from. A plan's ration always starts with a number, so none begins so.
  */
-export function soloRation(kind: SoloKind, { grams, name }: Portion): string {
-  return `${ONLY[kind]}: ${grams} g ${name}`;
+export function rationOf(foods: Food[]): string | null {
+  const served = foods.filter((food) => food.grams > 0);
+  if (served.length === 0) return null;
+  const text = served.map(({ grams, name }) => `${grams} g ${name}`);
+  const only = served.length < foods.length ? `${ONLY[served[0].kind]}: ` : "";
+  return only + text.join(" + ");
 }
 
-/** A mark's ration taken apart: the food alone it was, if it was one. */
+/** A mark's ration without those words, and the food they name. */
 export function readRation(ration: string | null): {
-  eaten: MealKind;
-  /** What to show under the name: the ration without those words. */
+  only: Food["kind"] | null;
+  /** What to show under the name. */
   food: string | null;
-  solo: Portion | null;
 } {
   for (const kind of ["kibble", "fresh"] as const) {
     const words = `${ONLY[kind]}: `;
-    if (!ration?.startsWith(words)) continue;
-    const food = ration.slice(words.length);
-    const [, grams, name] = /^(\d+) g (.+)$/.exec(food) ?? [];
-    return {
-      eaten: kind,
-      food,
-      solo: grams ? { grams: Number(grams), name } : null,
-    };
+    if (ration?.startsWith(words)) {
+      return { only: kind, food: ration.slice(words.length) };
+    }
   }
-  return { eaten: "mixed", food: ration, solo: null };
+  return { only: null, food: ration };
+}
+
+/**
+ * The grams a mark already has, food by food, for the sheet to correct.
+ *
+ * **The mark's own names and amounts, not the plan's**, which may have moved
+ * on since. A text that does not hold the foods the plan has — a plan changed
+ * from one diet to another the same day — gives the plan's, as if unmarked.
+ */
+export function readFoods(ration: string | null, planned: Food[]): Food[] {
+  const { only, food } = readRation(ration);
+  const parts = (food ?? "").split(/ \+ (?=\d+ g )/).map((part) => {
+    const [, grams, name] = /^(\d+) g (.+)$/.exec(part) ?? [];
+    return grams ? { grams: Number(grams), name } : null;
+  });
+  if (parts.includes(null)) return planned;
+
+  if (only) {
+    if (!planned.some((one) => one.kind === only)) return planned;
+    return planned.map((one) =>
+      one.kind === only ? { ...one, ...parts[0] } : { ...one, grams: 0 },
+    );
+  }
+  if (parts.length !== planned.length) return planned;
+  return planned.map((one, index) => ({ ...one, ...parts[index] }));
 }
 
 /**
@@ -236,12 +244,12 @@ export function readRation(ration: string | null): {
  * comido poco», «solo pienso», both, or null for a plain «sí».
  */
 export function markState(mark: MealMarkRow): string | null {
-  const { eaten } = readRation(mark.ration);
+  const { only } = readRation(mark.ration);
   const words = [
     mark.status === "eaten"
       ? null
       : MEAL_STATUS_LABELS[mark.status as MealStatus],
-    eaten === "mixed" ? null : ONLY[eaten],
+    only && ONLY[only],
   ].filter((word) => word !== null);
   return words.length > 0 ? words.join(", ").toLowerCase() : null;
 }
@@ -261,7 +269,7 @@ export function dayTomas(plan: MealPlan | null, marks: MealMarkRow[]): Toma[] {
   const bySlot = new Map(marks.map((mark) => [mark.slot, mark]));
   const ration = plan ? slotRation(plan) : null;
   const planned = byHour(plan?.slots ?? []);
-  const bowls = bowlsOf(plan);
+  const foods = plan ? slotFoods(plan) : [];
 
   const tomas: Toma[] = planned.map((slot) => {
     const mark = bySlot.get(slot.position) ?? null;
@@ -272,7 +280,7 @@ export function dayTomas(plan: MealPlan | null, marks: MealMarkRow[]): Toma[] {
       at: minutesOf(slot.at),
       ration: mark ? mark.ration : ration,
       kind: plan?.kind ?? null,
-      bowls,
+      foods,
       mark,
     };
   });
@@ -285,7 +293,7 @@ export function dayTomas(plan: MealPlan | null, marks: MealMarkRow[]): Toma[] {
       at: null,
       ration: mark.ration,
       kind: null,
-      bowls: null,
+      foods: [],
       mark,
     });
   }
@@ -389,14 +397,20 @@ export function rationLines(ration: string | null): string[] {
 }
 
 /**
- * Whether the circle may undo this mark on its own.
+ * Whether the circle may undo this meal's mark on its own.
  *
- * Only what has nothing to lose: a bare «sí». A note, «solo pienso», or either
- * of the other two states, is something somebody wrote, and a second tap on the circle
- * opens the sheet instead of throwing it away.
+ * Only what has nothing to lose: a bare «sí» to the plan's own ration. A note,
+ * corrected grams, or either of the other two states, is something somebody
+ * wrote, and a second tap on the circle opens the sheet instead of throwing it
+ * away. A mark whose meal the plan lost has no ration to be compared with.
  */
-export function canUntick(mark: MealMarkRow): boolean {
-  return markState(mark) === null && !mark.note?.trim();
+export function canUntick({ mark, foods }: Toma): boolean {
+  return (
+    mark !== null &&
+    markState(mark) === null &&
+    !mark.note?.trim() &&
+    (foods.length === 0 || mark.ration === rationOf(foods))
+  );
 }
 
 /** Proposed in the order of the day, by how many meals there are. */
@@ -485,6 +499,11 @@ export function parseGrams(text: string): number | null {
   if (!/^\d{1,4}$/.test(cleaned)) return null;
   const grams = Number(cleaned);
   return grams >= 1 && grams <= MAX_DAILY_GRAMS ? grams : null;
+}
+
+/** The grams of one food at one meal: zero is «none of it». */
+export function parseServed(text: string): number | null {
+  return /^0{1,4}$/.test(text.trim()) ? 0 : parseGrams(text);
 }
 
 const GRAMS_ASKED = "¿Cuántos gramos al día?";
