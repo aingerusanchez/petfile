@@ -30,6 +30,9 @@ el paseo que el otro olvidó, escrito entero.
    - **«Déjalo»**: no escribe nada y recarga el día, que ya enseña ese paseo
      con su botón de parar.
 
+   _Cambiado el 22-12-2026: los botones dicen «Parar y salir» (izquierda) y
+   «Que siga» (derecha), en una fila._
+
 ## Los cuatro casos límite (requisitos, con su prueba)
 
 1. **Un cuidador (`sitter`) no puede cerrar un paseo que no escribió** (`0009`).
@@ -77,6 +80,9 @@ paseo no es tuyo**. El mismo diálogo, con «Terminarlo» y «Déjalo»; tus
 paseos se siguen parando con un toque. A un cuidador no se le ofrece
 terminarlo, y si el cierre llega a la base de datos y esta lo ignora, se dice
 y el paseo sigue en pantalla: es el hueco que tenía el cuidador al parar.
+
+_Cambiado el 22-12-2026: los botones dicen «Parar» (izquierda) y «Que siga»
+(derecha), en una fila._
 
 Tras rebasar sobre v0.33.4, que parte en la medianoche el paseo que la
 cruza: **el paseo de otro se cierra entero**, por las dos puertas. La mitad

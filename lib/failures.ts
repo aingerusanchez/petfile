@@ -96,6 +96,9 @@ export const FAILURE_ACTIONS: Record<string, string> = {
   eventsForDay: "leer el día",
   eventsForMonths: "leer el calendario",
   incidentsFor: "leer los incidentes",
+  allEventsFor: "leer el diario",
+  petRole: "comprobar tu acceso",
+  walkAuthorNames: "leer quién pasea",
   // The animal's file.
   getMyPet: "leer la ficha",
   listMyPets: "leer las fichas",
@@ -117,6 +120,7 @@ export const FAILURE_ACTIONS: Record<string, string> = {
   mealPlansFor: "leer la dieta",
   saveMealPlan: "guardar la dieta",
   mealMarksFor: "leer las tomas",
+  allMealMarksFor: "leer las tomas",
   markMeal: "guardar la toma",
   updateMealMark: "guardar la toma",
   deleteMealMark: "desmarcar la toma",
@@ -133,19 +137,21 @@ export const FAILURE_ACTIONS: Record<string, string> = {
  * would be a lie about where the fault is, and the honest version is a
  * sentence about the phone that nothing else in the app says yet.
  *
- * `walkAuthorNames` throws its sentence away too: a walk whose author's name
- * did not arrive is titled «Paseo», which is true, so there is nothing to tell
- * the tutor and no reader to name it to. `petRole` likewise: a role that did
- * not arrive only means the dialog offers the close, and the close itself
- * says whether it was allowed.
+ * `petRole` used to be here, when only the shared-walk dialog read the role
+ * and threw its sentence away. The search screen reads it with the diary and
+ * shows its failure like the others, so it is named now; the dialog still
+ * discards it.
+ *
+ * `walkAuthorNames` left for the same reason: the search finds walks by those
+ * names, and «no hay resultados» would be false without them. The diary and
+ * the dialog still discard it, because there a walk whose author's name did
+ * not arrive is titled «Paseo», which is true.
  */
 export const UNNAMED_FAILURES = [
   "getSession",
   "signedPhotoUrl",
   "pickPetPhoto",
   "cropToSquare",
-  "walkAuthorNames",
-  "petRole",
 ] as const;
 
 /**

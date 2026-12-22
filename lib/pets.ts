@@ -485,10 +485,13 @@ export async function getMyPet(storedId: string | null = null): Promise<{
  * This account's effective role on a ficha, as `pet_role` computes it — the
  * expiry already discounted, so nothing here compares `expires_at` to now.
  *
- * **Read only by the shared-walk dialog**, to decide whether to offer closing
- * somebody else's walk. A failure is a null role and its sentence is thrown
- * away: the dialog then offers the button and `closeSharedWalk`, which asks
- * the database what actually happened, is the authority.
+ * **Two readers.** The shared-walk dialog reads it to decide whether to offer
+ * closing somebody else's walk; there a failure is a null role and its
+ * sentence is thrown away, because the dialog then offers the button and
+ * `closeSharedWalk`, which asks the database what actually happened, is the
+ * authority. The search screen reads it with the diary (`readDiary`) to keep
+ * the «Tratamiento» chip from a relative, and shows its failure like the
+ * other two reads'.
  */
 export async function myPetRole(
   petId: string,

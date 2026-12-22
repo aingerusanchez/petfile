@@ -18,6 +18,117 @@ Las versiones 0.3.0 y 0.4.x se anotan **en retrospectiva**: ese trabajo entró a
 `main` en un solo merge, antes de que este fichero existiera. De 0.5.0 en
 adelante cada entrada corresponde a lo que se construyó bajo ese número.
 
+## [v0.40.2] — 2026-12-22
+
+### Corregido
+
+- **La nota de una toma ya no tapa lo que comió.** Ocupaba el sitio de la
+  ración, y no se perdía nada mientras la ración fue siempre la de la dieta;
+  desde que los gramos se corrigen, escondía justo lo que habías cambiado.
+  Ahora van las dos: la ración y, debajo, la nota. «No ha comido» sigue
+  enseñando solo la nota.
+- **Con el teclado abierto, las hojas suben un poco más** y dejan ver enteros
+  los botones de abajo. En la de la toma, «Guardar» salía cortado.
+
+## [v0.40.1] — 2026-12-22
+
+### Cambiado
+
+- **La hoja de la toma enseña los gramos de cada alimento, y se corrigen.**
+  Sustituye al selector «Mezcla, Pienso, Comida» de la v0.40.0, que solo valía
+  para el día en que faltaba uno de los dos. Al contestar «Sí» o «Poco» salen
+  «Comida» y «Pienso» con los gramos de la dieta: si ese día dejó parte o
+  habéis cambiado las cantidades, se corrigen ahí, y un 0 es «no hubo de esto»,
+  que en el diario se sigue leyendo «Desayuno (solo pienso)». Con una dieta de
+  un solo alimento sale un campo.
+- **La app ya no propone el doble** cuando falta un alimento. Cuánto hay que
+  subir el otro depende de sus calorías, que no conoce, y un doble puesto por
+  ella se podía guardar sin mirarlo.
+- **El círculo no borra unos gramos corregidos**: abre la hoja, como ya hacía
+  con una nota.
+
+### Corregido
+
+- **«No se ha podido guardar» se salía del botón** en la hoja de la toma. Ahora
+  dice «Sin guardar».
+
+## [v0.40.0] — 2026-12-22
+
+### Añadido
+
+- **Con dieta mezcla, una toma puede decir que solo comió pienso o solo
+  comida.** El día que la comida no ha llegado o está mala, la fila decía
+  igualmente que había tomado las dos cosas, y la única forma de aclararlo era
+  una nota. Al contestar «Sí» o «Poco», la hoja de la toma pregunta «¿Qué ha
+  comido?», con «Mezcla» ya puesta: el día normal no pide nada más.
+- **Propone el doble de gramos del alimento que queda**, para suplir al que
+  falta: 140 g de pienso donde tocaban 70. Se pueden corregir, porque si lo que
+  pasó es que dejó la comida en el cuenco, comió los 70 de siempre.
+- **El diario lo dice junto al nombre**, «Desayuno (solo pienso)», y debajo pone
+  solo lo que comió. El buscador ya no saca ese día al buscar el otro alimento,
+  y «solo pienso» los encuentra todos.
+
+## [v0.39.1] — 2026-12-22
+
+### Corregido
+
+- **Parar un paseo sin cobertura ya no pide que lo repitas.** La parada se
+  guardaba con su hora y se subía sola, pero el aviso decía «No hay conexión
+  para terminar el paseo. Inténtalo otra vez cuando vuelva», como si no hubiera
+  servido. Ahora dice «Paseo terminado. Se subirá cuando vuelva la conexión». Y
+  uno que no ha llegado al minuto dice que se borrará, que es lo que pasa con
+  él.
+
+## [v0.39.0] — 2026-12-22
+
+### Añadido
+
+- **Buscar en el diario.** Hasta ahora, para saber qué día fue la última
+  diarrea o cuándo empezó un pienso había que ir hacia atrás día a día. En la
+  hoja del calendario hay una fila nueva, «Buscar en el diario», que abre una
+  pantalla de búsqueda; tocar un resultado lleva a su día.
+- **Encuentra por lo que se escribió y por lo que se marcó:** las notas, lo que
+  comió o se le dio, las kakas de los paseos, los tratamientos y la ración de
+  las tomas marcadas, así que «food for joe» dice qué días la comió. No hacen
+  falta tildes ni la palabra entera. Una toma que no se comió lo dice en su
+  título; una sin marcar no sale, porque no afirma nada.
+- **Y por quién lo sacó.** El nombre de una persona da sus paseos, con el
+  recuento de cada año.
+- **Un filtro por tipo**, que también lista un tipo entero sin escribir nada.
+  A un familiar no se le ofrece Tratamiento: no los ve en la app, y «no hay
+  resultados» no sería verdad.
+- **Las búsquedas que más se repiten se ofrecen al abrirla.** Cuenta la que
+  acaba abriendo un resultado. Se guardan solo en este móvil y cada cuenta ve
+  las suyas.
+- **Lo que otro móvil acaba de apuntar aparece al tirar de la lista hacia
+  abajo.** El buscador lee el diario una vez por sesión para contestar
+  mientras se escribe; lo que se apunta desde este móvil sí sale enseguida.
+
+### Cambiado
+
+- **La pregunta antes de parar el paseo de otra persona, en una sola fila:
+  «Parar» a la izquierda y «Que siga» a la derecha.** Los botones iban uno
+  encima del otro. La esquina de abajo a la derecha es donde descansa el
+  pulgar, y aquí el toque sin querer que cuesta es parar un paseo que no es
+  tuyo, porque no se deshace. Al empezar un paseo con otro abierto, el botón
+  dice «Parar y salir».
+
+## [v0.38.2] — 2026-12-21
+
+### Corregido
+
+- **El calendario ya no pierde marcas cuando la ficha pasa de 1.000 entradas
+  en el último año.** Para pintar sus puntos el calendario pide de una vez los
+  doce meses de entradas del diario, y la API de Supabase de este proyecto
+  corta cualquier respuesta en 1.000 filas sin devolver ningún error: lo que
+  pasa de ahí simplemente no llega. Con unas 170 entradas al mes, una ficha
+  llegaría a ese tope hacia marzo de 2027, y desde entonces los días más
+  antiguos de la ventana se verían vacíos aunque tuvieran paseos, comidas o
+  notas, sin que nada avisara de que faltaban. Ahora la ventana se lee por
+  páginas de 1.000, en un orden total (fecha y, para desempatar, el
+  identificador), de modo que ninguna entrada se salta ni se repite entre
+  páginas, y se sigue pidiendo hasta que una página llega vacía.
+
 ## [v0.38.1] — 2026-12-21
 
 ### Corregido

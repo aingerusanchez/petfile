@@ -1,17 +1,20 @@
-import { ChevronRight } from "lucide-react-native";
-import { Pressable } from "react-native";
+import { ChevronRight, type LucideIcon } from "lucide-react-native";
+import { Pressable, View } from "react-native";
 import { Text } from "./Text";
 import { colors, TOUCH_TARGET } from "./tokens";
 
 type NavRowProps = {
   label: string;
   onPress: () => void;
+  icon?: LucideIcon;
   accessibilityLabel?: string;
   testID?: string;
 };
 
 /**
- * A row that goes somewhere: the label on the left, a chevron on the right.
+ * A row that goes somewhere: the label on the left, with an optional
+ * glyph before it, and a chevron on the right. The glyph is decoration: the
+ * label alone names the row.
  *
  * **No accent and no box.** The chevron is what says "this is pressable", so
  * the row can stay quiet — Frost Grey label, muted glyph — instead of
@@ -30,12 +33,13 @@ type NavRowProps = {
  * §5 of the Perfil spec tabulates it, and the way to make it heavier is
  * `font-semibold`, which names the 600 file rather than a number.
  *
- * Born with only what its one caller uses. A value on the right or a heavier
- * weight arrive with the row that needs them, not before.
+ * Born with only what its one caller uses, the glyph included. A value on the
+ * right or a heavier weight arrive with the row that needs them, not before.
  */
 export function NavRow({
   label,
   onPress,
+  icon: Icon,
   accessibilityLabel,
   testID,
 }: NavRowProps) {
@@ -50,7 +54,10 @@ export function NavRow({
       style={{ minHeight: TOUCH_TARGET }}
       className="flex-row items-center justify-between active:opacity-70"
     >
-      <Text className="text-base text-text-secondary">{label}</Text>
+      <View className="flex-row items-center gap-3">
+        {Icon ? <Icon size={20} color={colors.textTertiary} /> : null}
+        <Text className="text-base text-text-secondary">{label}</Text>
+      </View>
       <ChevronRight size={20} color={colors.textMuted} />
     </Pressable>
   );

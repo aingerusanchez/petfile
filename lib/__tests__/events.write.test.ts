@@ -2,6 +2,7 @@ import {
   closeSharedWalk,
   closeWalk,
   eventsForDay,
+  eventsForMonths,
   replayStop,
   startWalk,
 } from "../events";
@@ -415,5 +416,41 @@ describe("eventsForDay — la lectura de antes de empezar", () => {
     await eventsForDay("pet-1", day, day, { retry: false });
 
     expect(retry).toHaveBeenCalledWith(false);
+  });
+});
+
+describe("eventsForMonths", () => {
+  it("pages the calendar window in a total order", async () => {
+    const full = Array.from({ length: 1000 }, (_, i) => ({ id: `e${i}` }));
+    const ranges: [number, number][] = [];
+    const orders: [string, unknown][] = [];
+    mockFrom.mockImplementation(() => {
+      const builder: Record<string, unknown> = {};
+      for (const name of ["select", "eq", "gte", "lt"])
+        builder[name] = jest.fn(() => builder);
+      builder.order = jest.fn((column: string, options: unknown) => {
+        orders.push([column, options]);
+        return builder;
+      });
+      builder.range = jest.fn((from: number, to: number) => {
+        ranges.push([from, to]);
+        const data = ranges.length === 1 ? full : [];
+        return Promise.resolve({ data, error: null });
+      });
+      return builder;
+    });
+
+    const result = await eventsForMonths("pet-1", new Date(2026, 11, 1), 12);
+
+    expect(result.error).toBeNull();
+    expect(result.events).toHaveLength(1000);
+    expect(ranges).toEqual([
+      [0, 999],
+      [1000, 1999],
+    ]);
+    expect(orders.slice(0, 2)).toEqual([
+      ["occurred_at", { ascending: false }],
+      ["id", { ascending: false }],
+    ]);
   });
 });

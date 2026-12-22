@@ -7,6 +7,8 @@ import {
   isAccessRefusal,
   withTimeout,
 } from "./failures";
+import { readAllPages } from "./paging";
+import { forgetReads } from "./searchCache";
 import { supabase } from "./supabase";
 
 /**
@@ -48,6 +50,13 @@ export type MealPlan = {
 
 export type MealMarkRow = Database["public"]["Tables"]["pet_meal_marks"]["Row"];
 
+/** One food of a meal: which it is, how much of it, and its name. */
+export type Food = {
+  kind: Exclude<MealKind, "mixed">;
+  grams: number;
+  name: string;
+};
+
 /** One meal of one day: what the plan expects, and what was answered. */
 export type Toma = {
   /** The meal's position in the plan, which is what a mark points at. */
@@ -60,6 +69,8 @@ export type Toma = {
   /** The diet of the plan in force that day; null for a meal the plan lost. */
   kind: MealKind | null;
   mark: MealMarkRow | null;
+  /** What the plan puts in it; none for a meal the plan lost. */
+  foods: Food[];
   /**
    * A press on its circle is still on its way to the server. Only the diary's
    * hook sets it: the row is drawn as answered already, and waits.
@@ -98,6 +109,12 @@ export const MEAL_STATUS_SHORT: Record<MealStatus, string> = {
   eaten: "Sí",
   partial: "Poco",
   skipped: "No",
+};
+
+/** Eating one food of a mixed diet. The words open the mark's ration. */
+const ONLY: Record<Food["kind"], string> = {
+  kibble: "Solo pienso",
+  fresh: "Solo comida",
 };
 
 const hasKibble = (kind: MealKind) => kind !== "fresh";
@@ -139,21 +156,102 @@ export function planOn(plans: MealPlan[], day: string): MealPlan | null {
  * component with no name is called by what it is.
  */
 export function slotRation(plan: MealPlan): string | null {
-  const meals = plan.slots.length;
-  if (meals === 0) return null;
+  return rationOf(slotFoods(plan));
+}
 
-  const parts: string[] = [];
+/** The same meal as a list, for the sheet that corrects its grams. */
+function slotFoods(plan: MealPlan): Food[] {
+  const meals = plan.slots.length;
+  if (meals === 0) return [];
+
+  const share = (daily: number) => Math.max(1, Math.round(daily / meals));
+  const foods: Food[] = [];
   if (hasFresh(plan.kind) && plan.freshGrams) {
-    parts.push(
-      `${Math.round(plan.freshGrams / meals)} g ${plan.freshName ?? "de comida"}`,
-    );
+    foods.push({
+      kind: "fresh",
+      grams: share(plan.freshGrams),
+      name: plan.freshName ?? "de comida",
+    });
   }
   if (hasKibble(plan.kind) && plan.kibbleGrams) {
-    parts.push(
-      `${Math.round(plan.kibbleGrams / meals)} g ${plan.kibbleName ?? "de pienso"}`,
+    foods.push({
+      kind: "kibble",
+      grams: share(plan.kibbleGrams),
+      name: plan.kibbleName ?? "de pienso",
+    });
+  }
+  return foods;
+}
+
+/**
+ * Foods as the text a mark keeps: «200 g Food for Joe + 70 g Select Picart»,
+ * or «Solo pienso: 140 g Select Picart» when the other one was at zero.
+ *
+ * **Those words travel in the text** because the mark copies the text: it
+ * still says what was missing after the plan changes, with no column to read
+ * it from. A plan's ration always starts with a number, so none begins so.
+ */
+export function rationOf(foods: Food[]): string | null {
+  const served = foods.filter((food) => food.grams > 0);
+  if (served.length === 0) return null;
+  const text = served.map(({ grams, name }) => `${grams} g ${name}`);
+  const only = served.length < foods.length ? `${ONLY[served[0].kind]}: ` : "";
+  return only + text.join(" + ");
+}
+
+/** A mark's ration without those words, and the food they name. */
+export function readRation(ration: string | null): {
+  only: Food["kind"] | null;
+  /** What to show under the name. */
+  food: string | null;
+} {
+  for (const kind of ["kibble", "fresh"] as const) {
+    const words = `${ONLY[kind]}: `;
+    if (ration?.startsWith(words)) {
+      return { only: kind, food: ration.slice(words.length) };
+    }
+  }
+  return { only: null, food: ration };
+}
+
+/**
+ * The grams a mark already has, food by food, for the sheet to correct.
+ *
+ * **The mark's own names and amounts, not the plan's**, which may have moved
+ * on since. A text that does not hold the foods the plan has — a plan changed
+ * from one diet to another the same day — gives the plan's, as if unmarked.
+ */
+export function readFoods(ration: string | null, planned: Food[]): Food[] {
+  const { only, food } = readRation(ration);
+  const parts = (food ?? "").split(/ \+ (?=\d+ g )/).map((part) => {
+    const [, grams, name] = /^(\d+) g (.+)$/.exec(part) ?? [];
+    return grams ? { grams: Number(grams), name } : null;
+  });
+  if (parts.includes(null)) return planned;
+
+  if (only) {
+    if (!planned.some((one) => one.kind === only)) return planned;
+    return planned.map((one) =>
+      one.kind === only ? { ...one, ...parts[0] } : { ...one, grams: 0 },
     );
   }
-  return parts.length > 0 ? parts.join(" + ") : null;
+  if (parts.length !== planned.length) return planned;
+  return planned.map((one, index) => ({ ...one, ...parts[index] }));
+}
+
+/**
+ * What is out of the ordinary in an answer, for beside the meal's name: «ha
+ * comido poco», «solo pienso», both, or null for a plain «sí».
+ */
+export function markState(mark: MealMarkRow): string | null {
+  const { only } = readRation(mark.ration);
+  const words = [
+    mark.status === "eaten"
+      ? null
+      : MEAL_STATUS_LABELS[mark.status as MealStatus],
+    only && ONLY[only],
+  ].filter((word) => word !== null);
+  return words.length > 0 ? words.join(", ").toLowerCase() : null;
 }
 
 /**
@@ -171,6 +269,7 @@ export function dayTomas(plan: MealPlan | null, marks: MealMarkRow[]): Toma[] {
   const bySlot = new Map(marks.map((mark) => [mark.slot, mark]));
   const ration = plan ? slotRation(plan) : null;
   const planned = byHour(plan?.slots ?? []);
+  const foods = plan ? slotFoods(plan) : [];
 
   const tomas: Toma[] = planned.map((slot) => {
     const mark = bySlot.get(slot.position) ?? null;
@@ -181,6 +280,7 @@ export function dayTomas(plan: MealPlan | null, marks: MealMarkRow[]): Toma[] {
       at: minutesOf(slot.at),
       ration: mark ? mark.ration : ration,
       kind: plan?.kind ?? null,
+      foods,
       mark,
     };
   });
@@ -193,6 +293,7 @@ export function dayTomas(plan: MealPlan | null, marks: MealMarkRow[]): Toma[] {
       at: null,
       ration: mark.ration,
       kind: null,
+      foods: [],
       mark,
     });
   }
@@ -247,8 +348,9 @@ export function mergeLog(events: PetEventRow[], tomas: Toma[]): LogRow[] {
  * circle, which draws it as a question.
  *
  * `note` is the tutor's own text, kept apart because it renders its Markdown
- * like every other note in the diary. **It takes the ration's place**: a row
- * says one thing under its name.
+ * like every other note in the diary. **It goes under the ration and not in
+ * its place**: the grams can be corrected, and a note over them hid that they
+ * had been. Only «no ha comido» drops the ration, which would say it had.
  */
 export function tomaLine(
   toma: Toma,
@@ -275,12 +377,9 @@ export function tomaLine(
 
   const note = mark.note?.trim() || null;
   return {
-    state:
-      mark.status === "eaten"
-        ? null
-        : MEAL_STATUS_LABELS[mark.status as MealStatus].toLowerCase(),
+    state: markState(mark),
     unconfirmed: false,
-    ration: note ? null : ration,
+    ration: mark.status === "skipped" ? null : readRation(ration).food,
     note,
   };
 }
@@ -299,14 +398,20 @@ export function rationLines(ration: string | null): string[] {
 }
 
 /**
- * Whether the circle may undo this mark on its own.
+ * Whether the circle may undo this meal's mark on its own.
  *
- * Only what has nothing to lose: a bare «sí». A note, or either of the other
- * two states, is something somebody wrote, and a second tap on the circle
- * opens the sheet instead of throwing it away.
+ * Only what has nothing to lose: a bare «sí» to the plan's own ration. A note,
+ * corrected grams, or either of the other two states, is something somebody
+ * wrote, and a second tap on the circle opens the sheet instead of throwing it
+ * away. A mark whose meal the plan lost has no ration to be compared with.
  */
-export function canUntick(mark: MealMarkRow): boolean {
-  return mark.status === "eaten" && !mark.note?.trim();
+export function canUntick({ mark, foods }: Toma): boolean {
+  return (
+    mark !== null &&
+    markState(mark) === null &&
+    !mark.note?.trim() &&
+    (foods.length === 0 || mark.ration === rationOf(foods))
+  );
 }
 
 /** Proposed in the order of the day, by how many meals there are. */
@@ -395,6 +500,11 @@ export function parseGrams(text: string): number | null {
   if (!/^\d{1,4}$/.test(cleaned)) return null;
   const grams = Number(cleaned);
   return grams >= 1 && grams <= MAX_DAILY_GRAMS ? grams : null;
+}
+
+/** The grams of one food at one meal: zero is «none of it». */
+export function parseServed(text: string): number | null {
+  return /^0{1,4}$/.test(text.trim()) ? 0 : parseGrams(text);
 }
 
 const GRAMS_ASKED = "¿Cuántos gramos al día?";
@@ -610,6 +720,30 @@ export async function mealMarksFor(
   }
 }
 
+/**
+ * Every answer ever given on a ficha, newest day first, for the search screen.
+ *
+ * `allEventsFor`'s shape, for its reasons: the Data API stops at 1,000 rows
+ * without saying so — a year and a half of two meals a day — and `day` alone
+ * is not a total order, because a day has as many marks as meals.
+ */
+export async function allMealMarksFor(
+  petId: string,
+): Promise<{ marks: MealMarkRow[]; error: string | null }> {
+  const { rows, error } = await readAllPages<MealMarkRow>(
+    (start, end) =>
+      supabase
+        .from("pet_meal_marks")
+        .select("*")
+        .eq("pet_id", petId)
+        .order("day", { ascending: false })
+        .order("id", { ascending: false })
+        .range(start, end),
+    "allMealMarksFor",
+  );
+  return { marks: rows, error };
+}
+
 /** «No ha comido» always says why — the sheet's rule and the table's. */
 export const SKIPPED_NEEDS_NOTE = "Cuenta qué ha pasado";
 
@@ -621,6 +755,9 @@ export const SKIPPED_NEEDS_NOTE = "Cuenta qué ha pasado";
  * `23505`. That phone had a stale screen, so `conflict` says «somebody already
  * did» and the caller re-reads the day — letting it win instead would let a
  * bare «sí» overwrite a «no ha comido» and its note.
+ *
+ * **A conflict forgets the search's read too**: it says this phone's copy of
+ * the marks was already old.
  */
 export async function markMeal(
   petId: string,
@@ -647,8 +784,10 @@ export async function markMeal(
 
   try {
     const { error } = await withTimeout(query, "markMeal");
-    if (!error) return { error: null, conflict: false };
-    if (error.code === "23505") return { error: null, conflict: true };
+    if (!error || error.code === "23505") {
+      forgetReads();
+      return { error: null, conflict: Boolean(error) };
+    }
     if (isAccessRefusal(error)) {
       return { error: MARK_MEAL_REFUSED, conflict: false };
     }
@@ -663,25 +802,35 @@ export async function markMeal(
  *
  * Filtered by the pet as well as the id, like `updateTreatment`: the caller
  * is the perimeter and this is the door.
+ *
+ * `ration` only when what was eaten changed: the mark's own copy stands
+ * otherwise, whatever the plan says by now.
  */
 export async function updateMealMark(
   id: string,
   petId: string,
   status: MealStatus,
   note: string | null,
+  ration?: string | null,
 ): Promise<{ error: string | null }> {
   const cleaned = note?.trim() || null;
   if (status === "skipped" && !cleaned) return { error: SKIPPED_NEEDS_NOTE };
 
   const query = supabase
     .from("pet_meal_marks")
-    .update({ status, note: cleaned })
+    .update({
+      status,
+      note: cleaned,
+      ...(ration === undefined ? {} : { ration }),
+    })
     .eq("id", id)
     .eq("pet_id", petId);
 
   try {
     const { error } = await withTimeout(query, "updateMealMark");
-    return { error: error ? describeFailure(error, "updateMealMark") : null };
+    if (error) return { error: describeFailure(error, "updateMealMark") };
+    forgetReads();
+    return { error: null };
   } catch (cause) {
     return { error: describeFailure(cause, "updateMealMark") };
   }
@@ -700,7 +849,9 @@ export async function deleteMealMark(
 
   try {
     const { error } = await withTimeout(query, "deleteMealMark");
-    return { error: error ? describeFailure(error, "deleteMealMark") : null };
+    if (error) return { error: describeFailure(error, "deleteMealMark") };
+    forgetReads();
+    return { error: null };
   } catch (cause) {
     return { error: describeFailure(cause, "deleteMealMark") };
   }

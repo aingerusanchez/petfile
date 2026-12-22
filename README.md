@@ -128,6 +128,7 @@ app/                     → Expo Router: rutas por archivo (solo rutas, sin UI 
   (tabs)/                → shell autenticado (home, health, profile)
   settings.tsx           → Ajustes: cómo quiere leer la app este tutor; ruta de stack, no una cuarta pestaña
   treatments.tsx         → todo lo que se le ha dado al perro, y una forma de recorrerlo
+  search.tsx             → buscar en el diario por lo que se escribió, se marcó o por quién paseó, para llegar a su día
   weights.tsx            → todas las pesadas que ha habido, con sitio para leerlas
   +not-found.tsx         → pantalla propia de ruta no encontrada
   _sitemap.tsx           → el `/_sitemap` de Expo Router, abierto en desarrollo y cerrado en producción
@@ -181,6 +182,8 @@ components/ui/            → primitivos del sistema de diseño que componen las
   MealPlanSection.tsx     → la dieta en el perfil: leerla, definirla y quitarla
   MealEntry.tsx           → una toma en el registro del día: el círculo que la confirma y la fila que abre su hoja
   MealSheet.tsx           → cuánto ha comido y una nota; «no ha comido» siempre dice por qué
+  SearchRow.tsx           → un resultado del buscador: el día, qué fue y dónde coincide
+  Highlighted.tsx         → un texto con las coincidencias marcadas
   GoogleMark.tsx          → la «G» oficial de Google, en sus cuatro colores
   Button.tsx              → botón: primario / outlined / secundario / link, con tono danger
   LoadingScreen.tsx       → estado de carga a pantalla completa
@@ -197,6 +200,12 @@ lib/                      → lógica de dominio y acceso a datos
   events.ts               → el registro del día: paseos, comidas, medicación e incidencias, en una sola tabla
   meals.ts                → la dieta y las tomas del día: qué tocaba, qué se contestó y qué dice cada fila
   dayMeals.ts             → las tomas del día para el diario: dos lecturas, y el toque que marca antes de que conteste el servidor
+  search.ts               → la búsqueda, pura: qué coincide, por qué y en qué orden
+  diaryRead.ts            → todo lo que el buscador lee de una ficha, a la vez y entero o nada
+  searchCache.ts          → esa lectura, guardada hasta que se cierra la app o se escribe algo
+  frequentSearches.ts     → las búsquedas que más usa cada cuenta, en el dispositivo
+  paging.ts               → leer por páginas lo que la API cortaría en 1.000 filas
+  text.ts                 → comparar sin tildes ni mayúsculas, y dónde coincide
   weights.ts              → la línea de peso: una fecha y no un instante, y un valor por día
   trend.ts                → qué dice un historial de pesadas sobre sí mismo: una regla, dos presentaciones
   treatments.ts           → vacunas, desparasitación y antiparasitarios, y cuándo toca la siguiente

@@ -157,7 +157,7 @@ export function useDayMeals({
     async (toma: Toma) => {
       if (!petId) return "done" as const;
       const mark = toma.mark;
-      if (mark && !canUntick(mark)) return "open-sheet" as const;
+      if (mark && !canUntick(toma)) return "open-sheet" as const;
 
       const press = `${petId}|${key}|${toma.slot}`;
       // A press still on its way owns the circle: a second one would race it

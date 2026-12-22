@@ -304,7 +304,7 @@ test("says «ha comido poco» with the ration, or with the note in its place", a
   await expect(page.getByTestId("home-toma-title-2")).toHaveText(
     "Cena (ha comido poco)",
   );
-  await expect(page.getByTestId("home-toma-says-2")).toHaveCount(0);
+  await expect(page.getByTestId("home-toma-says-2")).toHaveText(RATION_SHOWN);
   await expect(page.getByTestId("home-toma-row-2")).toContainText(
     "Dos bocados",
   );
@@ -411,4 +411,62 @@ test("opens the log's box with the birthday, with a plan and without one", async
   await expect(log.getByTestId("home-birthday")).toHaveText(
     "Loki cumple 3 años",
   );
+});
+
+test("corrects the grams of a meal, and a zero is «solo pienso»", async ({
+  page,
+}) => {
+  const petId = await seedE2EPet({ name: "Loki" });
+  await seedE2EMealPlan(petId, EARLY_AND_LATE);
+  await seedSession(page);
+  await page.goto("/");
+
+  const fresh = page.getByTestId("toma-grams-fresh");
+  const kibble = page.getByTestId("toma-grams-kibble");
+  const save = page.getByTestId("toma-save");
+  const sheet = page.getByTestId("toma-sheet");
+  const says = page.getByTestId("home-toma-says-1");
+
+  await page.getByTestId("home-toma-row-1").click();
+  // Nothing to weigh until something was eaten, nor when nothing was.
+  await expect(page.getByTestId("toma-status-eaten")).toBeVisible();
+  await expect(fresh).toHaveCount(0);
+  await page.getByTestId("toma-status-skipped").click();
+  await expect(fresh).toHaveCount(0);
+  await page.getByTestId("toma-status-eaten").click();
+  await expect(fresh).toHaveValue("200");
+  await expect(kibble).toHaveValue("70");
+
+  // An empty field and two zeros are both asked about, and neither saves.
+  await fresh.fill("");
+  await save.click();
+  await expect(page.getByTestId("toma-grams-error")).toContainText("Pon 0");
+  await fresh.fill("0");
+  await kibble.fill("0");
+  await expect(page.getByTestId("toma-grams-error")).toContainText("«No»");
+  await kibble.fill("140");
+  await expect(page.getByTestId("toma-grams-error")).toHaveCount(0);
+  await save.click();
+
+  await expect(sheet).toBeHidden();
+  await expect(page.getByTestId("home-toma-title-1")).toHaveText(
+    "Desayuno (solo pienso)",
+  );
+  await expect(says).toHaveText("140 g SP salmón");
+  expect(await marksToday(petId)).toMatchObject([
+    { slot: 1, status: "eaten", ration: "Solo pienso: 140 g SP salmón" },
+  ]);
+
+  // The circle does not throw that away: it opens the sheet, as said.
+  await check(page, 1).click();
+  await expect(fresh).toHaveValue("0");
+  await expect(kibble).toHaveValue("140");
+  await expect(save).toBeDisabled();
+  await fresh.fill("100");
+  await kibble.fill("70");
+  await save.click();
+
+  await expect(sheet).toBeHidden();
+  await expect(page.getByTestId("home-toma-title-1")).toHaveText("Desayuno");
+  await expect(says).toHaveText("100 g FfJ 70 g SP salmón");
 });

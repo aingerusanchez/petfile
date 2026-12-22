@@ -1,7 +1,9 @@
 import type { Database } from "./database.types";
 import { MONTHS_ES_SHORT, parseISO, toISO } from "./dates";
 import { describeFailure, withTimeout } from "./failures";
+import { forgetReads } from "./searchCache";
 import { supabase } from "./supabase";
+import { fold } from "./text";
 
 /**
  * Vaccines, deworming and antiparasitics — and when the next one is due.
@@ -306,21 +308,6 @@ export function pending(rows: PetTreatmentRow[]): PetTreatmentRow[] {
 }
 
 /**
- * Text without its accents or its case, for matching what somebody typed.
- *
- * **Spanish makes this necessary rather than nice.** A tutor hunting for the
- * deworming types "desparasitacion" on a phone keyboard that did not offer the
- * accent, and an exact match would tell them the word does not appear in a
- * list where it appears eleven times.
- */
-function fold(text: string): string {
-  return text
-    .normalize("NFD")
-    .replace(/\p{Diacritic}/gu, "")
-    .toLocaleLowerCase("es");
-}
-
-/**
  * The history, narrowed by kind and by what has been typed.
  *
  * **The kind is a filter and the text is a search, and they are different
@@ -523,7 +510,9 @@ export async function logTreatment(
 
   try {
     const { error } = await withTimeout(query, "logTreatment");
-    return { error: error ? describeFailure(error, "logTreatment") : null };
+    if (error) return { error: describeFailure(error, "logTreatment") };
+    forgetReads();
+    return { error: null };
   } catch (cause) {
     return { error: describeFailure(cause, "logTreatment") };
   }
@@ -559,7 +548,9 @@ export async function updateTreatment(
 
   try {
     const { error } = await withTimeout(query, "updateTreatment");
-    return { error: error ? describeFailure(error, "updateTreatment") : null };
+    if (error) return { error: describeFailure(error, "updateTreatment") };
+    forgetReads();
+    return { error: null };
   } catch (cause) {
     return { error: describeFailure(cause, "updateTreatment") };
   }
@@ -598,7 +589,9 @@ export async function deleteTreatment(
 
   try {
     const { error } = await withTimeout(query, "deleteTreatment");
-    return { error: error ? describeFailure(error, "deleteTreatment") : null };
+    if (error) return { error: describeFailure(error, "deleteTreatment") };
+    forgetReads();
+    return { error: null };
   } catch (cause) {
     return { error: describeFailure(cause, "deleteTreatment") };
   }

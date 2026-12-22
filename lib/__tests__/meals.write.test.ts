@@ -1,4 +1,5 @@
 import {
+  allMealMarksFor,
   deleteMealMark,
   dayTomas,
   markMeal,
@@ -117,6 +118,21 @@ describe("correcting and taking back a mark", () => {
     expect(byPet).toHaveBeenCalledWith("pet_id", "pet-1");
   });
 
+  it("rewrites the ration only when what was eaten changed", async () => {
+    const byId = jest.fn(() => ({
+      eq: jest.fn().mockResolvedValue({ error: null }),
+    }));
+    const update = jest.fn(() => ({ eq: byId }));
+    mockFrom.mockReturnValue({ update });
+
+    await updateMealMark("m1", "pet-1", "eaten", null, "Solo pienso: 70 g X");
+    expect(update).toHaveBeenCalledWith({
+      status: "eaten",
+      note: null,
+      ration: "Solo pienso: 70 g X",
+    });
+  });
+
   it("reaches one mark of one pet when taking it back", async () => {
     const byPet = jest.fn().mockResolvedValue({ error: null });
     const byId = jest.fn(() => ({ eq: byPet }));
@@ -125,6 +141,43 @@ describe("correcting and taking back a mark", () => {
     expect(await deleteMealMark("m1", "pet-1")).toEqual({ error: null });
     expect(byId).toHaveBeenCalledWith("id", "m1");
     expect(byPet).toHaveBeenCalledWith("pet_id", "pet-1");
+  });
+});
+
+describe("allMealMarksFor", () => {
+  it("pages the marks in a total order", async () => {
+    const full = Array.from({ length: 1000 }, (_, i) => ({ id: `m${i}` }));
+    const ranges: [number, number][] = [];
+    const orders: [string, unknown][] = [];
+    mockFrom.mockImplementation(() => {
+      const builder: Record<string, unknown> = {};
+      for (const name of ["select", "eq"])
+        builder[name] = jest.fn(() => builder);
+      builder.order = jest.fn((column: string, options: unknown) => {
+        orders.push([column, options]);
+        return builder;
+      });
+      builder.range = jest.fn((from: number, to: number) => {
+        ranges.push([from, to]);
+        const data = ranges.length === 1 ? full : [];
+        return Promise.resolve({ data, error: null });
+      });
+      return builder;
+    });
+
+    const result = await allMealMarksFor("pet-1");
+
+    expect(result.error).toBeNull();
+    expect(result.marks).toHaveLength(1000);
+    expect(mockFrom).toHaveBeenCalledWith("pet_meal_marks");
+    expect(ranges).toEqual([
+      [0, 999],
+      [1000, 1999],
+    ]);
+    expect(orders.slice(0, 2)).toEqual([
+      ["day", { ascending: false }],
+      ["id", { ascending: false }],
+    ]);
   });
 });
 

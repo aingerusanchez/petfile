@@ -6,6 +6,8 @@ import {
   START_WALK_REFUSED,
   withTimeout,
 } from "./failures";
+import { readAllPages } from "./paging";
+import { forgetReads } from "./searchCache";
 import type { PendingStop, StopOutcome } from "./pending";
 import { supabase } from "./supabase";
 import { treatmentsSince, type PetTreatmentRow } from "./treatments";
@@ -25,6 +27,14 @@ import { treatmentsSince, type PetTreatmentRow } from "./treatments";
 export type PetEventRow = Database["public"]["Tables"]["pet_events"]["Row"];
 
 export type EventKind = "walk" | "meal" | "medication" | "incident";
+
+/** The word for each kind, as the diary and the search both say it. */
+export const EVENT_KIND_LABELS: Record<EventKind, string> = {
+  walk: "Paseo",
+  meal: "Comida",
+  medication: "Medicación",
+  incident: "Incidencia",
+};
 
 export type NewEvent = {
   kind: EventKind;
@@ -463,7 +473,9 @@ export async function logEvent(
 
   try {
     const { error } = await withTimeout(query, "logEvent");
-    return { error: error ? describeFailure(error, "logEvent") : null };
+    if (error) return { error: describeFailure(error, "logEvent") };
+    forgetReads();
+    return { error: null };
   } catch (cause) {
     return { error: describeFailure(cause, "logEvent") };
   }
@@ -499,7 +511,9 @@ export async function updateEvent(
 
   try {
     const { error } = await withTimeout(query, "updateEvent");
-    return { error: error ? describeFailure(error, "updateEvent") : null };
+    if (error) return { error: describeFailure(error, "updateEvent") };
+    forgetReads();
+    return { error: null };
   } catch (cause) {
     return { error: describeFailure(cause, "updateEvent") };
   }
@@ -539,6 +553,7 @@ export async function startWalk(
           : describeFailure(error, "startWalk"),
       };
     }
+    forgetReads();
     return { id: data?.id ?? null, error: null };
   } catch (cause) {
     return { id: null, error: describeFailure(cause, "startWalk") };
@@ -568,7 +583,9 @@ export async function closeWalk(
 
   try {
     const { error } = await withTimeout(query, "closeWalk");
-    return { error: error ? describeFailure(error, "closeWalk") : null };
+    if (error) return { error: describeFailure(error, "closeWalk") };
+    forgetReads();
+    return { error: null };
   } catch (cause) {
     return { error: describeFailure(cause, "closeWalk") };
   }
@@ -608,7 +625,10 @@ export async function closeSharedWalk(
     );
     if (error)
       return { outcome: "failed", error: describeFailure(error, "closeWalk") };
-    if ((data?.length ?? 0) > 0) return { outcome: "done", error: null };
+    if ((data?.length ?? 0) > 0) {
+      forgetReads();
+      return { outcome: "done", error: null };
+    }
 
     const { data: rows, error: unreadable } = await withTimeout(
       supabase.from("pet_events").select("id, duration_minutes").eq("id", id),
@@ -620,9 +640,10 @@ export async function closeSharedWalk(
         error: describeFailure(unreadable, "closeWalk"),
       };
     const stillOpen = (rows ?? []).some((row) => row.duration_minutes === null);
-    return stillOpen
-      ? { outcome: "refused", error: CLOSE_SHARED_WALK_REFUSED }
-      : { outcome: "done", error: null };
+    if (stillOpen)
+      return { outcome: "refused", error: CLOSE_SHARED_WALK_REFUSED };
+    forgetReads();
+    return { outcome: "done", error: null };
   } catch (cause) {
     return { outcome: "failed", error: describeFailure(cause, "closeWalk") };
   }
@@ -654,8 +675,18 @@ export async function closeSharedWalk(
  * replay is silent, because a retry that fails is not news and the mark on
  * the row already says an upload is outstanding. The call is kept for the
  * console line, which is where a diagnostic belongs.
+ *
+ * **Only `done` forgets the search's read**: it is the one answer that says
+ * the server holds the intent now. `gone` is a row another phone deleted —
+ * not a write from here — and `failed` changed nothing.
  */
 export async function replayStop(stop: PendingStop): Promise<StopOutcome> {
+  const outcome = await writeStop(stop);
+  if (outcome === "done") forgetReads();
+  return outcome;
+}
+
+async function writeStop(stop: PendingStop): Promise<StopOutcome> {
   if (stop.kind === "delete") {
     try {
       const { error } = await withTimeout(
@@ -788,10 +819,15 @@ export async function eventsForDay(
 /**
  * Every entry in a window of months, for the calendar's marks.
  *
- * One request for the whole window rather than one per month, let alone one
- * per day: thirty round trips to draw one calendar is the kind of thing that
+ * One read for the whole window rather than one per month, let alone one per
+ * day: thirty round trips to draw one calendar is the kind of thing that
  * works on a desk and not in a vet's waiting room — and a per-month fetch
  * cannot know when to run again, which is what `monthsBackBounds` explains.
+ *
+ * **A read, not a request**: the Data API caps a response at 1,000 rows and
+ * truncates without an error, so twelve busy months silently lost their
+ * marks. `readAllPages` asks a page at a time, in a total order (`id` breaks
+ * the ties) so a row on a boundary is neither repeated nor skipped.
  *
  * **The rows, not the summary.** The summary is `summariseMonth`'s job and it
  * also needs the treatments, which come from another table and arrive on
@@ -806,27 +842,47 @@ export async function eventsForMonths(
 ): Promise<{ events: PetEventRow[]; error: string | null }> {
   const { from, to } = monthsBackBounds(month, monthsBack);
 
-  const query = supabase
-    .from("pet_events")
-    .select("*")
-    .eq("pet_id", petId)
-    .gte("occurred_at", from)
-    .lt("occurred_at", to);
+  // A builder is one request, so each page gets its own.
+  const { rows, error } = await readAllPages<PetEventRow>(
+    (start, end) =>
+      supabase
+        .from("pet_events")
+        .select("*")
+        .eq("pet_id", petId)
+        .gte("occurred_at", from)
+        .lt("occurred_at", to)
+        .order("occurred_at", { ascending: false })
+        .order("id", { ascending: false })
+        .range(start, end),
+    "eventsForMonths",
+  );
+  return { events: rows, error };
+}
 
-  try {
-    const { data, error } = await withTimeout(query, "eventsForMonths");
-    if (error)
-      return {
-        events: [],
-        error: describeFailure(error, "eventsForMonths"),
-      };
-    return { events: data ?? [], error: null };
-  } catch (cause) {
-    return {
-      events: [],
-      error: describeFailure(cause, "eventsForMonths"),
-    };
-  }
+/**
+ * The whole diary of a ficha, newest first, for the search screen.
+ *
+ * `select("*")` like every other read of `pet_events`, so the rows are
+ * `PetEventRow` and not a trimmed type: what weighs is the note, and the
+ * search reads that anyway. Paged for the reason `eventsForMonths` gives — the
+ * Data API stops at 1,000 rows without saying so, and a search that silently
+ * lost the oldest entries would answer «no hay» for something written.
+ */
+export async function allEventsFor(
+  petId: string,
+): Promise<{ events: PetEventRow[]; error: string | null }> {
+  const { rows, error } = await readAllPages<PetEventRow>(
+    (start, end) =>
+      supabase
+        .from("pet_events")
+        .select("*")
+        .eq("pet_id", petId)
+        .order("occurred_at", { ascending: false })
+        .order("id", { ascending: false })
+        .range(start, end),
+    "allEventsFor",
+  );
+  return { events: rows, error };
 }
 
 /**
@@ -883,7 +939,9 @@ export async function deleteEvent(
 
   try {
     const { error } = await withTimeout(query, "deleteEvent");
-    return { error: error ? describeFailure(error, "deleteEvent") : null };
+    if (error) return { error: describeFailure(error, "deleteEvent") };
+    forgetReads();
+    return { error: null };
   } catch (cause) {
     return { error: describeFailure(cause, "deleteEvent") };
   }

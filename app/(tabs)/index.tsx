@@ -6,11 +6,8 @@ import {
   ChevronLeft,
   ChevronRight,
   CloudOff,
-  Footprints,
-  Pill,
-  TriangleAlert,
-  UtensilsCrossed,
   type LucideIcon,
+  Search,
 } from "lucide-react-native";
 import { useCallback, useEffect, useRef, useState } from "react";
 import { AppState, Pressable, View } from "react-native";
@@ -19,6 +16,7 @@ import {
   Button,
   colors,
   ErrorNote,
+  EVENT_ICONS,
   Fab,
   FAB_CLEARANCE,
   GoalBlock,
@@ -30,6 +28,7 @@ import {
   MealEntry,
   MealSheet,
   MonthCalendar,
+  NavRow,
   Screen,
   Sheet,
   Skeleton,
@@ -68,6 +67,7 @@ import {
   closeWalk,
   dayBounds,
   endWithinDay,
+  EVENT_KIND_LABELS,
   eventsForDay,
   eventsForMonths,
   formatTimeOfDay,
@@ -176,38 +176,38 @@ const KINDS: Record<
   }
 > = {
   walk: {
-    label: "Paseo",
+    label: EVENT_KIND_LABELS.walk,
     action: "Añadir paseo",
     editAction: "Editar paseo",
-    icon: Footprints,
+    icon: EVENT_ICONS.walk.icon,
     describe: (event, format) =>
       event.duration_minutes
         ? formatDuration(event.duration_minutes, format)
         : null,
   },
   meal: {
-    label: "Comida",
+    label: EVENT_KIND_LABELS.meal,
     action: "Añadir comida",
     editAction: "Editar comida",
-    icon: UtensilsCrossed,
+    icon: EVENT_ICONS.meal.icon,
     field: { label: "Qué ha comido", placeholder: "Pienso" },
     describe: (event) => eventDetail(event, "what"),
   },
   medication: {
-    label: "Medicación",
+    label: EVENT_KIND_LABELS.medication,
     action: "Añadir medicación",
     editAction: "Editar medicación",
-    icon: Pill,
-    tone: colors.warning,
+    icon: EVENT_ICONS.medication.icon,
+    tone: EVENT_ICONS.medication.tone,
     field: { label: "Qué le has dado", placeholder: "Apoquel, media" },
     describe: (event) => eventDetail(event, "what"),
   },
   incident: {
-    label: "Incidencia",
+    label: EVENT_KIND_LABELS.incident,
     action: "Añadir incidencia",
     editAction: "Editar incidencia",
-    icon: TriangleAlert,
-    tone: colors.error,
+    icon: EVENT_ICONS.incident.icon,
+    tone: EVENT_ICONS.incident.tone,
     field: { label: "Qué ha pasado", placeholder: "Cojea de la pata derecha" },
     describe: (event) => eventDetail(event, "what"),
   },
@@ -387,6 +387,14 @@ export default function Home() {
    * It sets where to open and then lets go: the arrows and the calendar move
    * from there like any other day, and the parameter is not consulted again
    * until it changes.
+   *
+   * **Then the parameter is cleared**, in the effect below — a navigation
+   * call, which cannot happen during render — with the shape Salud gives
+   * `?treatment=`. Left in place, asking for the same day twice would not be
+   * a change: open a result from the search, step to another day, search
+   * again, open the same day, and the diary would stay where it was. Clearing
+   * sets `appliedParam` back to `undefined` here, which moves nothing, so the
+   * next `?day=` is a change whatever day it names.
    */
   const { day: askedFor } = useLocalSearchParams<{ day?: string }>();
   const [day, setDay] = useState(() => dayFromParam(askedFor) ?? new Date());
@@ -397,6 +405,12 @@ export default function Home() {
     const asked = dayFromParam(askedFor);
     if (asked) setDay(asked);
   }
+
+  useEffect(() => {
+    if (askedFor && askedFor === appliedParam) {
+      router.setParams({ day: undefined });
+    }
+  }, [askedFor, appliedParam, router]);
   const [picking, setPicking] = useState(false);
   /**
    * The year of entries the calendar draws its marks from, fetched only once
@@ -1924,7 +1938,7 @@ export default function Home() {
     /** The walker's first name, read with the dialog rather than after it. */
     name: string | null;
     /**
-     * What «Terminarlo» goes on to do: `begin` from «Empezar» on a stale
+     * What «Parar» goes on to do: `begin` from «Empezar» on a stale
      * screen, `stop` from «Terminar paseo» on somebody else's walk.
      */
     then: "begin" | "stop";
@@ -2010,7 +2024,7 @@ export default function Home() {
         return;
       }
       await ask(open, "begin");
-      // The read behind the dialog goes on screen too, so «Déjalo» lands on
+      // The read behind the dialog goes on screen too, so «Que siga» lands on
       // a diary that shows the walk, its stop control and its walker's name.
       keepDiaryOnFailedRead.current = true;
       setAttempt((n) => n + 1);
@@ -2024,7 +2038,7 @@ export default function Home() {
   }, [petId, ask, begin]);
 
   /**
-   * «Terminarlo y salgo yo»: the open walk closed whole, then ours opened.
+   * «Parar y salir»: the open walk closed whole, then ours opened.
    *
    * Three answers, and only one of them starts a walk:
    * - **done** — closed by us, or already closed or deleted by the other
@@ -2219,7 +2233,17 @@ export default function Home() {
           // record as walking. The toast and the shake stay, because the tutor
           // has to know there was no network, and the intent is kept with the
           // hour the phone recorded.
-          toast.show({ variant: "error", message: error });
+          //
+          // **Its own sentence, not `error`'s**: that one ends in «Inténtalo
+          // otra vez», and there is nothing left to press — the queue uploads
+          // it by itself.
+          toast.show({
+            variant: "error",
+            message:
+              added === null
+                ? "El paseo no ha llegado al minuto. Se borrará cuando vuelva la conexión."
+                : "Paseo terminado. Se subirá cuando vuelva la conexión.",
+          });
           // The intent is the write that just failed, said again: a close with
           // its minutes, or the delete a clean mis-tap gets. An abandon writes
           // nothing and so cannot arrive here.
@@ -2849,6 +2873,19 @@ export default function Home() {
           testID="home-calendar"
           scrimTestID="home-calendar-scrim"
         >
+          {/* **The door to the search, not the search.** Finding an entry by
+              its words is a separate tool (PRODUCT.md, 10-09-2026); the
+              calendar hosts only the way in, because it is already where
+              somebody goes to find a day. */}
+          <NavRow
+            testID="calendar-search"
+            label="Buscar en el diario"
+            icon={Search}
+            onPress={() => {
+              setPicking(false);
+              router.push("/search");
+            }}
+          />
           <MonthCalendar
             // The window's events and the treatments inside it, and nothing
             // at all until the window has answered: `marksForMonths` owns
@@ -3019,39 +3056,43 @@ export default function Home() {
             {!shared.canClose
               ? "Solo quien lo empezó o un tutor puede terminarlo."
               : shared.then === "begin"
-                ? "Si lo terminas, se apunta entero hasta ahora y empieza el tuyo."
-                : "Si lo terminas, se apunta entero hasta ahora."}
+                ? "Si lo paras, se apunta entero hasta ahora y empieza el tuyo."
+                : "Si lo paras, se apunta entero hasta ahora."}
           </Text>
-          {shared.canClose ? (
-            <View className="mb-3">
+          {/* **The reverse of `FormActions`, on purpose.** The bottom right
+              corner is where the thumb rests, and here the mis-tap that costs
+              something is stopping somebody else's walk, which cannot be
+              undone; on a form it is Cancelar. */}
+          <View className="flex-row gap-3">
+            {shared.canClose ? (
+              <View className="flex-1">
+                <Button
+                  testID="shared-walk-close"
+                  variant="primary"
+                  label={shared.then === "begin" ? "Parar y salir" : "Parar"}
+                  onPress={() => {
+                    if (shared.then === "begin") {
+                      void closeAndBegin();
+                      return;
+                    }
+                    setShared(null);
+                    void stop({
+                      id: shared.walk.id,
+                      roleKnown: shared.roleKnown,
+                    });
+                  }}
+                />
+              </View>
+            ) : null}
+            <View className="flex-1">
               <Button
-                testID="shared-walk-close"
-                variant="primary"
-                label={
-                  shared.then === "begin"
-                    ? "Terminarlo y salgo yo"
-                    : "Terminarlo"
-                }
-                onPress={() => {
-                  if (shared.then === "begin") {
-                    void closeAndBegin();
-                    return;
-                  }
-                  setShared(null);
-                  void stop({
-                    id: shared.walk.id,
-                    roleKnown: shared.roleKnown,
-                  });
-                }}
+                testID="shared-walk-keep"
+                variant="secondary"
+                label={shared.canClose ? "Que siga" : "Vale"}
+                onPress={() => setShared(null)}
               />
             </View>
-          ) : null}
-          <Button
-            testID="shared-walk-keep"
-            variant="secondary"
-            label={shared.canClose ? "Déjalo" : "Vale"}
-            onPress={() => setShared(null)}
-          />
+          </View>
         </Sheet>
       ) : null}
     </Screen>
