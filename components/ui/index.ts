@@ -23,7 +23,7 @@ export { MEAL_KIND_ICONS } from "./mealIcons";
 export { MealPlanSection } from "./MealPlanSection";
 export { MealSheet } from "./MealSheet";
 export { MonthCalendar, type CalendarMark } from "./MonthCalendar";
-export { Highlighted, HIGHLIGHT } from "./Highlighted";
+export { Highlighted } from "./Highlighted";
 export { Inline, Markdown } from "./Markdown";
 export { MarkdownHelp } from "./MarkdownHelp";
 export { NavRow } from "./NavRow";
