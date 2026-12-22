@@ -39,7 +39,7 @@ type FabProps = {
 };
 
 /**
- * The floating action that opens the day's four kinds of entry.
+ * The floating action that opens the day's kinds of entry.
  *
  * **Two taps instead of one, bought deliberately.** The four kinds used to be
  * four buttons across the top of the day view, which is one tap — but at the

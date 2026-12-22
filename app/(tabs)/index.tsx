@@ -221,7 +221,14 @@ const KINDS: Record<
   },
 };
 
-const ORDER: EventKind[] = ["walk", "meal", "medication", "incident"];
+/**
+ * What the floating button offers, in this order.
+ *
+ * `medication` is left out here and kept in `KINDS`: a dose given is an entry
+ * of that kind, marked from its course, and the ones already written are still
+ * read, corrected and deleted. Offering it by hand again is adding it here.
+ */
+const ORDER: EventKind[] = ["walk", "meal", "incident"];
 
 /**
  * How far back the calendar's marks reach, in whole months.

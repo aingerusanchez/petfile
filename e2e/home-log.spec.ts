@@ -8,7 +8,13 @@
  */
 
 import { expect, test } from "@playwright/test";
-import { eventsTableExists, seedSession } from "./auth";
+import {
+  eventsTableExists,
+  resetE2EPets,
+  seedE2EEvents,
+  seedE2EPet,
+  seedSession,
+} from "./auth";
 import { add, clearDayViewPets, seedDayViewPet } from "./home-helpers";
 
 /** El registro del día necesita `0006_events_weights_treatments.sql`. */
@@ -21,6 +27,18 @@ test.beforeAll(async () => {
 test.beforeEach(seedDayViewPet);
 
 test.afterAll(clearDayViewPets);
+
+/**
+ * Medication is not on the floating button, so an entry of that kind is
+ * seeded: a loose one, with no course behind it. Call it before `goto`.
+ */
+async function seedMedication() {
+  await resetE2EPets();
+  const petId = await seedE2EPet({ exercise_goal_minutes: 60 });
+  await seedE2EEvents(petId, [
+    { kind: "medication", occurredAt: new Date(), what: "Apoquel" },
+  ]);
+}
 
 test("shows the day, the goal and a way to log each kind", async ({ page }) => {
   await seedSession(page);
@@ -40,9 +58,11 @@ test("shows the day, the goal and a way to log each kind", async ({ page }) => {
   // shows none of them until it is asked.
   await expect(page.getByTestId("home-add-walk")).toBeHidden();
   await page.getByTestId("home-add").click();
-  for (const kind of ["walk", "meal", "medication", "incident"]) {
+  for (const kind of ["walk", "meal", "incident"]) {
     await expect(page.getByTestId(`home-add-${kind}`)).toBeVisible();
   }
+  // A dose is marked from its course, never typed in from here.
+  await expect(page.getByTestId("home-add-medication")).toHaveCount(0);
 
   // Four ways out; the scrim is one of them.
   await page.getByTestId("home-add-scrim").click();
@@ -58,7 +78,7 @@ test("keeps the screen standing when the log cannot be read", async ({
   await page.goto("/");
 
   // One component's failure must not block the whole interface: the header,
-  // the goal and the four actions all come from the pet and stay.
+  // the goal and the three actions all come from the pet and stay.
   await expect(page.getByTestId("home-log-error")).toBeVisible();
   await expect(page.getByTestId("home-title")).toBeVisible();
   await expect(page.getByTestId("home-add")).toBeVisible();
@@ -184,12 +204,10 @@ test("reopens an entry to correct it", async ({ page }) => {
 test("deletes an entry from its own sheet, asking once", async ({ page }) => {
   test.skip(!ready, "requires 0006_events_weights_treatments.sql");
 
+  await seedMedication();
   await seedSession(page);
   await page.goto("/");
 
-  await add(page, "medication");
-  await page.getByTestId("entry-value").fill("Apoquel");
-  await page.getByTestId("entry-save").click();
   await expect(page.getByTestId("home-log")).toContainText("Apoquel");
 
   await page.getByTestId("home-log").getByRole("button").first().click();
@@ -202,6 +220,36 @@ test("deletes an entry from its own sheet, asking once", async ({ page }) => {
   await page.getByTestId("entry-delete-cancel").click();
   await expect(page.getByTestId("entry-delete")).toBeVisible();
 
+  await page.getByTestId("entry-delete").click();
+  await page.getByTestId("entry-delete-confirm").click();
+
+  await expect(page.getByTestId("home-empty")).toBeVisible();
+});
+
+test("an old medication entry can still be read, corrected and deleted", async ({
+  page,
+}) => {
+  test.skip(!ready, "requires 0006_events_weights_treatments.sql");
+
+  await seedMedication();
+  await seedSession(page);
+  await page.goto("/");
+
+  const log = page.getByTestId("home-log");
+  await expect(log).toContainText("Medicación");
+  await expect(log).toContainText("Apoquel");
+
+  await log.getByRole("button").first().click();
+  await expect(page.getByTestId("entry-title")).toHaveText("Editar medicación");
+  await expect(page.getByTestId("entry-value")).toHaveValue("Apoquel");
+  await expect(page.getByTestId("stool-toggle")).toBeHidden();
+  await page.getByTestId("entry-value").fill("Atopica");
+  await page.getByTestId("entry-save").click();
+
+  await expect(log).toContainText("Atopica");
+  await expect(log).not.toContainText("Apoquel");
+
+  await log.getByRole("button").first().click();
   await page.getByTestId("entry-delete").click();
   await page.getByTestId("entry-delete-confirm").click();
 
@@ -508,8 +556,8 @@ test("offers the scale on a walk and nowhere else", async ({ page }) => {
   await seedSession(page);
   await page.goto("/");
 
-  // A meal, a medication and an incident are a moment, not an outing.
-  for (const kind of ["meal", "medication", "incident"]) {
+  // A meal and an incident are a moment, not an outing.
+  for (const kind of ["meal", "incident"]) {
     await add(page, kind);
     await expect(page.getByTestId("entry-note")).toBeVisible();
     await expect(page.getByTestId("stool-toggle")).toBeHidden();
@@ -520,9 +568,7 @@ test("offers the scale on a walk and nowhere else", async ({ page }) => {
   await expect(page.getByTestId("stool-toggle")).toBeVisible();
 });
 
-test("logs the other three kinds without touching the goal", async ({
-  page,
-}) => {
+test("logs the other two kinds without touching the goal", async ({ page }) => {
   test.skip(!ready, "requires 0006_events_weights_treatments.sql");
 
   await seedSession(page);
@@ -530,7 +576,6 @@ test("logs the other three kinds without touching the goal", async ({
 
   for (const [kind, what] of [
     ["meal", "Pienso"],
-    ["medication", "Apoquel"],
     ["incident", "Cojea de la pata derecha"],
   ] as const) {
     await add(page, kind);

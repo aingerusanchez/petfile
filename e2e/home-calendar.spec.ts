@@ -45,6 +45,15 @@ test("opens the calendar from the date and says what each day carried", async ({
 }) => {
   test.skip(!ready, "requires 0006_events_weights_treatments.sql");
 
+  const yesterday = new Date();
+  yesterday.setDate(yesterday.getDate() - 1);
+
+  // Medication is not on the floating button, so it is there before the page.
+  await resetE2EPets();
+  const petId = await seedE2EPet({ exercise_goal_minutes: 60 });
+  await seedE2EEvents(petId, [
+    { kind: "medication", occurredAt: yesterday, what: "Apoquel" },
+  ]);
   await seedSession(page);
   await page.goto("/");
 
@@ -54,13 +63,7 @@ test("opens the calendar from the date and says what each day carried", async ({
   await page.getByTestId("entry-value").fill("Cojea de la pata");
   await page.getByTestId("entry-save").click();
   await expect(page.getByTestId("home-log")).toContainText("Cojea");
-  await add(page, "medication");
-  await page.getByTestId("entry-value").fill("Apoquel");
-  await page.getByTestId("entry-save").click();
   await expect(page.getByTestId("home-log")).toContainText("Apoquel");
-
-  const yesterday = new Date();
-  yesterday.setDate(yesterday.getDate() - 1);
 
   await page.getByTestId("home-day").click();
   await expect(page.getByTestId("home-calendar")).toBeVisible();
@@ -720,12 +723,7 @@ test("keeps every control on the 48dp floor here too", async ({ page }) => {
 
   await floor(["home-prev-day", "home-next-day", "home-day", "home-add"]);
   await page.getByTestId("home-add").click();
-  await floor([
-    "home-add-walk",
-    "home-add-meal",
-    "home-add-medication",
-    "home-add-incident",
-  ]);
+  await floor(["home-add-walk", "home-add-meal", "home-add-incident"]);
 
   await page.getByTestId("home-add-walk").click();
   await floor([
