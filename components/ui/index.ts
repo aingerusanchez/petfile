@@ -10,6 +10,8 @@ export { Celebration } from "./Celebration";
 export { CelebrationProvider, useCelebration } from "./CelebrationProvider";
 export { Chip, ChipGroup } from "./Chip";
 export { DateField } from "./DateField";
+export { DoseEntry } from "./DoseEntry";
+export { DoseSheet } from "./DoseSheet";
 export { ErrorNote } from "./ErrorNote";
 export { FormActions } from "./FormActions";
 export { Fab, FAB_CLEARANCE, type FabAction } from "./Fab";

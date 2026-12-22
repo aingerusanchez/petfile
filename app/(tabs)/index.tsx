@@ -5,6 +5,7 @@ import {
   CalendarDays,
   ChevronLeft,
   ChevronRight,
+  CircleCheck,
   CloudOff,
   type LucideIcon,
   Search,
@@ -15,6 +16,8 @@ import Animated, { FadeOut, useReducedMotion } from "react-native-reanimated";
 import {
   Button,
   colors,
+  DoseEntry,
+  DoseSheet,
   ErrorNote,
   EVENT_ICONS,
   Fab,
@@ -45,8 +48,10 @@ import {
   useToast,
 } from "../../components/ui";
 import { NOTE_LIMIT } from "../../lib/limit";
+import { useDayDoses } from "../../lib/dayDoses";
 import { useDayIllnesses } from "../../lib/dayIllnesses";
 import { useDayMeals } from "../../lib/dayMeals";
+import { doseState, doseTap, settleDoses, type Dose } from "../../lib/doses";
 import type { PetIllnessRow } from "../../lib/illnesses";
 import { mergeLog, tomaLine, type Toma } from "../../lib/meals";
 import {
@@ -1334,6 +1339,16 @@ export default function Home() {
     onDay: dayIllnesses,
     reread: rereadIllnesses,
   } = useDayIllnesses({ petId, day, unasked });
+  /** The courses' doses for the day, and the sheet open on one. */
+  const {
+    doses,
+    expecting: expectingDoses,
+    nowMinutes: doseClock,
+    reread: rereadCourses,
+    rereadDoses,
+    give: giveDose,
+  } = useDayDoses({ petId, day, unasked });
+  const [doseOpen, setDoseOpen] = useState<Dose | null>(null);
   const [mealOpen, setMealOpen] = useState<Toma | null>(null);
   /**
    * **Whether `runningId` has been read for the pet on screen.** Derived, not
@@ -1564,6 +1579,7 @@ export default function Home() {
     // The meals ride along like the treatments, and like them are not part
     // of the answer: a failed read of theirs draws nothing.
     rereadMeals();
+    rereadCourses();
     rereadIllnesses();
     // The resolver goes in **before** the bump: the effect run that the bump
     // causes claims it on the way past. See `awaitingReload`.
@@ -1576,7 +1592,7 @@ export default function Home() {
     superseded?.settle(false);
     setAttempt((n) => n + 1);
     return settled;
-  }, [readTreatments, rereadMeals, rereadIllnesses]);
+  }, [readTreatments, rereadMeals, rereadCourses, rereadIllnesses]);
 
   /**
    * Pulling the diary down reads it again, and says so while it does.
@@ -2453,10 +2469,12 @@ export default function Home() {
   if (!pet) return <LoadingScreen />;
 
   /**
-   * The log as it is drawn: the day's entries with the plan's meals among
-   * them, each at the height of its approximate hour.
+   * The log as it is drawn: the day's entries with the plan's meals and the
+   * doses still standing among them, each at the height of its planned hour.
+   * The minutes above go on counting `events` alone.
    */
-  const logRows = mergeLog(events, tomas ?? []);
+  const settled = settleDoses(doses ?? [], events, dayKey(day));
+  const logRows = mergeLog(settled.events, tomas ?? [], settled.rows);
   /**
    * **The log waits for the meals only where drawing without them would be
    * taken back a moment later.** An empty day would say «Todavía no hay nada
@@ -2467,6 +2485,9 @@ export default function Home() {
    */
   const mealsPending =
     tomas === null && (events.length === 0 || expectingMeals);
+  /** The doses, on the same terms. */
+  const dosesPending =
+    doses === null && (events.length === 0 || expectingDoses);
   /**
    * The birthday's own line: the cake the calendar marks the day with, and
    * the one sentence that says how old.
@@ -2492,6 +2513,46 @@ export default function Home() {
       toast.show({ variant: "error", message: outcome.error });
     }
   };
+
+  /**
+   * Writes a dose down, and says whether this press is what wrote it.
+   *
+   * **The day is read again as the hook reads the doses**, since
+   * `settleDoses` believes either read.
+   */
+  const markDose = async (dose: Dose, at: Date, note: string | null) => {
+    const { error, already, conflict } = await giveDose(dose, at, note);
+    if (error) {
+      toast.show({ variant: "error", message: error });
+      return false;
+    }
+    setAttempt((n) => n + 1);
+    if (!conflict) return true;
+    // Said, unlike a meal's: whoever arrives second may have given another.
+    const when = already
+      ? ` a las ${formatTimeOfDay(new Date(already.occurred_at), settings.timeFormat)}`
+      : "";
+    toast.show({ variant: "warning", message: `Ya estaba apuntada${when}` });
+    setDoseOpen(null);
+    return false;
+  };
+  const correctDose = (event: PetEventRow) =>
+    setEditing({ kind: "medication", event });
+  /** **Never takes a dose back**: a given one opens its entry. */
+  const pressDoseCircle = (dose: Dose) => {
+    if (dose.given) correctDose(dose.given);
+    else if (dose.pending) return;
+    else if (doseTap(dose, new Date()) === "sheet") setDoseOpen(dose);
+    else void markDose(dose, new Date(), null);
+  };
+  /**
+   * The day the entry's sheet writes to. **A dose's is its own**: the row of
+   * one given past midnight is opened from the day before.
+   */
+  const editingDay =
+    editing?.event?.medicine_id != null
+      ? new Date(editing.event.occurred_at)
+      : day;
 
   /**
    * **The birthday takes the headline over "Hoy" or the weekday.**
@@ -2794,7 +2855,7 @@ export default function Home() {
           The waiting state fills the slots the rows will fill: see
           `LogSkeleton`. The title is the real word, because it is true before
           the rows land. */}
-      {loading || (logError === null && mealsPending) ? (
+      {loading || (logError === null && (mealsPending || dosesPending)) ? (
         <Group testID="home-log-skeleton" title="Registro">
           <LogSkeleton />
         </Group>
@@ -2880,8 +2941,23 @@ export default function Home() {
                   if (!row.toma.pending) setMealOpen(row.toma);
                 }}
               />
-            ) : // `mergeLog` is given no doses here yet, so there is no such row.
-            null,
+            ) : (
+              <DoseEntry
+                key={`dose-${row.dose.medicineId}-${row.dose.slot}`}
+                dose={row.dose}
+                state={doseState(
+                  row.dose,
+                  { past: !isToday, nowMinutes: doseClock },
+                  settings.timeFormat,
+                )}
+                timeSample={timeSample}
+                onTick={() => pressDoseCircle(row.dose)}
+                onPress={() => {
+                  if (row.dose.given) correctDose(row.dose.given);
+                  else if (!row.dose.pending) setDoseOpen(row.dose);
+                }}
+              />
+            ),
           )}
         </Group>
       )}
@@ -2937,8 +3013,16 @@ export default function Home() {
         <EntrySheet
           kind={editing.kind}
           event={editing.event}
-          day={day}
-          dayLabel={isToday ? null : `${headline}, ${formatDayDate(day)}`}
+          day={editingDay}
+          // **Named whenever it is not the page's, today included**: with
+          // nothing said, the sheet reads as writing to the day behind it.
+          dayLabel={
+            dayKey(editingDay) !== dayKey(day)
+              ? `${formatDayHeadline(editingDay, today)}, ${formatDayDate(editingDay)}`
+              : isToday
+                ? null
+                : `${headline}, ${formatDayDate(day)}`
+          }
           onClose={() => setEditing(null)}
           onSaved={(walkMinutes, removed) => {
             /**
@@ -3036,6 +3120,8 @@ export default function Home() {
             }
             setEditing(null);
             setAttempt((n) => n + 1);
+            // A dose is read twice, as an entry and as its course's answer.
+            if (editing.event?.medicine_id != null) rereadDoses();
             if (crossed) celebrate(CELEBRATION_TONES);
           }}
           onFailed={(message) => toast.show({ variant: "error", message })}
@@ -3056,6 +3142,18 @@ export default function Home() {
             rereadMarks();
           }}
           onFailed={(message) => toast.show({ variant: "error", message })}
+        />
+      ) : null}
+      {doseOpen ? (
+        <DoseSheet
+          dose={doseOpen}
+          dayLabel={isToday ? null : `${headline}, ${formatDayDate(day)}`}
+          onClose={() => setDoseOpen(null)}
+          onSave={async (at, note) => {
+            const saved = await markDose(doseOpen, at, note);
+            if (saved) setDoseOpen(null);
+            return saved;
+          }}
         />
       ) : null}
       {shared ? (
@@ -3379,6 +3477,8 @@ function Entry({
   const stools = readStools(event.details);
   const Icon = spec?.icon;
   const title = walkTitle(event, walkers, running) ?? spec?.label ?? event.kind;
+  /** An entry that answers a course's dose. */
+  const given = event.medicine_id != null;
 
   return (
     <Pressable
@@ -3395,6 +3495,7 @@ function Entry({
         time,
         described,
         describeStools(stools),
+        given ? "dada" : null,
         pending ? "no sincronizado" : null,
       ]
         .filter(Boolean)
@@ -3527,6 +3628,18 @@ function Entry({
               <StoolMark value={stool} size={20} color={colors.textTertiary} />
             </View>
           ))}
+        </View>
+      ) : null}
+      {/* Where the meal's check is, so what is done lines up in a column. */}
+      {given ? (
+        <View
+          testID={`log-given-${event.id}`}
+          className="shrink-0 pt-0.5"
+          accessibilityElementsHidden
+          importantForAccessibility="no-hide-descendants"
+          aria-hidden
+        >
+          <CircleCheck size={24} strokeWidth={2} color={colors.accent} />
         </View>
       ) : null}
     </Pressable>
