@@ -18,6 +18,41 @@ Las versiones 0.3.0 y 0.4.x se anotan **en retrospectiva**: ese trabajo entró a
 `main` en un solo merge, antes de que este fichero existiera. De 0.5.0 en
 adelante cada entrada corresponde a lo que se construyó bajo ese número.
 
+## [v0.41.0] — 2026-12-22
+
+### Añadido
+
+- **Las enfermedades se apuntan en Salud.** Lo que dice el veterinario no tenía
+  dónde ir: un diagnóstico y sus tres medicinas acababan como cuatro entradas
+  del diario, con horas en las que no había pasado nada. Ahora son una ficha
+  con qué tiene, qué día empezó y lo que ha dicho el veterinario, con las
+  listas y los titulares de las notas. No hay fecha de fin: el primer día nadie
+  sabe cuánto va a durar.
+- **Se abre para leer.** A la hora de dar la medicina lo que hace falta es la
+  pauta entera, ya compuesta; corregirla o borrarla está en «Editar».
+- **La escriben quien abrió la ficha y los tutores.** El cuidador la lee,
+  porque es quien puede tener que dar la medicina. Un familiar no la ve.
+- **El diario la enseña el día que empezó**, en una sección «Enfermedades» por
+  encima de los tratamientos, con sus tres primeras líneas. Tocarla la abre en
+  Salud.
+- **El calendario marca ese día** con el mismo punto rojo que una incidencia, y
+  la leyenda pasa a decir «Incidencia o enfermedad».
+- **El buscador las encuentra** por lo que se escribió, y tiene su filtro
+  «Enfermedad», que a un familiar no se le ofrece.
+
+### Cambiado
+
+- **Salud ya no lista las incidencias.** La sección «Enfermedades» enseñaba las
+  del diario, y ahora enseña enfermedades. Las incidencias siguen donde se
+  apuntaron: se encuentran por el punto rojo del calendario o, todas juntas,
+  con el filtro «Incidencia» del buscador sin escribir nada.
+
+### Interno
+
+- Hace falta aplicar `supabase/migrations/0018_illnesses.sql`. Sin ella el
+  diario no enseña la sección, pero Salud da un error y el buscador no puede
+  leer.
+
 ## [v0.40.2] — 2026-12-22
 
 ### Corregido
