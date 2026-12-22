@@ -18,6 +18,22 @@ Las versiones 0.3.0 y 0.4.x se anotan **en retrospectiva**: ese trabajo entró a
 `main` en un solo merge, antes de que este fichero existiera. De 0.5.0 en
 adelante cada entrada corresponde a lo que se construyó bajo ese número.
 
+## [v0.40.0] — 2026-12-22
+
+### Añadido
+
+- **Con dieta mezcla, una toma puede decir que solo comió pienso o solo
+  comida.** El día que la comida no ha llegado o está mala, la fila decía
+  igualmente que había tomado las dos cosas, y la única forma de aclararlo era
+  una nota. Al contestar «Sí» o «Poco», la hoja de la toma pregunta «¿Qué ha
+  comido?», con «Mezcla» ya puesta: el día normal no pide nada más.
+- **Propone el doble de gramos del alimento que queda**, para suplir al que
+  falta: 140 g de pienso donde tocaban 70. Se pueden corregir, porque si lo que
+  pasó es que dejó la comida en el cuenco, comió los 70 de siempre.
+- **El diario lo dice junto al nombre**, «Desayuno (solo pienso)», y debajo pone
+  solo lo que comió. El buscador ya no saca ese día al buscar el otro alimento,
+  y «solo pienso» los encuentra todos.
+
 ## [v0.39.1] — 2026-12-22
 
 ### Corregido
