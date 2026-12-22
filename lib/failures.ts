@@ -116,6 +116,9 @@ export const FAILURE_ACTIONS: Record<string, string> = {
   updateTreatment: "guardar el tratamiento",
   deleteTreatment: "borrar el tratamiento",
   treatmentsFor: "leer los tratamientos",
+  illnessesFor: "leer las enfermedades",
+  saveIllness: "guardar la enfermedad",
+  deleteIllness: "borrar la enfermedad",
   saveVet: "guardar el veterinario",
   mealPlansFor: "leer la dieta",
   saveMealPlan: "guardar la dieta",
@@ -281,3 +284,11 @@ export const CLOSE_SHARED_WALK_REFUSED =
  */
 export const MARK_MEAL_REFUSED =
   "No se ha marcado: con tu acceso a esta ficha no se puede apuntar. Quien la abrió puede cambiarlo.";
+
+/**
+ * A correction that matched no row: deleted from the other phone, or refused
+ * by the policies, which say nothing on an `update`. No "vuelve a intentarlo",
+ * for the reason `START_WALK_REFUSED` gives.
+ */
+export const ILLNESS_NOT_SAVED =
+  "No se ha guardado: la enfermedad ya no está, o tu acceso no deja cambiarla.";
