@@ -12,12 +12,13 @@
  */
 
 import { expect, test, type Page } from "@playwright/test";
-import { formatDayDate } from "../lib/dates";
+import { formatDayDate, toISO } from "../lib/dates";
 import {
   e2eOwner,
   eventsTableExists,
   resetE2EPets,
   seedE2EEvents,
+  seedE2EIllnesses,
   seedE2EMealPlan,
   seedE2EPet,
   seedSession,
@@ -365,10 +366,38 @@ test("says it could not read the diary instead of finding nothing", async ({
   await expect(page.getByTestId(`search-row-event:${id}`)).toBeVisible();
 });
 
+test("finds an illness and opens the day it started", async ({ page }) => {
+  const on = daysAgo(8);
+  const [id] = await seedE2EIllnesses(petId, [
+    {
+      startedOn: toISO({
+        year: on.getFullYear(),
+        month: on.getMonth() + 1,
+        day: on.getDate(),
+      }),
+      title: "Diarrea",
+      description: "El veterinario dice que son **giardias**",
+    },
+  ]);
+
+  await openDiary(page);
+  await openSearch(page);
+  await page.getByTestId("search-kind-illness").click();
+  const row = page.getByTestId(`search-row-illness:${id}`);
+  await expect(row).toHaveAccessibleName(/^Diarrea, Enfermedad, el /);
+
+  await page.getByTestId("search-field").fill("giardias");
+  await expect(row).toContainText("son giardias");
+
+  await row.click();
+  await expectDiaryOn(page, on);
+  await expect(page.getByTestId(`home-illness-${id}`)).toContainText("Diarrea");
+});
+
 /**
  * The ficha is the guest's and this worker's account is its relative: the
- * database shows a relative no treatments, so the chip would say «no hay»
- * where the truth is «no se te enseñan».
+ * database shows a relative no treatments and no illnesses, so either chip
+ * would say «no hay» where the truth is «no se te enseñan».
  */
 test("offers no treatment chip to a relative", async ({ page }) => {
   test.skip(!guestConfigured(), guestSkipReason());
@@ -412,6 +441,7 @@ test("offers no treatment chip to a relative", async ({ page }) => {
   );
   await expect(page.getByTestId("search-kind-incident")).toBeVisible();
   await expect(page.getByTestId("search-kind-treatment")).toHaveCount(0);
+  await expect(page.getByTestId("search-kind-illness")).toHaveCount(0);
 });
 
 /**

@@ -20,6 +20,9 @@ export type IllnessDraft = {
   description: string;
 };
 
+/** The word for one, where its kind is said: the search. */
+export const ILLNESS_LABEL = "Enfermedad";
+
 /** The lengths `0018` checks, for the form's fields to stop at. */
 export const ILLNESS_TITLE_LIMIT = 80;
 export const ILLNESS_DESCRIPTION_LIMIT = 2000;

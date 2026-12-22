@@ -1,6 +1,8 @@
 import { walkTitle } from "./authors";
 import { EVENT_KIND_LABELS, dayKey, eventDetail } from "./events";
 import type { EventKind, PetEventRow } from "./events";
+import { ILLNESS_LABEL } from "./illnesses";
+import type { PetIllnessRow } from "./illnesses";
 import { parseBlocks } from "./markdown";
 import { markState, readRation } from "./meals";
 import type { MealMarkRow } from "./meals";
@@ -11,15 +13,15 @@ import type { PetTreatmentRow, TreatmentKind } from "./treatments";
 import { findMatches, searchTerms, fold, type Range } from "./text";
 import { openWalkIn } from "./walk";
 
-export type SearchKind = EventKind | "treatment";
+export type SearchKind = EventKind | "treatment" | "illness";
 export type SearchQuery = { text: string; kind: SearchKind | null };
 
 export type SearchHit = {
-  key: string; // `event:${id}`, `treatment:${id}` o `mark:${id}`
+  key: string; // `event:`, `treatment:`, `illness:` o `mark:` y el id
   kind: SearchKind;
   treatmentKind: TreatmentKind | null;
   day: string; // AAAA-MM-DD local
-  at: string | null; // occurred_at; null en tratamientos y tomas
+  at: string | null; // occurred_at; null en lo que no tiene hora
   title: string;
   titleMatches: Range[];
   reason: { text: string; matches: Range[] } | null;
@@ -194,6 +196,26 @@ function treatmentHit(row: PetTreatmentRow, terms: string[]): SearchHit | null {
   };
 }
 
+/** An illness, on the day it started: that day of the diary is the way in. */
+function illnessHit(row: PetIllnessRow, terms: string[]): SearchHit | null {
+  const description = row.description ? plainNote(row.description) : "";
+
+  if (!matchesAll([row.title, description, ILLNESS_LABEL].join("\n"), terms))
+    return null;
+
+  return {
+    key: `illness:${row.id}`,
+    kind: "illness",
+    treatmentKind: null,
+    day: row.started_on,
+    at: null,
+    title: row.title,
+    titleMatches: findMatches(row.title, terms),
+    reason: noteReason(row.description, terms),
+    durationMinutes: null,
+  };
+}
+
 /**
  * An answered meal, found by its name, its ration, its note and «Comida».
  *
@@ -231,48 +253,48 @@ function markHit(mark: MealMarkRow, terms: string[]): SearchHit | null {
 }
 
 /**
- * Every entry, treatment and answered meal that holds all the words typed,
- * newest day first.
+ * Every entry, treatment, illness and answered meal that holds all the words
+ * typed, newest day first.
  *
  * **«Todos» with nothing typed lists nothing**: the whole diary is not a
  * search result. A kind chip with nothing typed lists everything of that kind.
  *
- * **Within a day: treatments, meals, then the timed entries**, latest first.
- * Neither of the first two has an hour; a meal's place in the plan orders it.
+ * **Within a day: illnesses, treatments, meals, then the timed entries**,
+ * latest first. None of the first three has an hour; a meal's place in the plan
+ * orders it.
  */
 export function searchDiary(
   {
     events,
     treatments,
+    illnesses,
     marks,
     names,
-  }: Pick<DiaryRead, "events" | "treatments" | "marks" | "names">,
+  }: Pick<DiaryRead, "events" | "treatments" | "illnesses" | "marks" | "names">,
   query: SearchQuery,
 ): SearchHit[] {
   const terms = searchTerms(query.text);
   if (terms.length === 0 && query.kind === null) return [];
 
-  const wantEvents = query.kind !== "treatment";
-  const wantTreatments = query.kind === null || query.kind === "treatment";
+  const wants = (kind: SearchKind) =>
+    query.kind === null || query.kind === kind;
 
-  const fromTreatments = wantTreatments
+  const fromIllnesses = wants("illness")
+    ? illnesses.flatMap((row) => illnessHit(row, terms) ?? [])
+    : [];
+  const fromTreatments = wants("treatment")
     ? treatments.flatMap((row) => treatmentHit(row, terms) ?? [])
     : [];
-  const fromMarks =
-    query.kind === null || query.kind === "meal"
-      ? [...marks]
-          .sort((a, b) => b.slot - a.slot)
-          .flatMap((mark) => markHit(mark, terms) ?? [])
-      : [];
+  const fromMarks = wants("meal")
+    ? [...marks]
+        .sort((a, b) => b.slot - a.slot)
+        .flatMap((mark) => markHit(mark, terms) ?? [])
+    : [];
   // The diary's own rule for which walk is in progress; at most one is.
   const running = openWalkIn(events, new Date());
-  const fromEvents = wantEvents
-    ? events
-        .filter((event) => query.kind === null || event.kind === query.kind)
-        .flatMap(
-          (event) => eventHit(event, terms, names, event === running) ?? [],
-        )
-    : [];
+  const fromEvents = events
+    .filter((event) => wants(event.kind as SearchKind))
+    .flatMap((event) => eventHit(event, terms, names, event === running) ?? []);
 
   const byDay = new Map<
     string,
@@ -283,7 +305,7 @@ export function searchDiary(
     if (!entry) byDay.set(day, (entry = { untimed: [], events: [] }));
     return entry;
   };
-  [...fromTreatments, ...fromMarks].forEach((hit) =>
+  [...fromIllnesses, ...fromTreatments, ...fromMarks].forEach((hit) =>
     slot(hit.day).untimed.push(hit),
   );
   fromEvents.forEach((hit) => slot(hit.day).events.push(hit));
