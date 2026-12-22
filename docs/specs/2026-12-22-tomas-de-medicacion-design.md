@@ -132,7 +132,7 @@ Desde el 21 de diciembre
 
 Posible infección parasitaria por giardias…
 
-PAUTA
+MEDICACIÓN
 Flora · 1 sobre                        Editar
 10:00 · hasta el 27 de diciembre
 Panicur · 1 pastilla                   Editar

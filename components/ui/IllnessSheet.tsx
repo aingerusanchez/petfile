@@ -121,7 +121,7 @@ export function IllnessSheet({
           </Text>
         ) : course && (course.length > 0 || canEdit) ? (
           <View className="mb-5">
-            {course.length > 0 ? <FieldLabel>PAUTA</FieldLabel> : null}
+            {course.length > 0 ? <FieldLabel>MEDICACIÓN</FieldLabel> : null}
             {course.map((one) => (
               <View
                 key={one.id}
