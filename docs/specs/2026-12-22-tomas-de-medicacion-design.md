@@ -1,7 +1,7 @@
 # Las tomas de medicación — diseño
 
-Estado: enfoque acordado el 22-12-2026 en conversación con el tutor; el
-documento está pendiente de su aprobación. Se entrega con las enfermedades
+Estado: aprobado por el tutor el 22-12-2026, con dos reservas que solo el uso
+puede resolver (ver «Por revisar con el uso»). Se entrega con las enfermedades
 (`2026-10-16-illnesses-design.md`), en la misma rama y en una segunda versión.
 
 ## El porqué
@@ -171,8 +171,8 @@ No las tomó el tutor; están aquí para que las revise.
   dieta, es mucho aparato para algo que dura una semana.
 - **Cambiar las horas no reabre una toma dada ni da por dada otra.** La marca
   apunta a la posición de la toma, y una posición no cambia de dueño: al
-  guardar no se reordena, quitar una hora deja su hueco y añadir otra ocupa un
-  hueco libre o va al final. La app ordena solo al pintar.
+  guardar no se reordena, quitar una hora deja su hueco y añadir otra va
+  al final, o a un hueco si ya no cabe. La app ordena solo al pintar.
 - **El primer día enseña todas sus tomas**, también las de antes de la
   consulta. Se quedan «Sin confirmar», que no afirma nada. Si molesta, la
   pauta puede empezar mañana.
@@ -220,8 +220,8 @@ Y tres columnas en `pet_events`, todas nulas salvo en una toma:
 - La clave ajena incluye `pet_id`, y al borrar la medicación deja a nulo solo
   `medicine_id`: el hecho se queda y pierde el enlace. Las otras dos
   sobreviven sin efecto, y por eso la regla de arriba va en un solo sentido.
-  Pide Postgres 15 o posterior; se comprueba con `select version()` antes de
-  aplicarla.
+  Pide Postgres 15 o posterior; el proyecto corre 17.6 (comprobado el
+  22-12-2026).
 - `dose_day` no puede alejarse más de un día de `occurred_at` en UTC.
 - Las políticas de `pet_events` no cambian: ya dejan al cuidador insertar y
   corregir lo suyo.
@@ -232,6 +232,23 @@ Y tres columnas en `pet_events`, todas nulas salvo en una toma:
   buscador. Medicación sigue en el botón.
 - **v0.42.0:** la pauta y sus tomas, y Medicación sale del botón. Así no hay
   ninguna versión sin sitio para apuntar una dosis.
+
+## Por revisar con el uso
+
+El tutor aprobó el diseño con reservas sobre dos decisiones, que no quiere
+corregir hasta probarlas con datos y días reales:
+
+- **Que cambiar la pauta alcance a los días pasados.** Si molesta, la salida
+  es dar historia a la pauta, como la dieta: cada cambio, una fila con su
+  fecha. Las tomas dadas ya copian su nombre y su cantidad, así que ese cambio
+  no las toca.
+- **Que no haya dosis sueltas sin pauta**, que es lo que hoy hace Medicación en
+  el botón. Si hacen falta, basta con devolver `medication` a la lista del
+  botón: la clase, su hoja y sus filas siguen existiendo.
+
+Por eso ninguna de las dos puertas se cierra al construir: Medicación sale de
+la lista del botón y no de `KINDS`, y nada supone que toda fila de Medicación
+tenga una pauta detrás.
 
 ## Lo que se enmienda
 
