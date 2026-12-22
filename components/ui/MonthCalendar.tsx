@@ -103,6 +103,7 @@ export type CalendarMark = {
   walkedMinutes: number;
   hasIncident: boolean;
   hasMedication: boolean;
+  hasIllness: boolean;
 };
 
 type MonthCalendarProps = {
@@ -175,7 +176,7 @@ function keyOf(date: string): string {
  * | Fell short | the number, no bar | `text-primary` |
  * | Nothing logged | the number, dimmed | `text-muted` |
  * | Medication | a ring (an entry, or a treatment from Salud) | Warning Amber |
- * | Incident | a filled dot | Error Red |
+ * | Incident, or an illness starting | a filled dot | Error Red |
  *
  * The rule holds for every hue, including the friendly one. A month has about
  * eighteen days that met the goal, so **whatever colour that mark is becomes
@@ -319,6 +320,7 @@ export function MonthCalendar({
                     ? "objetivo sin conseguir"
                     : null,
               mark?.hasIncident ? "con incidencia" : null,
+              mark?.hasIllness ? "con enfermedad" : null,
               mark?.hasMedication ? "con medicación" : null,
             ].filter(Boolean);
 
@@ -432,7 +434,9 @@ export function MonthCalendar({
                     className="h-[6px] w-[6px] rounded-[3px] border border-warning"
                   />
                 ) : null}
-                {mark?.hasIncident ? (
+                {/* One red dot for both: each is out of the ordinary, and
+                    the day itself says which. */}
+                {mark?.hasIncident || mark?.hasIllness ? (
                   <View
                     testID="calendar-mark-incident"
                     style={{ position: "absolute", top: 4, right: 4 }}
@@ -624,7 +628,7 @@ export function MonthCalendar({
           />
           <Legend
             className="h-[6px] w-[6px] rounded-[3px] bg-error"
-            label="Incidencia"
+            label="Incidencia o enfermedad"
           />
         </View>
 

@@ -83,7 +83,11 @@ test("opens the calendar from the date and says what each day carried", async ({
   await expect(page.getByTestId("calendar-mark-medication")).toHaveCount(1);
 
   // The legend names all three marks, so none of them is colour alone.
-  for (const name of ["Día cumplido", "Medicación", "Incidencia"]) {
+  for (const name of [
+    "Día cumplido",
+    "Medicación",
+    "Incidencia o enfermedad",
+  ]) {
     await expect(page.getByTestId("home-calendar")).toContainText(name);
   }
 

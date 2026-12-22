@@ -21,6 +21,7 @@ import {
   FAB_CLEARANCE,
   GoalBlock,
   Group,
+  ILLNESS_ICON,
   LoadingScreen,
   Markdown,
   MarkdownHelp,
@@ -44,7 +45,9 @@ import {
   useToast,
 } from "../../components/ui";
 import { NOTE_LIMIT } from "../../lib/limit";
+import { useDayIllnesses } from "../../lib/dayIllnesses";
 import { useDayMeals } from "../../lib/dayMeals";
+import type { PetIllnessRow } from "../../lib/illnesses";
 import { mergeLog, tomaLine, type Toma } from "../../lib/meals";
 import {
   birthdayMilestone,
@@ -1326,6 +1329,11 @@ export default function Home() {
     rereadMarks,
     tick: tickMeal,
   } = useDayMeals({ petId, day, unasked });
+  const {
+    all: illnesses,
+    onDay: dayIllnesses,
+    reread: rereadIllnesses,
+  } = useDayIllnesses({ petId, day, unasked });
   const [mealOpen, setMealOpen] = useState<Toma | null>(null);
   /**
    * **Whether `runningId` has been read for the pet on screen.** Derived, not
@@ -1556,6 +1564,7 @@ export default function Home() {
     // The meals ride along like the treatments, and like them are not part
     // of the answer: a failed read of theirs draws nothing.
     rereadMeals();
+    rereadIllnesses();
     // The resolver goes in **before** the bump: the effect run that the bump
     // causes claims it on the way past. See `awaitingReload`.
     const superseded = awaitingReload.current;
@@ -1567,7 +1576,7 @@ export default function Home() {
     superseded?.settle(false);
     setAttempt((n) => n + 1);
     return settled;
-  }, [readTreatments, rereadMeals]);
+  }, [readTreatments, rereadMeals, rereadIllnesses]);
 
   /**
    * Pulling the diary down reads it again, and says so while it does.
@@ -2713,6 +2722,21 @@ export default function Home() {
         />
       )}
 
+      {/* **Above the treatments**: what he has, before what he was given. The
+          treatments' rules otherwise — absent while unread, on a day with
+          none and after a failed read. */}
+      {dayIllnesses.length > 0 ? (
+        <Group testID="home-illnesses" title="Enfermedades">
+          {dayIllnesses.map((row) => (
+            <IllnessEntry
+              key={row.id}
+              row={row}
+              onPress={() => router.push(`/health?illness=${row.id}`)}
+            />
+          ))}
+        </Group>
+      ) : null}
+
       {/* **TRATAMIENTOS: context for reading the day, not an entry in it.**
           A day with less activity than usual only connects to the vaccine that
           left the dog drowsy if both are on screen at once — so this sits
@@ -2892,6 +2916,7 @@ export default function Home() {
             marks={marksForMonths(
               marked,
               treatments?.rows ?? [],
+              illnesses,
               today,
               MARKED_MONTHS,
             )}
@@ -3194,6 +3219,64 @@ function TreatmentEntry({
         <Text className="font-semibold text-text-primary">{title}</Text>
         {kind ? <Text className="text-text-secondary">{kind}</Text> : null}
         {next ? <Text className="text-text-secondary">{next}</Text> : null}
+      </View>
+      <View
+        className="shrink-0 self-center"
+        accessibilityElementsHidden
+        importantForAccessibility="no-hide-descendants"
+        aria-hidden
+      >
+        <ChevronRight size={18} color={colors.textMuted} />
+      </View>
+    </Pressable>
+  );
+}
+
+/**
+ * An illness on the day it started: `TreatmentEntry`'s shape, in the
+ * incident's red, with the first three lines of what the vet said.
+ *
+ * Read-only like it: the whole schedule is in its sheet, in Salud.
+ */
+function IllnessEntry({
+  row,
+  onPress,
+}: {
+  row: PetIllnessRow;
+  onPress: () => void;
+}) {
+  return (
+    <Pressable
+      testID={`home-illness-${row.id}`}
+      onPress={onPress}
+      accessibilityRole="button"
+      accessibilityLabel={row.title}
+      accessibilityHint="Ábrela en Salud para leerla entera"
+      style={{ minHeight: TOUCH_TARGET }}
+      className="mb-5 flex-row items-start gap-3 active:opacity-70"
+    >
+      <View
+        className="shrink-0 pt-0.5"
+        accessibilityElementsHidden
+        importantForAccessibility="no-hide-descendants"
+        aria-hidden
+      >
+        <ILLNESS_ICON.icon
+          size={18}
+          strokeWidth={2}
+          color={ILLNESS_ICON.tone}
+        />
+      </View>
+      <View className="min-w-0 flex-1">
+        <Text className="font-semibold text-text-primary">{row.title}</Text>
+        {row.description ? (
+          <Markdown
+            text={row.description}
+            className="text-text-secondary"
+            compact
+            lines={3}
+          />
+        ) : null}
       </View>
       <View
         className="shrink-0 self-center"

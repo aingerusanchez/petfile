@@ -20,6 +20,7 @@ import {
   type NewEvent,
   type PetEventRow,
 } from "../events";
+import type { PetIllnessRow } from "../illnesses";
 import type { PetTreatmentRow } from "../treatments";
 
 const walk = (minutes: number | null): PetEventRow => ({
@@ -356,12 +357,14 @@ describe("summariseMonth", () => {
       walkedMinutes: 75,
       hasIncident: false,
       hasMedication: true,
+      hasIllness: false,
     });
     expect(days.get("2026-09-07")).toEqual({
       day: "2026-09-07",
       walkedMinutes: 0,
       hasIncident: true,
       hasMedication: false,
+      hasIllness: false,
     });
   });
 
@@ -382,6 +385,7 @@ describe("summariseMonth", () => {
       walkedMinutes: 0,
       hasIncident: false,
       hasMedication: false,
+      hasIllness: false,
     });
   });
 
@@ -392,6 +396,20 @@ describe("summariseMonth", () => {
 
   it("has nothing to say about an empty month", () => {
     expect(summariseMonth([]).size).toBe(0);
+  });
+
+  it("an illness marks the day it started, and only that one", () => {
+    const days = summariseMonth([], [], [{ started_on: "2026-09-12" }]);
+    // The red dot's other reason: it says so on its own field, so the day can
+    // be spoken as what it was.
+    expect(days.get("2026-09-12")).toEqual({
+      day: "2026-09-12",
+      walkedMinutes: 0,
+      hasIncident: false,
+      hasMedication: false,
+      hasIllness: true,
+    });
+    expect(days.size).toBe(1);
   });
 
   describe("with treatments", () => {
@@ -407,6 +425,7 @@ describe("summariseMonth", () => {
         walkedMinutes: 0,
         hasIncident: false,
         hasMedication: true,
+        hasIllness: false,
       });
     });
 
@@ -426,6 +445,7 @@ describe("summariseMonth", () => {
         walkedMinutes: 40,
         hasIncident: true,
         hasMedication: true,
+        hasIllness: false,
       });
     });
 
@@ -463,15 +483,16 @@ describe("marksForMonths", () => {
     // An empty map draws a clean grid; folding the treatments in here would
     // draw their days as "objetivo sin conseguir" before a single walk had
     // been read.
-    expect(marksForMonths(null, [treated("2026-09-12")], today, 12).size).toBe(
-      0,
-    );
+    expect(
+      marksForMonths(null, [treated("2026-09-12")], [], today, 12).size,
+    ).toBe(0);
   });
 
   it("drops a treatment older than the window the events came from", () => {
     const days = marksForMonths(
       [],
       [treated("2025-09-30"), treated("2025-10-01")],
+      [],
       today,
       12,
     );
@@ -486,6 +507,7 @@ describe("marksForMonths", () => {
     const days = marksForMonths(
       [at(12, 9, { duration_minutes: 40 })],
       [treated("2026-09-12")],
+      [],
       today,
       12,
     );
@@ -494,7 +516,32 @@ describe("marksForMonths", () => {
       walkedMinutes: 40,
       hasIncident: false,
       hasMedication: true,
+      hasIllness: false,
     });
+  });
+});
+
+describe("marksForMonths and the illnesses", () => {
+  // Twelve months back from 16 October 2026: the window opens 1 October 2025.
+  const today = new Date(2026, 9, 16);
+  const ill = (started_on: string) => ({ started_on }) as PetIllnessRow;
+
+  it("an illness before the window marks nothing", () => {
+    const days = marksForMonths(
+      [],
+      [],
+      [ill("2025-09-30"), ill("2025-10-01")],
+      today,
+      12,
+    );
+    expect(days.has("2025-09-30")).toBe(false);
+    expect(days.get("2025-10-01")?.hasIllness).toBe(true);
+  });
+
+  it("nothing is marked until the events have been read", () => {
+    expect(marksForMonths(null, [], [ill("2026-09-12")], today, 12).size).toBe(
+      0,
+    );
   });
 });
 
@@ -516,6 +563,7 @@ describe("marksWindowRows", () => {
       marksForMonths(
         failed,
         [{ administered_on: "2026-09-12" } as PetTreatmentRow],
+        [],
         new Date(2026, 9, 16),
         12,
       ).size,

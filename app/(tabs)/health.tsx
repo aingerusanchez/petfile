@@ -105,6 +105,8 @@ export default function Health() {
     illnesses: PetIllnessRow[] | null;
     role: string | null;
     error: string | null;
+    /** The `attempt` these rows answered. */
+    attempt: number;
   } | null>(null);
   const petId = pet?.id ?? null;
   /**
@@ -177,30 +179,6 @@ export default function Health() {
     }
   }, [askedFor, handled, router]);
 
-  /** `?illness=`, the same machine as `?treatment=` with its own memory. */
-  const { illness: askedIllness } = useLocalSearchParams<{
-    illness?: string;
-  }>();
-  const [handledIllness, setHandledIllness] = useState<string | undefined>(
-    undefined,
-  );
-
-  if (!askedIllness && handledIllness !== undefined) {
-    setHandledIllness(undefined);
-  } else if (askedIllness && askedIllness !== handledIllness && current) {
-    setHandledIllness(askedIllness);
-    const row = current.illnesses?.find(
-      (candidate) => candidate.id === askedIllness,
-    );
-    if (row) setAiling(row);
-  }
-
-  useEffect(() => {
-    if (askedIllness && askedIllness === handledIllness) {
-      router.setParams({ illness: undefined });
-    }
-  }, [askedIllness, handledIllness, router]);
-
   /**
    * Today, read once per mount.
    *
@@ -215,6 +193,49 @@ export default function Health() {
     setPetError(null);
     setAttempt((count) => count + 1);
   }, []);
+
+  /**
+   * `?illness=`, the same machine as `?treatment=` with its own memory, and
+   * one difference: **an id that is not in the rows held is read for once
+   * more.** The diary reads again on every focus and this tab does not, so an
+   * illness written on the other phone shows there before it is here. Whatever
+   * that one read says is the answer.
+   */
+  const { illness: askedIllness } = useLocalSearchParams<{
+    illness?: string;
+  }>();
+  const [handledIllness, setHandledIllness] = useState<string | undefined>(
+    undefined,
+  );
+  /** The id being read for again, and the `attempt` that answers it. */
+  const [awaited, setAwaited] = useState<{
+    id: string;
+    attempt: number;
+  } | null>(null);
+
+  if (!askedIllness) {
+    if (handledIllness !== undefined) setHandledIllness(undefined);
+    if (awaited !== null) setAwaited(null);
+  } else if (askedIllness !== handledIllness && current) {
+    const row = current.illnesses?.find(
+      (candidate) => candidate.id === askedIllness,
+    );
+    const asked = awaited?.id === askedIllness ? awaited.attempt : null;
+    if (row || (asked !== null && current.attempt >= asked)) {
+      setHandledIllness(askedIllness);
+      setAwaited(null);
+      if (row) setAiling(row);
+    } else if (asked === null) {
+      setAwaited({ id: askedIllness, attempt: attempt + 1 });
+      reload();
+    }
+  }
+
+  useEffect(() => {
+    if (askedIllness && askedIllness === handledIllness) {
+      router.setParams({ illness: undefined });
+    }
+  }, [askedIllness, handledIllness, router]);
 
   /**
    * **It waits while the stored choice is still being read.** `activePetId`
@@ -279,6 +300,7 @@ export default function Health() {
         // One message for all: a tutor who cannot reach the server cannot
         // reach it twice, and two identical lines read as two faults.
         error: weighed.error ?? treated.error ?? ill.error ?? membership.error,
+        attempt,
       });
     });
 

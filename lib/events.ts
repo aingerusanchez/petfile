@@ -10,6 +10,7 @@ import { readAllPages } from "./paging";
 import { forgetReads } from "./searchCache";
 import type { PendingStop, StopOutcome } from "./pending";
 import { supabase } from "./supabase";
+import { illnessesSince, type PetIllnessRow } from "./illnesses";
 import { treatmentsSince, type PetTreatmentRow } from "./treatments";
 
 /**
@@ -163,6 +164,8 @@ export type DaySummary = {
   walkedMinutes: number;
   hasIncident: boolean;
   hasMedication: boolean;
+  /** An illness started this day: the incident's red dot, said apart. */
+  hasIllness: boolean;
 };
 
 /**
@@ -184,10 +187,14 @@ export type DaySummary = {
  *
  * Only the day is read from a treatment: `administered_on` is a `date`, so
  * there is no instant to convert and no timezone to land on the wrong cell.
+ *
+ * **An illness marks the day it started and no other**: nobody writes down
+ * when it ends. `started_on` is a `date` too.
  */
 export function summariseMonth(
   events: PetEventRow[],
   treatments: Pick<PetTreatmentRow, "administered_on">[] = [],
+  illnesses: Pick<PetIllnessRow, "started_on">[] = [],
 ): Map<string, DaySummary> {
   const days = new Map<string, DaySummary>();
   const summaryFor = (key: string): DaySummary =>
@@ -197,12 +204,19 @@ export function summariseMonth(
       walkedMinutes: 0,
       hasIncident: false,
       hasMedication: false,
+      hasIllness: false,
     } satisfies DaySummary);
 
   for (const treatment of treatments) {
     const summary = summaryFor(treatment.administered_on);
     summary.hasMedication = true;
     days.set(treatment.administered_on, summary);
+  }
+
+  for (const illness of illnesses) {
+    const summary = summaryFor(illness.started_on);
+    summary.hasIllness = true;
+    days.set(illness.started_on, summary);
   }
 
   for (const event of events) {
@@ -249,7 +263,7 @@ export function marksWindowRows(read: {
 
 /**
  * Everything the calendar's grid is drawn from: a window of events, and the
- * treatments that fall inside the same window.
+ * treatments and illnesses that fall inside the same window.
  *
  * **The clipping is a policy, and a policy belongs where it can be tested.**
  * `summariseMonth` and `treatmentsSince` are each correct on their own, and
@@ -269,13 +283,16 @@ export function marksWindowRows(read: {
 export function marksForMonths(
   events: PetEventRow[] | null,
   treatments: PetTreatmentRow[],
+  illnesses: PetIllnessRow[],
   day: Date,
   months: number,
 ): Map<string, DaySummary> {
   if (!events) return new Map();
+  const since = monthsBackStart(day, months);
   return summariseMonth(
     events,
-    treatmentsSince(treatments, monthsBackStart(day, months)),
+    treatmentsSince(treatments, since),
+    illnessesSince(illnesses, since),
   );
 }
 
