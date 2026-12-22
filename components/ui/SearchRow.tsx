@@ -54,6 +54,10 @@ export function SearchRow({
       ? formatDuration(hit.durationMinutes, settings.durationFormat)
       : "";
 
+  // An entry with nothing written in «what» is titled by its kind's word, and
+  // saying both read «Paseo, Paseo, el 21 de diciembre…».
+  const name = hit.title === kindWord ? kindWord : `${hit.title}, ${kindWord}`;
+
   return (
     <Pressable
       testID={`search-row-${hit.key}`}
@@ -61,7 +65,7 @@ export function SearchRow({
       accessibilityRole="button"
       // A `Pressable` collapses its children, so this is all a screen reader
       // hears of the row.
-      accessibilityLabel={`${hit.title}, ${kindWord}, el ${date}. Abrir el día`}
+      accessibilityLabel={`${name}, el ${date}. Abrir el día`}
       style={{ minHeight: TOUCH_TARGET }}
       className="flex-row items-start gap-3 py-3 active:opacity-70"
     >
