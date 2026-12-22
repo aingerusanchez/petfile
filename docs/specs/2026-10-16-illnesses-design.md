@@ -1,9 +1,54 @@
 # Illnesses — design
 
-Status: agreed 2026-10-16, in conversation with the tutor. Not yet planned.
+Status: agreed 2026-10-16, in conversation with the tutor. **Amended
+2026-12-22** against the code that landed since and four decisions of the
+tutor's; plan in `docs/plans/2026-12-21-enfermedades.md`.
 
 Written in English to match PRODUCT.md, DESIGN.md and AGENTS.md. The app's own
 copy stays Spanish.
+
+## Amendments, 2026-12-22
+
+Where these and the text below disagree, these win.
+
+**Decided by the tutor:**
+
+- **The daily doses are no longer deferred.** They ship with this, in a
+  second version of the same branch, and have a spec of their own:
+  `2026-12-22-tomas-de-medicacion-design.md`.
+- **`Medicación` leaves the diary's floating action**, for every role. The
+  kind stays, and a dose that was given is an entry of it. PRODUCT.md said so
+  on 2026-10-16 and "Deferred" below said otherwise.
+- **A relative does not see illnesses.** The matrix is `pet_treatments`':
+  `owner`, `tutor` and `sitter` read; `owner` and `tutor` write.
+- **Illnesses are searchable** from `/search`, with a chip of their own that a
+  relative is not offered.
+
+**Changed by the code since October:**
+
+- The migration is `0018`. Policies ask `public.pet_role`, not
+  `is_pet_owner` (`0009`), and `created_by` is pinned by the trigger of
+  `0010`.
+- **The past-only rule on `started_on` is in the policies too**, as
+  `started_on <= current_date + 1`: the lesson of `0017`.
+- Ordered lists already render (`lib/markdown.ts`), and `MarkdownHelp`
+  already shows one. That section is done.
+- The regression accepted in "Answered by the tutor" is smaller: `/search`
+  with the «Incidencia» chip and no text lists every incident.
+- The diary's read of illnesses lives in a hook in `lib/`, as the meals' does.
+
+**The author's calls, on what was left open:**
+
+- **The sheet opens in reading mode**, with the Markdown rendered and
+  «Editar» beside it. The treatment sheet opens on its form, and copying it
+  would show the schedule as raw Markdown, when reading it is the whole job.
+- The description holds 2,000 characters. The tutor's own example is 496, and
+  a note stops at 500.
+- In Salud the section comes second, right after PRÓXIMOS TRATAMIENTOS: whole,
+  newest first, no pagination.
+- Fields in this order: title, start date, description.
+- Empty state: «Aquí va lo que diga el veterinario: qué tiene y la pauta a
+  seguir.»
 
 ## Why
 
@@ -152,7 +197,8 @@ what this feature will draw.
 - An end date, a status, or any notion of "resolved".
 - Reminders, notifications or anything that pushes.
 - Linking an illness to the diary's incidents, treatments or meals.
-- Changing what the diary's `Medicación` entry does.
+- ~~Changing what the diary's `Medicación` entry does.~~ Reversed on
+  2026-12-22; see Amendments.
 
 ## Anti-goals — what would make this a failure even if it worked
 
@@ -202,6 +248,8 @@ already did this once, deleting the duplicated Milbemax themselves, and
 prefers it to a migration that guesses.
 
 ## Deferred, with the tutor's agreement
+
+**Only the third item is still deferred** (2026-12-22, see Amendments).
 
 - **The daily treatment checklist.** The schedule as tickable tasks in the
   diary's treatments section — one box for the flora, one for the pill —

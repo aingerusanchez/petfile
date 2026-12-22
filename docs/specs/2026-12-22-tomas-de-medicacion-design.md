@@ -1,0 +1,252 @@
+# Las tomas de medicación — diseño
+
+Estado: enfoque acordado el 22-12-2026 en conversación con el tutor; el
+documento está pendiente de su aprobación. Se entrega con las enfermedades
+(`2026-10-16-illnesses-design.md`), en la misma rama y en una segunda versión.
+
+## El porqué
+
+El veterinario manda «Flora, 1 sobre al día, 7 días» y hoy eso solo se puede
+leer. La pregunta de cada noche, «¿le has dado ya la pastilla?», se contesta
+preguntando al otro tutor. El 16-10-2026 se aplazó para empezar por algo más
+sencillo; el 22-12-2026 el tutor decidió que entra en el plan de las
+enfermedades.
+
+Además Medicación sale del botón flotante del diario
+(`2026-12-21-medicacion-y-tratamientos-sin-duplicados-design.md`). Sin esta
+lista, ni los tutores ni un cuidador tendrían dónde apuntar una dosis.
+
+## Objetivos
+
+- Ver en el día qué medicación toca y cuál se ha dado ya, sin preguntar.
+- Apuntar una toma con un toque, con su hora real.
+- Que un cuidador pueda marcar tomas sin poder tocar la pauta.
+- Que los días con medicación se vean seguidos en el calendario: la racha de
+  puntos ámbar que el tutor describió en octubre.
+
+## No-objetivos
+
+- Avisos, recordatorios o notificaciones.
+- Calcular dosis, separaciones entre medicamentos o interacciones. «Separar
+  la flora de la pastilla 4 h» sigue siendo prosa en la descripción.
+- Pautas que no son diarias («un día sí y otro no», «cada semana»). Lo
+  mensual ya vive en Tratamientos.
+- Un estado «No dada». Si la escupe, es una incidencia.
+- Decir quién dio la toma (PRODUCT.md, futurible del 21-12-2026).
+- Apuntar una dosis suelta, sin pauta. Ver «Lo que se enmienda».
+
+## Anti-objetivos
+
+- **Que alguien dé una dosis dos veces por fiarse de la app.** Una toma dada no
+  puede volver a verse pendiente por un toque sin querer, un cambio de horas o
+  una pantalla atrasada.
+- **Una hora falsa.** Las tres filas del 15-12-2025 llevaban la hora de
+  apuntarlas y no la de darlas. Marcar tarde no puede guardar en silencio la
+  hora de marcar.
+- **Una regañina.** «Sin confirmar» informa; ni rojo ni cuenta atrás.
+- **Obligar a rellenarla.** Una enfermedad sin pauta es un registro completo.
+
+## Enfoques
+
+En todos, la pauta es una tabla que cuelga de la enfermedad. Cambia dónde vive
+la toma ya dada.
+
+|              | A. Entrada de Medicación                                                                                                    | B. Tabla propia, como las comidas                                     | C. Una tabla para comidas y medicación |
+| ------------ | --------------------------------------------------------------------------------------------------------------------------- | --------------------------------------------------------------------- | -------------------------------------- |
+| **Qué es**   | Marcar crea una fila de `pet_events` ligada a la pauta.                                                                     | Marcar crea una fila en una tabla de marcas nueva.                    | Se generaliza `pet_meal_marks`.        |
+| **Sirve ya** | Anillo ámbar, buscador, hoja de corrección, permisos del cuidador.                                                          | Nada.                                                                 | El patrón de las comidas.              |
+| **Cuesta**   | Tres columnas en `pet_events` y leer las tomas por su día de pauta. Un familiar ve las tomas dadas, como hoy ve Medicación. | Otra lectura del calendario y del buscador; otra hoja; más políticas. | Rehacer la `0016`, recién estrenada.   |
+
+**Elegido: A**, por el tutor. Una dosis dada a una hora es un hecho, y el
+diario es donde viven los hechos (`2026-10-26-compartir-la-ficha-design.md`,
+§4). Las marcas de las comidas no son eventos porque una comida confirmada no
+tiene hora; una toma de medicación sí.
+
+## Lo que decidió el tutor
+
+- **La toma guarda la hora real** a la que se dio.
+- **La toma dada es una entrada de Medicación.**
+- **Medicación sale del botón flotante para todos**, también para el cuidador.
+- **Un familiar no ve la enfermedad ni su pauta.** Sí ve las tomas dadas.
+- **Las enfermedades se pueden buscar** desde el buscador del diario.
+
+## Cómo se ve
+
+### En el día
+
+```
+REGISTRO DE HOY
+09:12  Paseo de Ane · 45 min
+  🍽    Desayuno                       ✓
+10:05  Medicación                     ✓     ← dada, a su hora real
+ 💊    Flora · 1 sobre
+ 💊    Panicur · 1 pastilla           ○     ← prevista a las 16:00
+```
+
+- **Una toma pendiente sale en el registro a la altura de su hora prevista**,
+  con la píldora ámbar y sin escribir la hora: escrita, parecería la hora a la
+  que se dio.
+- **Dada, es una fila normal del diario** con su hora real y un check. Se toca
+  entera y abre la hoja de siempre, con la hora, la nota y Borrar.
+- **Una hora después de la prevista, y en días pasados, dice «Sin
+  confirmar».** Es la regla de las comidas.
+- A la misma hora, una toma pendiente va detrás de la comida. Las dadas son
+  entradas y siguen el orden que ya tienen.
+- Un día con tomas pendientes no enseña el estado vacío del registro.
+
+### Marcar
+
+- **Un toque en el círculo, si estás a menos de 2 horas de la prevista:**
+  queda dada con la hora de ese momento.
+- **En otro caso abre la hoja**, ya rellena, para confirmar la hora: la
+  prevista, o la actual si la prevista aún no ha llegado.
+- **El check de una toma dada no la desmarca.** Se borra desde su hoja, que
+  pregunta antes. En las comidas basta otro toque; aquí un toque sin querer
+  haría que alguien repitiera la dosis.
+- **Si el otro ya la había marcado, se dice**: «Ya estaba apuntada a las
+  10:05», y el día se vuelve a leer. En las comidas la app calla; aquí quien
+  llega segundo puede haber dado otra dosis.
+- Sin conexión, la marca falla y se dice. No hay cola.
+
+### La toma de las 23:30 dada a las 00:20
+
+Pertenece a la pauta de ayer y ocurrió hoy. Las dos cosas se guardan.
+
+- **Si está dada se decide por el día de la pauta**, no por las entradas del
+  día. Ayer no puede seguir diciendo «Sin confirmar».
+- **Ayer la enseña dada**, a la altura de su hora prevista: «Dada a las 00:20
+  del día siguiente». Hoy sale como entrada normal a las 00:20.
+- **La regla de las 2 horas mira el reloj, no la página.** Pasada la
+  medianoche, un toque en la página de ayer guarda la hora de ese momento, ya
+  de hoy.
+- **En la hoja, una hora escrita se lee en el día de la pauta o en el
+  siguiente**, el que quede más cerca de la prevista y nunca en el futuro.
+  Si es el siguiente, la hoja lo dice debajo de la hora. Sin esto, «00:20»
+  guardaría casi 24 horas antes.
+
+### La pauta, en la enfermedad
+
+```
+Vómitos y diarrea
+Desde el 21 de diciembre
+
+Posible infección parasitaria por giardias…
+
+PAUTA
+Flora · 1 sobre                        Editar
+10:00 · hasta el 27 de diciembre
+Panicur · 1 pastilla                   Editar
+16:00 · sin fecha de fin
++ Añadir medicación
+
+[Cerrar]  [Editar]
+```
+
+- **Tocar una enfermedad la abre en lectura**, con el Markdown dibujado y la
+  pauta debajo. «Editar» lleva al formulario. El gesto de las nueve de la
+  noche es leer.
+- **Todo pasa en la misma hoja**, que cambia de contenido; nunca una hoja
+  sobre otra.
+- **Al guardar una enfermedad nueva, la hoja se queda en lectura**, con
+  «Añadir medicación» a mano.
+- **Cada medicación:** nombre, cantidad (texto libre, opcional), sus horas (de
+  1 a 4), desde cuándo y cuántos días. Sin días, sigue hasta que alguien la
+  termine: «hasta que se corte la diarrea».
+- **Las horas se añaden y se quitan una a una**, sin el contador de la dieta:
+  al pasar de dos tomas a una hay que poder decir cuál se quita.
+- **«Terminar»** la quita desde hoy. Las tomas ya dadas se quedan en el diario.
+- **Un cuidador lee la pauta y no ve «Editar», «Añadir medicación» ni
+  «Terminar».** La base los rechazaría sin dar error, y la app diría
+  «guardado» sin haber guardado.
+
+## Decisiones del autor
+
+No las tomó el tutor; están aquí para que las revise.
+
+### Comportamiento
+
+- **Cambiar la pauta vale también para los días pasados.** Las tomas dadas no
+  se mueven, porque copian el nombre y la cantidad. Lo único que cambia es qué
+  sale «Sin confirmar» en un día anterior. Guardar versiones, como en la
+  dieta, es mucho aparato para algo que dura una semana.
+- **Cambiar las horas no reabre una toma dada ni da por dada otra.** La marca
+  apunta a la posición de la toma, y una posición no cambia de dueño: al
+  guardar no se reordena, quitar una hora deja su hueco y añadir otra ocupa un
+  hueco libre o va al final. La app ordena solo al pintar.
+- **El primer día enseña todas sus tomas**, también las de antes de la
+  consulta. Se quedan «Sin confirmar», que no afirma nada. Si molesta, la
+  pauta puede empezar mañana.
+- **Borrar una enfermedad pregunta antes** y borra su pauta. Las tomas dadas se
+  quedan como Medicación suelta.
+- **Terminar una pauta que empezó hoy, o que aún no ha empezado, la borra**,
+  porque no llegó a tener ningún día anterior.
+- **El buscador encuentra la enfermedad por su título, su descripción y los
+  nombres de su pauta.** Las tomas dadas ya salen con el chip Medicación.
+
+### Modelo de datos
+
+Dos migraciones, una por versión, porque cada una se aplica a mano antes de su
+build.
+
+**`0018`, las enfermedades (v0.41.0).** `pet_illnesses`:
+
+- `started_on date`, `title` (de 1 a 80 caracteres, no en blanco),
+  `description` (hasta 2.000), y autoría y fechas como las demás.
+- El límite de 500 de las notas se queda corto: el ejemplo del tutor mide 496
+  caracteres, y es una sola receta.
+- Lectura para dueño, tutor y cuidador; escritura para dueño y tutor. Es la
+  matriz de `pet_treatments`.
+- **`started_on <= current_date + 1` va en las políticas de inserción y de
+  actualización**, no solo en el campo de fecha. Es la lección de la `0017`.
+- `created_by` lo fija el disparador de la `0010`.
+
+**`0019`, las tomas (v0.42.0).** `pet_illness_medicines`:
+
+- `illness_id`, `pet_id`, `name` (hasta 40), `amount` (hasta 30, opcional),
+  `times time[]` (hasta 4 posiciones, con al menos una hora; un nulo es el
+  hueco de una hora quitada), `starts_on`, `ends_on` (nulo es «sin
+  fecha de fin»; nunca antes de `starts_on`).
+- **Las horas van en una columna y no en una tabla hija.** Así cada medicación
+  se guarda en una sola escritura, sin función.
+- La clave ajena a la enfermedad incluye `pet_id`: una pauta no puede colgar
+  de la enfermedad de otra ficha. Misma matriz de permisos.
+
+Y tres columnas en `pet_events`, todas nulas salvo en una toma:
+
+- `medicine_id`, `dose_slot` (de 1 a 4) y `dose_day`. Si está la primera
+  tienen que estar las otras dos, y solo con `kind = 'medication'`.
+- **`unique (medicine_id, dose_day, dose_slot)`** es la regla para dos móviles
+  a la vez.
+- La clave ajena incluye `pet_id`, y al borrar la medicación deja a nulo solo
+  `medicine_id`: el hecho se queda y pierde el enlace. Las otras dos
+  sobreviven sin efecto, y por eso la regla de arriba va en un solo sentido.
+  Pide Postgres 15 o posterior; se comprueba con `select version()` antes de
+  aplicarla.
+- `dose_day` no puede alejarse más de un día de `occurred_at` en UTC.
+- Las políticas de `pet_events` no cambian: ya dejan al cuidador insertar y
+  corregir lo suyo.
+
+### Orden de entrega
+
+- **v0.41.0:** enfermedades en Salud, en el día, en el calendario y en el
+  buscador. Medicación sigue en el botón.
+- **v0.42.0:** la pauta y sus tomas, y Medicación sale del botón. Así no hay
+  ninguna versión sin sitio para apuntar una dosis.
+
+## Lo que se enmienda
+
+- **«Una toma suelta sigue siendo posible sin pauta detrás»**
+  (`2026-10-26-compartir-la-ficha-design.md`, §4). Deja de serlo al salir
+  Medicación del botón. El tutor dijo el 16-10-2026 que toda la medicación
+  viene del veterinario. Si un día hace falta, la puerta es volver a ofrecer
+  Medicación en el botón.
+- **La spec de enfermedades**: la lista de tomas deja de estar aplazada, y
+  «Closing the diary's `Medicación` door» se resuelve aquí.
+- **PRODUCT.md**: las entradas del 11-09-2026 (episodios) y del 16-10-2026
+  (tratamientos en el diario) se actualizan al implementar.
+
+## A cargo de quien construye
+
+- La forma exacta de la fila pendiente y de los formularios, dentro de lo que
+  ya usan las comidas y los tratamientos.
+- Los textos que no están aquí, con la voz de PRODUCT.md.
