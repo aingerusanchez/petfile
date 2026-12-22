@@ -18,6 +18,20 @@ Las versiones 0.3.0 y 0.4.x se anotan **en retrospectiva**: ese trabajo entró a
 `main` en un solo merge, antes de que este fichero existiera. De 0.5.0 en
 adelante cada entrada corresponde a lo que se construyó bajo ese número.
 
+## [v0.42.1] — 2026-12-22
+
+### Corregido
+
+- **Guardar guarda la fecha que se ve.** Escribir una fecha, cerrar el teclado
+  con Atrás y pulsar Guardar dejaba la anterior sin decir nada: en Android ese
+  gesto no quita el foco del campo, y la fecha solo llegaba al formulario al
+  perderlo. Pasaba en todos los formularios con fecha; en el alta contestaba
+  «¿Cuándo nació?» con la fecha delante. Ahora llega en cuanto está escrita
+  entera.
+- **En la hoja de una enfermedad, las tomas se titulan «Medicación».** Se
+  llamaban «Pauta», y con una nota que ya empezaba por ese título se leía dos
+  veces seguidas.
+
 ## [v0.42.0] — 2026-12-22
 
 ### Añadido
