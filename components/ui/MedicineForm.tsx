@@ -1,4 +1,4 @@
-import { CalendarDays, Pill, Trash2 } from "lucide-react-native";
+import { CalendarDays, Pill, Trash2, X } from "lucide-react-native";
 import { useState } from "react";
 import { View } from "react-native";
 import { formatClock, parseClock } from "../../lib/clock";
@@ -23,11 +23,13 @@ import { Chip, ChipGroup } from "./Chip";
 import { ConfirmDialog } from "./ConfirmDialog";
 import { DateField } from "./DateField";
 import { FormActions } from "./FormActions";
+import { IconAction } from "./IconAction";
 import { MarkdownHelp } from "./MarkdownHelp";
 import { Segmented } from "./Segmented";
 import { Text } from "./Text";
 import { TextField } from "./TextField";
 import { TimePicker } from "./TimePicker";
+import { colors } from "./tokens";
 
 /**
  * One medicine of an illness's course: written and corrected.
@@ -168,11 +170,11 @@ export function MedicineForm({
             </View>
             {hours > 1 ? (
               <View className="mb-5">
-                <Button
+                <IconAction
                   testID={`medicine-time-remove-${index}`}
-                  variant="link"
-                  label="Quitar"
-                  accessibilityLabel={`Quitar la toma ${number}`}
+                  icon={X}
+                  color={colors.textTertiary}
+                  label={`Quitar la toma ${number}`}
                   onPress={() =>
                     change({
                       times: removeTime(draft.times, index),
@@ -299,8 +301,8 @@ export function MedicineForm({
           title={`¿Borrar ${existing.name}?`}
           body={
             existing.given.length > 0
-              ? "Las tomas dadas se quedan en el diario. No se puede deshacer."
-              : "No se puede deshacer."
+              ? "Las tomas dadas se quedan en el diario."
+              : undefined
           }
           confirmLabel="Borrar"
           successLabel="Borrada"

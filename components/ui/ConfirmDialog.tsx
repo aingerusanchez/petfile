@@ -35,7 +35,8 @@ export function ConfirmDialog({
   testID: string;
   tone: "warning" | "danger";
   title: string;
-  body: string;
+  /** What the title does not say. Nothing to add, nothing said. */
+  body?: string;
   confirmLabel: string;
   successLabel: string;
   onCancel: () => void;
@@ -79,7 +80,10 @@ export function ConfirmDialog({
           >
             {title}
           </Text>
-          <Text className="mb-5 text-balance text-text-secondary">{body}</Text>
+          {body ? (
+            <Text className="text-balance text-text-secondary">{body}</Text>
+          ) : null}
+          <View className="h-5" />
           {failure ? (
             <ErrorNote testID={`${testID}-failure`} message={failure} />
           ) : null}

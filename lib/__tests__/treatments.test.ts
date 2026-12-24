@@ -476,7 +476,7 @@ describe("treatmentDeletionWords", () => {
 
   it("names the next date it was announcing", () => {
     expect(treatmentDeletionWords(latest, [older, latest])).toBe(
-      `Panacur, el ${spoken("2026-10-15")}. La próxima, el ${spoken("2027-01-15")}, deja de anunciarse. No se puede deshacer.`,
+      `Panacur, el ${spoken("2026-10-15")}. La próxima, el ${spoken("2027-01-15")}, deja de anunciarse.`,
     );
   });
 
@@ -487,7 +487,6 @@ describe("treatmentDeletionWords", () => {
       const words = treatmentDeletionWords(row, [latest, row]);
       expect(words).not.toContain("próxima");
       expect(words).toContain(spoken(row.administered_on));
-      expect(words).toMatch(/No se puede deshacer\.$/);
     },
   );
 });

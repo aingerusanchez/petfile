@@ -556,7 +556,7 @@ describe("ending a course", () => {
     const fresh = { ...open, startsOn: "2026-12-24" };
     expect(courseEnding(fresh, today)).toEqual({ kind: "delete" });
     expect(endingWords(fresh, today, "24h")).toBe(
-      "Todavía no le has dado ninguna toma, así que se borra. No se puede deshacer.",
+      "Todavía no le has dado ninguna toma, así que se borra.",
     );
     // Given at an hour since taken away: it is not «ninguna toma».
     const moved = {
@@ -566,7 +566,7 @@ describe("ending a course", () => {
     };
     expect(courseEnding(moved, today)).toEqual({ kind: "delete" });
     expect(endingWords(moved, today, "24h")).toBe(
-      "Se borra de la enfermedad. Las tomas dadas se quedan en el diario. No se puede deshacer.",
+      "Se borra de la enfermedad. Las tomas dadas se quedan en el diario.",
     );
   });
 });

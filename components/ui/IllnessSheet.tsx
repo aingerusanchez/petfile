@@ -1,11 +1,6 @@
-import {
-  OctagonMinus,
-  Pencil,
-  Trash2,
-  type LucideIcon,
-} from "lucide-react-native";
+import { OctagonMinus, Pencil, Trash2 } from "lucide-react-native";
 import { useState } from "react";
-import { Pressable, View } from "react-native";
+import { View } from "react-native";
 import { formatSpokenDate } from "../../lib/dates";
 import {
   courseEnding,
@@ -33,13 +28,14 @@ import { ConfirmDialog } from "./ConfirmDialog";
 import { DateField } from "./DateField";
 import { FieldLabel } from "./FieldLabel";
 import { FormActions } from "./FormActions";
+import { IconAction } from "./IconAction";
 import { Markdown } from "./Markdown";
 import { MarkdownHelp } from "./MarkdownHelp";
 import { MedicineForm } from "./MedicineForm";
 import { Sheet } from "./Sheet";
 import { Text } from "./Text";
 import { TextField } from "./TextField";
-import { colors, TOUCH_TARGET } from "./tokens";
+import { colors } from "./tokens";
 
 /**
  * One illness and its course: read, written and deleted in the same sheet.
@@ -165,7 +161,7 @@ export function IllnessSheet({
                     {canEdit ? (
                       <View className="flex-row items-center">
                         {over ? null : (
-                          <RowAction
+                          <IconAction
                             testID={`medicine-end-${one.id}`}
                             icon={OctagonMinus}
                             color={colors.warning}
@@ -173,7 +169,7 @@ export function IllnessSheet({
                             onPress={() => setEnding(one.id)}
                           />
                         )}
-                        <RowAction
+                        <IconAction
                           testID={`medicine-edit-${one.id}`}
                           icon={Pencil}
                           label={`Editar ${one.name}`}
@@ -344,8 +340,8 @@ export function IllnessSheet({
           // Said unless the course is known to be empty.
           body={
             course?.length === 0
-              ? "No se puede deshacer."
-              : "Se borra también su pauta. Las tomas dadas se quedan en el diario. No se puede deshacer."
+              ? undefined
+              : "Se borra también su pauta. Las tomas dadas se quedan en el diario."
           }
           confirmLabel="Borrar"
           successLabel="Borrada"
@@ -359,33 +355,5 @@ export function IllnessSheet({
         />
       ) : null}
     </Sheet>
-  );
-}
-
-/** A course's action, icon alone: the name is spoken. */
-function RowAction({
-  testID,
-  icon: Icon,
-  label,
-  color = colors.accent,
-  onPress,
-}: {
-  testID: string;
-  icon: LucideIcon;
-  color?: string;
-  label: string;
-  onPress: () => void;
-}) {
-  return (
-    <Pressable
-      testID={testID}
-      onPress={onPress}
-      accessibilityRole="button"
-      accessibilityLabel={label}
-      style={{ width: TOUCH_TARGET, height: TOUCH_TARGET }}
-      className="items-center justify-center active:opacity-70"
-    >
-      <Icon size={20} color={color} />
-    </Pressable>
   );
 }

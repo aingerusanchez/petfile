@@ -483,7 +483,7 @@ export function treatmentDeletionWords(
     row.next_due_on && pending(history).some((one) => one.id === row.id)
       ? ` La próxima, el ${formatSpokenDate(row.next_due_on)}, deja de anunciarse.`
       : "";
-  return `${describeTreatment(row).title}, el ${formatSpokenDate(row.administered_on)}.${announced} No se puede deshacer.`;
+  return `${describeTreatment(row).title}, el ${formatSpokenDate(row.administered_on)}.${announced}`;
 }
 
 export function validateTreatment(

@@ -589,7 +589,6 @@ test("asks before deleting an illness", async ({ page }) => {
   await page.getByTestId("illness-delete").click();
   const dialog = page.getByTestId("illness-delete-dialog");
   await expect(dialog).toContainText("¿Borrar esta enfermedad?");
-  await expect(dialog).toContainText("No se puede deshacer.");
 
   await page.getByTestId("illness-delete-cancel").click();
   await expect(dialog).toHaveCount(0);
@@ -890,7 +889,7 @@ test.describe("the course of an illness", () => {
 
     await row.getByRole("button", { name: "Terminar Flora" }).click();
     await expect(notice).toContainText(
-      "Todavía no le has dado ninguna toma, así que se borra. No se puede deshacer.",
+      "Todavía no le has dado ninguna toma, así que se borra.",
     );
     await expect(notice).toContainText("¿Borrar Flora?");
     // Asked over the sheet: nothing in the row moves.
@@ -903,7 +902,7 @@ test.describe("the course of an illness", () => {
     await row.getByTestId(`medicine-edit-${ids[0]}`).click();
     await page.getByTestId("medicine-delete").click();
     const question = page.getByTestId("medicine-delete-dialog");
-    await expect(question).toContainText("No se puede deshacer.");
+    await expect(question).toContainText("¿Borrar Flora?");
     await expect(question).not.toContainText("Las tomas dadas");
     await page.getByTestId("medicine-delete-cancel").click();
     await page.getByRole("button", { name: "Cancelar" }).click();

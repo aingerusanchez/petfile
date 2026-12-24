@@ -4358,7 +4358,6 @@ function EntrySheet({
             testID="entry-delete"
             tone="danger"
             title="¿Borrar este registro?"
-            body="No se puede deshacer."
             confirmLabel="Borrar"
             successLabel="Borrado"
             onCancel={() => setAsking(null)}

@@ -701,8 +701,8 @@ export function endingWords(
   }
   // One given at an hour since taken away does not keep the course.
   return medicine.given.length > 0
-    ? "Se borra de la enfermedad. Las tomas dadas se quedan en el diario. No se puede deshacer."
-    : "Todavía no le has dado ninguna toma, así que se borra. No se puede deshacer.";
+    ? "Se borra de la enfermedad. Las tomas dadas se quedan en el diario."
+    : "Todavía no le has dado ninguna toma, así que se borra.";
 }
 
 /**
