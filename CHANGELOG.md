@@ -18,6 +18,22 @@ Las versiones 0.3.0 y 0.4.x se anotan **en retrospectiva**: ese trabajo entró a
 `main` en un solo merge, antes de que este fichero existiera. De 0.5.0 en
 adelante cada entrada corresponde a lo que se construyó bajo ese número.
 
+## [v0.45.2] — 2026-12-24
+
+### Corregido
+
+- **Al cerrarse una cuenta, sus entradas se quedan y pierden la firma.** Estaba
+  previsto así desde el principio, pero la protección que impide cambiar el
+  autor de una entrada deshacía también ese caso, y la entrada seguía a nombre
+  de una cuenta que ya no existe. No se veía en pantalla: un paseo sin nombre
+  dice «Paseo» de las dos maneras. Donde estorbaba era al restaurar una copia de
+  la base de datos, que se habría negado. Ninguna entrada llegó a quedar así.
+
+### Interno
+
+- Hace falta aplicar `supabase/migrations/0020_closed_account_authors.sql`.
+  Solo cambia una función: ni tablas, ni tipos, ni la app.
+
 ## [v0.45.1] — 2026-12-24
 
 ### Cambiado
