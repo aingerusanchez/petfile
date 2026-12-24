@@ -2639,7 +2639,7 @@ test.describe("las tomas — quién escribe la pauta y quién la marca", () => {
     // lo que se mira es que la fila sigue como estaba.
     await guest.client
       .from("pet_illness_medicines")
-      .update({ name: "Otra cosa" })
+      .update({ name: "Otra cosa", note: "Otra nota", total_doses: 1 })
       .eq("id", medicineId);
     await guest.client
       .from("pet_illness_medicines")

@@ -1,7 +1,8 @@
 /**
  * Las tomas de la medicación en el día: se ven, se marcan y se corrigen.
  *
- * Necesita `0019_illness_doses.sql`; sin ella el fichero se salta entero. Las
+ * Necesita `0019_illness_doses.sql`; sin ella el fichero se salta entero. Y la
+ * `0021_illness_medicine_ends.sql`, sin la que la siembra falla. Las
  * horas salen de un «ahora» de cada prueba, o de ayer, donde una hora fija ya
  * ha pasado a cualquier hora a la que corra la suite.
  */
@@ -54,14 +55,23 @@ function skipAtMidnight() {
   );
 }
 
-/** A pet with one course of «Flora · 1 sobre» from yesterday. */
-async function seedCourse(times: string[]) {
+/** A pet with one course of «Flora · 1 sobre», from yesterday unless said. */
+async function seedCourse(
+  times: string[],
+  course: Partial<Parameters<typeof seedE2EMedicines>[2][number]> = {},
+) {
   const petId = await seedE2EPet({ name: "Loki" });
   const [illnessId] = await seedE2EIllnesses(petId, [
     { startedOn: yesterday(), title: "Giardias" },
   ]);
   const [medicineId] = await seedE2EMedicines(petId, illnessId, [
-    { name: "Flora", amount: "1 sobre", times, startsOn: yesterday() },
+    {
+      name: "Flora",
+      amount: "1 sobre",
+      times,
+      startsOn: yesterday(),
+      ...course,
+    },
   ]);
   return { petId, medicineId };
 }
@@ -390,4 +400,72 @@ test("the calendar rings the days with a dose", async ({ page }) => {
   await openLastMonth(page);
 
   await expect(page.getByTestId("calendar-mark-medication")).toHaveCount(3);
+});
+
+test("starts at the chosen dose, and says how to give it until it is given", async ({
+  page,
+}) => {
+  const { medicineId } = await seedCourse(["10:00", "16:00"], {
+    firstSlot: 2,
+    note: "Con la comida",
+  });
+  await openYesterday(page);
+
+  const row = page.getByTestId(`home-dose-row-${medicineId}-2`);
+  await expect(row).toContainText("Con la comida");
+  await expect(row).toHaveAccessibleName(/, Con la comida$/);
+  // The morning before the first dose was never anybody's to give.
+  await expect(page.getByTestId(`home-dose-${medicineId}-1`)).toHaveCount(0);
+
+  await row.click();
+  await expect(page.getByTestId("dose-medicine-note")).toHaveText(
+    "Con la comida",
+  );
+  await page.getByTestId("dose-save").click();
+  await expect(entries(page)).toHaveCount(1);
+  // The course's note is not the dose's.
+  await expect(entries(page)).not.toContainText("Con la comida");
+});
+
+test("stops asking once the counted doses are given, and again if one goes", async ({
+  page,
+}) => {
+  const before = localDayKey(at(2, 12));
+  const { petId, medicineId } = await seedCourse(["10:00", "16:00"], {
+    startsOn: before,
+    totalDoses: 2,
+  });
+  await seedE2EEvents(petId, [
+    {
+      kind: "medication",
+      occurredAt: at(2, 10, 5),
+      what: "Flora · 1 sobre",
+      dose: { medicineId, slot: 1, day: before },
+    },
+  ]);
+  await openYesterday(page);
+  await expect(rows(page).first()).toBeVisible();
+
+  // The second of two: the afternoon's goes, and so do today's.
+  await page.getByTestId(`home-dose-check-${medicineId}-1`).click();
+  await page.getByTestId("dose-save").click();
+  await expect(entries(page)).toHaveCount(1);
+  await expect(rows(page)).toHaveCount(0);
+
+  await page.getByTestId("home-next-day").click();
+  await expect(page.getByTestId("home-title")).toHaveText("Hoy");
+  await expect(page.getByTestId("home-empty")).toBeVisible();
+  await expect(rows(page)).toHaveCount(0);
+
+  await page.getByTestId("home-prev-day").click();
+  await entries(page).click();
+  await page.getByTestId("entry-delete").click();
+  await page.getByTestId("entry-delete-confirm").click();
+  await expect(
+    page.getByTestId(`home-dose-check-${medicineId}-2`),
+  ).toBeVisible();
+  await page.getByTestId("home-next-day").click();
+  await expect(
+    page.getByTestId(`home-dose-check-${medicineId}-1`),
+  ).toBeVisible();
 });

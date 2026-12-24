@@ -409,6 +409,11 @@ export async function seedE2EMedicines(
     times: (string | null)[];
     startsOn: string;
     endsOn?: string | null;
+    /** These four need `0021`. */
+    note?: string | null;
+    totalDoses?: number | null;
+    firstSlot?: number | null;
+    lastSlot?: number | null;
   }[],
 ): Promise<string[]> {
   requireTestAccount("seed medicines");
@@ -425,6 +430,10 @@ export async function seedE2EMedicines(
         times: row.times,
         starts_on: row.startsOn,
         ends_on: row.endsOn ?? null,
+        note: row.note ?? null,
+        total_doses: row.totalDoses ?? null,
+        first_slot: row.firstSlot ?? null,
+        last_slot: row.lastSlot ?? null,
       })),
     )
     .select("id");

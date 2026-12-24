@@ -745,7 +745,7 @@ test.describe("the course of an illness", () => {
     await page.getByTestId("medicine-name").fill("Flora");
     await page.getByTestId("medicine-amount").fill("1 sobre");
     // Typed as a number pad does: no colon.
-    await page.getByTestId("medicine-days").fill("7");
+    await page.getByTestId("medicine-count").fill("7");
     await page.getByTestId("medicine-time-0").fill("1000");
     await page.getByTestId("medicine-save").click();
 
@@ -831,26 +831,113 @@ test.describe("the course of an illness", () => {
     await expect(row).toHaveCount(0);
   });
 
-  test("ends a medicine from today", async ({ page }) => {
+  test("ends a medicine from today, from the sheet", async ({ page }) => {
     const yesterday = iso(addDays(new Date(), -1));
     const { ids } = await openCourse(page, [
       { name: "Flora", times: ["10:00"], startsOn: yesterday },
     ]);
     const row = page.getByTestId(`illness-medicine-${ids[0]}`);
-
-    await row.getByRole("button", { name: "Editar Flora" }).click();
-    await page.getByTestId("medicine-end").click();
     const sheet = page.getByTestId("illness-sheet");
+
+    await row.getByRole("button", { name: "Terminar Flora" }).click();
     await expect(sheet).toContainText("Su último día habrá sido ayer.");
     await page.getByTestId("medicine-end-confirm").click();
 
+    // The sheet stays, with the course read again.
     await expect(row).toContainText(
       `terminó el ${formatSpokenDate(yesterday)}`,
     );
     // Over already: there is nothing left to end.
-    await row.getByRole("button", { name: "Editar Flora" }).click();
-    await expect(page.getByTestId("medicine-name")).toHaveValue("Flora");
-    await expect(page.getByTestId("medicine-end")).toHaveCount(0);
+    await expect(page.getByTestId(`medicine-end-${ids[0]}`)).toHaveCount(0);
+  });
+
+  test("ends today at the last dose given", async ({ page }) => {
+    const today = iso(new Date());
+    const { ids } = await openCourse(page, [
+      {
+        name: "Flora",
+        times: ["00:00", "23:59"],
+        startsOn: iso(addDays(new Date(), -1)),
+      },
+    ]);
+    await seedE2EEvents(petId, [
+      {
+        kind: "medication",
+        occurredAt: new Date(),
+        what: "Flora",
+        dose: { medicineId: ids[0], slot: 1, day: today },
+      },
+    ]);
+    // Opened again, so that the dose just written is one the sheet has read.
+    await page.getByTestId("illness-close").click();
+    await page.getByTestId(/^health-illness-/).click();
+    const row = page.getByTestId(`illness-medicine-${ids[0]}`);
+
+    await row.getByRole("button", { name: "Terminar Flora" }).click();
+    await expect(page.getByTestId("illness-sheet")).toContainText(
+      `La última toma será la del ${formatSpokenDate(today)} a las 00:00. Si le diste alguna después, márcala antes en el diario.`,
+    );
+    await page.getByTestId("medicine-end-confirm").click();
+
+    await expect(row).toContainText(`terminó el ${formatSpokenDate(today)}`);
+    await expect(page.getByTestId(`medicine-end-${ids[0]}`)).toHaveCount(0);
+
+    // Tonight's is no longer asked for.
+    await page.goto("/");
+    await expect(page.getByTestId(/^home-entry-/)).toHaveCount(1);
+    await expect(page.getByTestId(/^home-dose-/)).toHaveCount(0);
+  });
+
+  test("starts a course on its illness's day, with its note and first dose", async ({
+    page,
+  }) => {
+    const began = addDays(new Date(), -40);
+    const [illnessId] = await seedE2EIllnesses(petId, [
+      { startedOn: iso(began), title: "Giardias" },
+    ]);
+    await openHealth(page);
+    await page.getByTestId(`health-illness-${illnessId}`).click();
+    await page.getByTestId("illness-medicine-add").click();
+
+    await expect(page.getByTestId("medicine-starts")).toHaveValue(typed(began));
+    await page.getByTestId("medicine-name").fill("Flora");
+    await page.getByTestId("medicine-time-0").fill("0800");
+    await page.getByTestId("medicine-time-add").click();
+    await page.getByTestId("medicine-time-1").fill("1600");
+    // The earliest, unless another is chosen.
+    await expect(page.getByTestId("medicine-first-1")).toHaveAttribute(
+      "aria-checked",
+      "true",
+    );
+    await page.getByTestId("medicine-first-2").click();
+
+    // Seven days are not seven doses.
+    await page.getByTestId("medicine-count").fill("7");
+    await page.getByTestId("medicine-span-doses").click();
+    await expect(page.getByTestId("medicine-count")).toHaveValue("");
+    await page.getByTestId("medicine-count").fill("8");
+    await page.getByTestId("medicine-note").fill("Con la comida");
+    await page.getByTestId("medicine-save").click();
+
+    const course = page.getByTestId(/^illness-medicine-[0-9a-f]{8}-/);
+    await expect(course).toContainText("08:00, 16:00 · 8 tomas, van 0");
+    await expect(course).toContainText("Con la comida");
+
+    const { client } = await e2eOwner();
+    const { data, error } = await client
+      .from("pet_illness_medicines")
+      .select("starts_on, ends_on, total_doses, first_slot, last_slot, note")
+      .eq("pet_id", petId)
+      .single();
+    expect(error).toBeNull();
+    expect(data).toEqual({
+      starts_on: iso(began),
+      ends_on: null,
+      total_doses: 8,
+      first_slot: 2,
+      last_slot: null,
+      note: "Con la comida",
+    });
   });
 
   test("says that deleting an illness takes its course with it", async ({
