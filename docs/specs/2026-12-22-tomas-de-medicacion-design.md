@@ -310,3 +310,35 @@ decirlo: ni un número de días ni «hasta que la termines» lo son.
 `first_slot` y `last_slot` (de 1 a 4). Todas admiten nulo, y nulo es lo que una
 pauta significaba hasta ahora. Las políticas no cambian: son de la fila entera.
 La `0020` es de otra rama y ninguna de las dos depende de la otra.
+
+## Segunda enmienda del 24-12-2026
+
+Sale de probar la v0.43.0 en el móvil.
+
+### Lo que decidió el tutor
+
+- **El calendario distingue tres días de medicación**: aro vacío si no se ha
+  dado ninguna toma, medio lleno si falta alguna y relleno si están todas. Solo
+  hasta hoy. Es un aro por día, no uno por medicación.
+- **Una enfermedad se marca con una cruz roja** el día que empieza. El punto
+  rojo queda solo para las incidencias, y si coinciden se ven los dos.
+- **Una toma dada ofrece «Terminar con esta toma»**, que la deja como la última
+  de su pauta. Desde una toma pendiente no se ofrece nada: se abre la anterior y
+  se termina con esa.
+- **El aviso al terminar llama la atención**: icono y borde, con la pregunta
+  alineada con el párrafo. La opción que cambia algo lleva el foco, salvo que no
+  se pueda deshacer.
+- **«Editar» y «Terminar» son botones de icono** en la fila de cada medicación.
+  Con una tercera acción habrá que decidir cuáles pasan a un menú.
+- **El selector Días | Tomas lleva iconos.**
+
+### Decisiones del autor
+
+- **«Terminar» deja de ser rojo.** El rojo es para lo que se destruye, y una
+  pauta terminada se reabre con «Editar». Solo el caso en que la pauta se borra
+  (sin ninguna toma dada y sin ningún día anterior a hoy) lo lleva, con «No se
+  puede deshacer» y el foco en «No».
+- **Un antiparasitario, una vacuna o una medicación sin pauta cuentan como
+  dados.** Con una pauta pendiente el mismo día, el día queda a medias.
+- **Una toma dada pasada la medianoche llena el día de su pauta**, no el del
+  reloj: es donde el diario la enseña.
