@@ -444,10 +444,12 @@ export function MonthCalendar({
                   </View>
                 ) : null}
                 {/* The cross on top, and the dot under it on a day with
-                    both. Pushed to the edge and packed tight: on a 320dp
-                    screen a cell leaves 6dp beside the selected day's chip. */}
+                    both. The cross stands in from the edge, or it reads as
+                    the next day's beside that day's ring; the dot cannot,
+                    since on a 320dp screen a cell leaves 6dp beside the
+                    selected day's chip. */}
                 {mark?.hasIllness ? (
-                  <View style={{ position: "absolute", top: 3, right: 1 }}>
+                  <View style={{ position: "absolute", top: 3, right: 6 }}>
                     <IllnessMark testID="calendar-mark-illness" />
                   </View>
                 ) : null}
@@ -456,7 +458,7 @@ export function MonthCalendar({
                     style={{
                       position: "absolute",
                       ...(mark.hasIllness
-                        ? { top: 12, right: 2 }
+                        ? { top: 12, right: 1 }
                         : { top: 4, right: 4 }),
                     }}
                   >
@@ -731,20 +733,20 @@ function MedicationMark({
   return (
     <View
       testID={testID}
-      style={{ borderWidth: 1.5 }}
-      className={`h-[8px] w-[8px] overflow-hidden rounded-[4px] border-warning ${
+      className={`h-[8px] w-[8px] overflow-hidden rounded-[4px] ${
         state === "full" ? "bg-warning" : ""
       }`}
     >
-      {/* Half: a bar turned 45° whose upper edge is the ring's diagonal, so
-          that what it covers is the bottom-left half. The offsets are from
-          inside the border, 5dp across. */}
+      {/* Half: a bar turned 45° whose upper edge is the mark's diagonal, so
+          that what it covers is the bottom-left half. **The ring goes over
+          it and not around it**: clipped by a border, the phone drew a dark
+          seam between the two. */}
       {state === "partial" ? (
         <View
           style={{
             position: "absolute",
-            left: -5.6,
-            top: 1.6,
+            left: -4.1,
+            top: 3.1,
             width: 12,
             height: 6,
             transform: [{ rotate: "45deg" }],
@@ -752,6 +754,10 @@ function MedicationMark({
           className="bg-warning"
         />
       ) : null}
+      <View
+        style={{ borderWidth: 1.5 }}
+        className="absolute inset-0 rounded-[4px] border-warning"
+      />
     </View>
   );
 }
