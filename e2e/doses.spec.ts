@@ -385,21 +385,108 @@ test("a day with only pending doses is not an empty day", async ({ page }) => {
   await expect(page.getByTestId("home-empty")).toHaveCount(0);
 });
 
-test("the calendar rings the days with a dose", async ({ page }) => {
-  const { petId, medicineId } = await seedCourse(["10:00"]);
-  await seedE2EEvents(
-    petId,
-    [3, 4, 5].map((date) => ({
+test("the calendar says how much of each day's medication was given", async ({
+  page,
+}) => {
+  const day = (date: number) => localDayKey(lastMonthAt(date));
+  const { petId, medicineId } = await seedCourse(["10:00", "16:00"], {
+    startsOn: day(3),
+    endsOn: day(5),
+  });
+  await seedE2EEvents(petId, [
+    ...[
+      [3, 1],
+      [3, 2],
+      [4, 1],
+    ].map(([date, slot]) => ({
       kind: "medication" as const,
       occurredAt: lastMonthAt(date),
       what: "Flora · 1 sobre",
-      dose: { medicineId, slot: 1, day: localDayKey(lastMonthAt(date)) },
+      dose: { medicineId, slot, day: day(date) },
     })),
-  );
+    { kind: "incident", occurredAt: lastMonthAt(5), what: "Cojeaba" },
+  ]);
+  await seedE2EIllnesses(petId, [{ startedOn: day(5), title: "Otitis" }]);
   await page.goto("/");
   await openLastMonth(page);
+  const calendar = page.getByTestId("home-calendar");
+  await page.waitForTimeout(600);
 
-  await expect(page.getByTestId("calendar-mark-medication")).toHaveCount(3);
+  for (const state of ["full", "partial", "none"]) {
+    await expect(
+      page.getByTestId(`calendar-mark-medication-${state}`),
+    ).toHaveCount(1);
+  }
+  await expect(
+    calendar
+      .getByLabel(
+        "5, objetivo sin conseguir, con incidencia, con enfermedad, sin dar la medicación",
+      )
+      .first(),
+  ).toBeVisible();
+  await expect(
+    calendar.getByLabel(/^4, .*medicación a medias/).first(),
+  ).toBeVisible();
+
+  // The cross on top and the dot under it, neither over the other.
+  const cross = await page.getByTestId("calendar-mark-illness").boundingBox();
+  const dot = await page.getByTestId("calendar-mark-incident").boundingBox();
+  expect(cross && dot && cross.y + cross.height <= dot.y).toBe(true);
+});
+
+test("the calendar follows a dose given, taken back and a course ended", async ({
+  page,
+}) => {
+  const { medicineId } = await seedCourse(["10:00"]);
+  const date = at(1, 12).getDate();
+  const cell = (said: string, on = date) =>
+    page
+      .getByTestId("home-calendar")
+      .getByLabel(new RegExp(`^${on}, ${said}`))
+      .first();
+  const open = () => page.getByTestId("home-day").click();
+  const close = () => cell("").click();
+  await openYesterday(page);
+
+  // The illness started yesterday, so that day is logged; today only asks.
+  const unanswered =
+    "objetivo sin conseguir, con enfermedad, sin dar la medicación";
+  await open();
+  await expect(cell(unanswered)).toBeVisible();
+  // Not on the first of a month, whose grid is today's alone.
+  if (date > 1 && new Date().getDate() > 1) {
+    await expect(
+      cell("sin registros, sin dar la medicación", new Date().getDate()),
+    ).toBeVisible();
+  }
+  await close();
+
+  await page.getByTestId(`home-dose-check-${medicineId}-1`).click();
+  await page.getByTestId("dose-save").click();
+  await expect(entries(page)).toHaveCount(1);
+  await open();
+  await expect(
+    cell("objetivo sin conseguir, con enfermedad, con medicación dada"),
+  ).toBeVisible();
+  await close();
+
+  await entries(page).click();
+  await page.getByTestId("dose-end").click();
+  await page.getByTestId("medicine-end-confirm").click();
+  await expect(page.getByTestId("entry-title")).toHaveCount(0);
+  await open();
+  // Today's, pending a moment ago, is no longer asked for.
+  await expect(page.getByTestId("calendar-mark-medication-none")).toHaveCount(
+    0,
+  );
+  await close();
+
+  await entries(page).click();
+  await page.getByTestId("entry-delete").click();
+  await page.getByTestId("entry-delete-confirm").click();
+  await expect(entries(page)).toHaveCount(0);
+  await open();
+  await expect(cell(unanswered)).toBeVisible();
 });
 
 test("starts at the chosen dose, and says how to give it until it is given", async ({

@@ -9,8 +9,8 @@ import {
 
 /**
  * What the vet said, read back on the day it started — in an ENFERMEDADES
- * section above the day's treatments — and marked on the calendar with the
- * incident's red dot. Read-only here: Salud is where it is written.
+ * section above the day's treatments — and marked on the calendar with a
+ * red cross. Read-only here: Salud is where it is written.
  */
 
 const pad = (value: number) => String(value).padStart(2, "0");
@@ -145,7 +145,7 @@ test("a failed read draws no section and leaves the log alone", async ({
   await expect(page.getByTestId("home-illnesses")).toHaveCount(0);
 });
 
-test("the calendar gives it the red dot and says «con enfermedad»", async ({
+test("the calendar gives it the red cross and says «con enfermedad»", async ({
   page,
 }) => {
   const petId = await seedE2EPet();
@@ -157,7 +157,8 @@ test("the calendar gives it the red dot and says «con enfermedad»", async ({
   await openYesterday(page);
   await page.getByTestId("home-day").click();
 
-  await expect(page.getByTestId("calendar-mark-incident")).toHaveCount(1);
+  await expect(page.getByTestId("calendar-mark-illness")).toHaveCount(1);
+  await expect(page.getByTestId("calendar-mark-incident")).toHaveCount(0);
   await expect(page.getByLabel(/con enfermedad/)).toHaveCount(1);
   await expect(page.getByLabel(/con incidencia/)).toHaveCount(0);
 });

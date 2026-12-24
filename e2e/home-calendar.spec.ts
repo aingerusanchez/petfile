@@ -75,7 +75,7 @@ test("opens the calendar from the date and says what each day carried", async ({
   await expect(
     cal
       .getByLabel(
-        `${yesterday.getDate()}, objetivo sin conseguir, con incidencia, con medicación`,
+        `${yesterday.getDate()}, objetivo sin conseguir, con incidencia, con medicación dada`,
       )
       .first(),
   ).toBeVisible();
@@ -83,13 +83,16 @@ test("opens the calendar from the date and says what each day carried", async ({
   // Both are drawn, each in its own corner. One day carries them, so one of
   // each is on screen.
   await expect(page.getByTestId("calendar-mark-incident")).toHaveCount(1);
-  await expect(page.getByTestId("calendar-mark-medication")).toHaveCount(1);
+  await expect(page.getByTestId("calendar-mark-medication-full")).toHaveCount(
+    1,
+  );
 
-  // The legend names all three marks, so none of them is colour alone.
+  // The legend names every mark, so none of them is colour alone.
   for (const name of [
     "Día cumplido",
     "Medicación",
-    "Incidencia o enfermedad",
+    "Enfermedad",
+    "Incidencia",
   ]) {
     await expect(page.getByTestId("home-calendar")).toContainText(name);
   }

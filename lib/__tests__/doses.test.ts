@@ -1,8 +1,10 @@
-import type { PetEventRow } from "../events";
+import { marksForMonths, type PetEventRow } from "../events";
+import type { PetTreatmentRow } from "../treatments";
 import {
   addTime,
   courseEnd,
   canEndAt,
+  courseDays,
   courseEnding,
   courseLine,
   dayDoses,
@@ -638,5 +640,126 @@ describe("courseLine", () => {
     expect(line(8, 3)).toBe("00:00, 08:00, 16:00 · 8 tomas, van 3");
     expect(line(7, 7)).toBe("00:00, 08:00, 16:00 · 7 tomas, terminada");
     expect(line(1, 0)).toBe("00:00, 08:00, 16:00 · 1 toma, van 0");
+  });
+});
+
+describe("the calendar's medication", () => {
+  const today = new Date(2026, 11, 24, 15, 0);
+  const course: Medicine = { ...flora, endsOn: null };
+
+  /** The dose of `day` at `slot`, given at that day's `hour`. */
+  const taken = (day: string, slot: number, at?: Date) =>
+    given(
+      `${day}-${slot}`,
+      at ?? new Date(`${day}T${slot === 1 ? "10:05" : "22:05"}:00`),
+      { kind: "medication", dose_day: day, dose_slot: slot },
+    );
+  const loose = (day: string) =>
+    ({
+      ...entry(`loose-${day}`, new Date(`${day}T12:00:00`)),
+      kind: "medication",
+    }) as PetEventRow;
+
+  const marks = (
+    events: PetEventRow[],
+    medicines: Medicine[] | null = [course],
+    treatments: string[] = [],
+  ) =>
+    marksForMonths(
+      events,
+      treatments.map(
+        (administered_on) => ({ administered_on }) as PetTreatmentRow,
+      ),
+      [],
+      today,
+      12,
+      medicines && courseDays(medicines),
+    );
+  const of = (day: string, ...args: Parameters<typeof marks>) =>
+    marks(...args).get(day)?.medication;
+
+  it("says whether a day's doses were all given, some or none", () => {
+    const events = [
+      taken("2026-12-22", 1),
+      taken("2026-12-22", 2),
+      taken("2026-12-23", 1),
+    ];
+    expect(of("2026-12-21", events)).toBe("none");
+    expect(of("2026-12-22", events)).toBe("full");
+    expect(of("2026-12-23", events)).toBe("partial");
+  });
+
+  it("is partial today with a later dose still to come", () => {
+    expect(of("2026-12-24", [taken("2026-12-24", 1)])).toBe("partial");
+    expect(of("2026-12-24", [])).toBe("none");
+  });
+
+  it("has a day with only pending doses, and does not call it logged", () => {
+    expect(marks([]).get("2026-12-21")).toEqual({
+      day: "2026-12-21",
+      walkedMinutes: 0,
+      hasIncident: false,
+      hasIllness: false,
+      medication: "none",
+      logged: false,
+    });
+  });
+
+  it("counts a dose given past midnight on its course's day", () => {
+    const night = taken("2026-12-22", 2, new Date(2026, 11, 23, 0, 20));
+    const days = marks([taken("2026-12-22", 1), night]);
+    expect(days.get("2026-12-22")?.medication).toBe("full");
+    // The clock's day has something logged, and its own doses unanswered.
+    expect(days.get("2026-12-23")).toMatchObject({
+      medication: "none",
+      logged: true,
+    });
+    // Past the course's last day, the clock's day has no medication at all.
+    const over = { ...course, endsOn: "2026-12-22" };
+    expect(marks([night], [over]).get("2026-12-23")).toMatchObject({
+      medication: null,
+      logged: true,
+    });
+  });
+
+  it("is full where a counted course finished, and nothing after", () => {
+    const counted = { ...course, totalDoses: 3 };
+    const events = [
+      taken("2026-12-21", 1),
+      taken("2026-12-21", 2),
+      taken("2026-12-22", 1),
+    ];
+    expect(of("2026-12-22", events, [counted])).toBe("full");
+    expect(marks(events, [counted]).has("2026-12-23")).toBe(false);
+  });
+
+  it("fills half a day that has a treatment and a pending dose", () => {
+    expect(of("2026-12-23", [], [course], ["2026-12-23"])).toBe("partial");
+    expect(of("2026-12-20", [], [course], ["2026-12-20"])).toBe("full");
+  });
+
+  it("counts an entry of no known course as given on its own day", () => {
+    expect(of("2026-12-20", [loose("2026-12-20")])).toBe("full");
+    expect(of("2026-12-21", [loose("2026-12-21")])).toBe("partial");
+    // A failed read of the courses, with none held: the events alone.
+    const events = [taken("2026-12-22", 1)];
+    expect(of("2026-12-22", events, [])).toBe("full");
+    expect(marks(events, []).size).toBe(1);
+  });
+
+  it("says nothing of a day still to come", () => {
+    expect(marks([]).has("2026-12-25")).toBe(false);
+    expect(of("2026-12-25", [], [], ["2026-12-25"])).toBeNull();
+  });
+
+  it("starts where the events do", () => {
+    const old = { ...course, startsOn: "2025-01-01" };
+    const days = marks([], [old]);
+    expect(days.has("2025-11-30")).toBe(false);
+    expect(days.get("2025-12-01")?.medication).toBe("none");
+  });
+
+  it("marks nothing until the courses are known", () => {
+    expect(marks([loose("2026-12-20")], null).size).toBe(0);
   });
 });

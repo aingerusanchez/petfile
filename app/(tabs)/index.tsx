@@ -55,6 +55,7 @@ import { useDayIllnesses } from "../../lib/dayIllnesses";
 import { useDayMeals } from "../../lib/dayMeals";
 import {
   canEndAt,
+  courseDays,
   doseState,
   doseTap,
   endMedicine,
@@ -3062,6 +3063,7 @@ export default function Home() {
               illnesses,
               today,
               MARKED_MONTHS,
+              medicines && courseDays(medicines),
             )}
             vaccines={vaccineDays(treatments?.rows ?? [])}
             goalMinutes={goal}

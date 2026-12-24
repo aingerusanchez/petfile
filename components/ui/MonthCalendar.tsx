@@ -1,9 +1,9 @@
 import { Cake, Syringe } from "lucide-react-native";
-import { useCallback } from "react";
+import { useCallback, type ReactNode } from "react";
 import { Pressable, View } from "react-native";
 import DateTimePicker from "react-native-ui-datepicker";
 import { birthdayOn } from "../../lib/dates";
-import { dayKey } from "../../lib/events";
+import { dayKey, type MedicationState } from "../../lib/events";
 import { barProgress, barStateAt } from "../../lib/goalbar";
 import { NORDIC_ICE } from "./calendar";
 import { Text } from "./Text";
@@ -78,8 +78,8 @@ const CONTAINER_HEIGHT = 340;
  * grey circles cutting through each other. **So the ring changed colour
  * instead of the cake changing size.** Ice Blue Glacial against the cake's
  * Steel Frost separates them by hue, and a crossing is then two shapes rather
- * than a scribble. 32 also keeps clear of the corner marks: centred in a
- * 48×46dp box it spans 8 to 40 across, and the dots end at 10.
+ * than a scribble. Centred in a 48×46dp box it spans 8 to 40 across, and the
+ * corner marks reach 12 in from the left, over the glyph's own padding.
  */
 const CAKE = 32;
 
@@ -96,14 +96,22 @@ const VACCINE = 26;
 /**
  * What one day carries, from `summariseMonth` in `lib/events.ts`.
  *
- * `hasMedication` is a Medicación entry **or a treatment from Salud**: to a
- * cell they are the same fact, and one mark has one meaning.
+ * `medication` counts a Medicación entry, a course's doses **and a treatment
+ * from Salud**: to a cell they are the same fact, and one mark has one meaning.
  */
 export type CalendarMark = {
   walkedMinutes: number;
   hasIncident: boolean;
-  hasMedication: boolean;
+  medication: MedicationState | null;
   hasIllness: boolean;
+  /** False on a day here only for its pending doses. */
+  logged: boolean;
+};
+
+const MEDICATION_SAID: Record<MedicationState, string> = {
+  none: "sin dar la medicación",
+  partial: "medicación a medias",
+  full: "con medicación dada",
 };
 
 type MonthCalendarProps = {
@@ -175,8 +183,9 @@ function keyOf(date: string): string {
  * | Doubled it | the same bar | Aurora Boreal |
  * | Fell short | the number, no bar | `text-primary` |
  * | Nothing logged | the number, dimmed | `text-muted` |
- * | Medication | a ring (an entry, or a treatment from Salud) | Warning Amber |
- * | Incident, or an illness starting | a filled dot | Error Red |
+ * | Medication | a ring: empty, half or filled by what was given | Warning Amber |
+ * | Incident | a filled dot | Error Red |
+ * | An illness starting | a cross | Error Red |
  *
  * The rule holds for every hue, including the friendly one. A month has about
  * eighteen days that met the goal, so **whatever colour that mark is becomes
@@ -191,12 +200,11 @@ function keyOf(date: string): string {
  * every other mark legible: the calendar and the log share one vocabulary, so
  * an amber ring on the 8th is the amber pill in the 8th's own list.
  *
- * **The event dot and the goal bar are different elements**, which is what
- * lets a day say "met the goal *and* had an incident". Only the two dots
- * collapse: an incident outranks a medication, because a day has one headline.
+ * **Every mark is its own element and none collapse**, which is what lets a
+ * day say "met the goal *and* had an incident", or an illness and an incident.
  *
- * **Shape carries the meaning as well as colour.** A red dot and an amber dot
- * differ in fill as well as hue, and the day's accessible name says it in
+ * **Shape carries the meaning as well as colour.** A ring, a dot and a cross
+ * differ in shape as well as hue, and the day's accessible name says it in
  * words — this is the app's first surface that would otherwise communicate by
  * colour alone, which is the one thing its own rules forbid.
  *
@@ -276,7 +284,7 @@ export function MonthCalendar({
         components={{
           Day: (day) => {
             const mark = marks.get(keyOf(day.date));
-            const logged = !!mark;
+            const logged = mark?.logged ?? false;
             // **The tier is `lib/goalbar.ts`'s to say, not this cell's.** The
             // day view's bar takes its ground from the same two functions, so
             // a day cannot be Tier 2 on one surface and Tier 1 on the other;
@@ -321,7 +329,7 @@ export function MonthCalendar({
                     : null,
               mark?.hasIncident ? "con incidencia" : null,
               mark?.hasIllness ? "con enfermedad" : null,
-              mark?.hasMedication ? "con medicación" : null,
+              mark?.medication ? MEDICATION_SAID[mark.medication] : null,
             ].filter(Boolean);
 
             return (
@@ -425,23 +433,35 @@ export function MonthCalendar({
                     across 15dp of a 44dp cell and land on the round chip's
                     top edge, where an amber ring on Ice Blue Glacial is
                     illegible. Opposite corners cost nothing and buy a third
-                    channel — medication is always left, an incident always
-                    right — on top of hue and fill. */}
-                {mark?.hasMedication ? (
-                  <View
-                    testID="calendar-mark-medication"
-                    style={{ position: "absolute", top: 4, left: 4 }}
-                    className="h-[6px] w-[6px] rounded-[3px] border border-warning"
-                  />
+                    channel — medication is always left, trouble always
+                    right — on top of hue and shape. */}
+                {mark?.medication ? (
+                  <View style={{ position: "absolute", top: 4, left: 4 }}>
+                    <MedicationMark
+                      state={mark.medication}
+                      testID={`calendar-mark-medication-${mark.medication}`}
+                    />
+                  </View>
                 ) : null}
-                {/* One red dot for both: each is out of the ordinary, and
-                    the day itself says which. */}
-                {mark?.hasIncident || mark?.hasIllness ? (
+                {/* The cross on top, and the dot under it on a day with
+                    both. Pushed to the edge and packed tight: on a 320dp
+                    screen a cell leaves 6dp beside the selected day's chip. */}
+                {mark?.hasIllness ? (
+                  <View style={{ position: "absolute", top: 3, right: 1 }}>
+                    <IllnessMark testID="calendar-mark-illness" />
+                  </View>
+                ) : null}
+                {mark?.hasIncident ? (
                   <View
-                    testID="calendar-mark-incident"
-                    style={{ position: "absolute", top: 4, right: 4 }}
-                    className="h-[6px] w-[6px] rounded-[3px] bg-error"
-                  />
+                    style={{
+                      position: "absolute",
+                      ...(mark.hasIllness
+                        ? { top: 12, right: 2 }
+                        : { top: 4, right: 4 }),
+                    }}
+                  >
+                    <IncidentMark testID="calendar-mark-incident" />
+                  </View>
                 ) : null}
 
                 {/* **Selection is drawn here, not inherited.** A custom `Day`
@@ -607,8 +627,12 @@ export function MonthCalendar({
           {goalMinutes === null ? null : (
             <>
               <Legend
-                testID="calendar-legend-goal"
-                className="h-[4px] w-[16px] rounded-xl bg-accent"
+                mark={
+                  <View
+                    testID="calendar-legend-goal"
+                    className="h-[4px] w-[16px] shrink-0 rounded-xl bg-accent"
+                  />
+                }
                 label="Día cumplido"
               />
               {/* Named as the day view names it, because the legend and the
@@ -616,20 +640,28 @@ export function MonthCalendar({
                   and now in the same words a cell's name uses, so there is
                   one string per tier and no spoken copy of it. */}
               <Legend
-                testID="calendar-legend-goal-top"
-                className="h-[4px] w-[16px] rounded-xl bg-accent-focus"
+                mark={
+                  <View
+                    testID="calendar-legend-goal-top"
+                    className="h-[4px] w-[16px] shrink-0 rounded-xl bg-accent-focus"
+                  />
+                }
                 label="Día de campeonato"
               />
             </>
           )}
           <Legend
-            className="h-[6px] w-[6px] rounded-[3px] border border-warning"
+            mark={
+              <View className="shrink-0 flex-row gap-1">
+                <MedicationMark state="none" />
+                <MedicationMark state="partial" />
+                <MedicationMark state="full" />
+              </View>
+            }
             label="Medicación"
           />
-          <Legend
-            className="h-[6px] w-[6px] rounded-[3px] bg-error"
-            label="Incidencia o enfermedad"
-          />
+          <Legend mark={<IllnessMark />} label="Enfermedad" />
+          <Legend mark={<IncidentMark />} label="Incidencia" />
         </View>
 
         {/* **The way back, in the corner the legend does not reach.** Walking
@@ -677,7 +709,10 @@ export function MonthCalendar({
 }
 
 /**
- * Every mark is sized in arbitrary pixels, never in rem.
+ * The three corner marks, drawn once for the cell and the legend so that they
+ * cannot drift.
+ *
+ * Every mark is sized in pixels, never in rem.
  *
  * The native CSS compiler resolves `1rem` to 14 rather than 16, so `h-7` is
  * 24.5dp on the device and 28 in the browser — and `rounded-full` compiles to
@@ -686,15 +721,67 @@ export function MonthCalendar({
  * anything, but the number has to fit its box, and one rule for all of them
  * is cheaper than remembering which ones were allowed to drift.
  */
-function Legend({
-  className,
-  label,
+function MedicationMark({
+  state,
   testID,
 }: {
-  className: string;
-  label: string;
+  state: MedicationState;
   testID?: string;
 }) {
+  return (
+    <View
+      testID={testID}
+      style={{ borderWidth: 1.5 }}
+      className={`h-[8px] w-[8px] overflow-hidden rounded-[4px] border-warning ${
+        state === "full" ? "bg-warning" : ""
+      }`}
+    >
+      {/* Half: a bar turned 45° whose upper edge is the ring's diagonal, so
+          that what it covers is the bottom-left half. The offsets are from
+          inside the border, 5dp across. */}
+      {state === "partial" ? (
+        <View
+          style={{
+            position: "absolute",
+            left: -5.6,
+            top: 1.6,
+            width: 12,
+            height: 6,
+            transform: [{ rotate: "45deg" }],
+          }}
+          className="bg-warning"
+        />
+      ) : null}
+    </View>
+  );
+}
+
+/** A red cross: two bars. */
+function IllnessMark({ testID }: { testID?: string }) {
+  return (
+    <View testID={testID} className="h-[8px] w-[8px] shrink-0">
+      <View
+        style={{ position: "absolute", top: 2.5, left: 0 }}
+        className="h-[3px] w-[8px] bg-error"
+      />
+      <View
+        style={{ position: "absolute", top: 0, left: 2.5 }}
+        className="h-[8px] w-[3px] bg-error"
+      />
+    </View>
+  );
+}
+
+function IncidentMark({ testID }: { testID?: string }) {
+  return (
+    <View
+      testID={testID}
+      className="h-[6px] w-[6px] shrink-0 rounded-[3px] bg-error"
+    />
+  );
+}
+
+function Legend({ mark, label }: { mark: ReactNode; label: string }) {
   return (
     // **`max-w-full` and a shrinking label: a long entry wraps rather than
     // clipping.** React Native's `flexShrink` defaults to 0, so an entry wider
@@ -707,7 +794,7 @@ function Legend({
     // which a screen reader read as "equis dos"; the tiers are named now, so
     // every entry here is said exactly as it is shown.
     <View className="max-w-full flex-row items-center gap-2">
-      <View testID={testID} className={`shrink-0 ${className}`} />
+      {mark}
       <Text className="shrink text-xs text-text-tertiary">{label}</Text>
     </View>
   );

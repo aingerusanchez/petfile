@@ -5,6 +5,7 @@ import {
   dayKey,
   formatTimeOfDay,
   validateEvent,
+  type CourseDaysReader,
   type PetEventRow,
 } from "./events";
 import {
@@ -282,11 +283,31 @@ function formatHour(minutes: number, format: "24h" | "12h"): string {
   return formatTimeOfDay(new Date(2000, 0, 1, 0, minutes), format);
 }
 
+/**
+ * The dose that completes a counted course, with one day taken from `given`.
+ * The day's own read is fresher than the course's, after a tap and after a
+ * deletion, so it stands for that day in the count.
+ */
+function completingOn(medicine: Medicine, given: PetEventRow[], day: string) {
+  if (medicine.totalDoses === null) return null;
+  return lastCountedDose({
+    ...medicine,
+    given: [
+      ...medicine.given.filter((one) => one.day !== day),
+      ...givenDoses(
+        given.filter((row) => row.medicine_id === medicine.id),
+      ).filter((one) => one.day === day),
+    ],
+  });
+}
+
 /** A day's doses by hour, then name, each with the entry that answers it. */
 export function dayDoses(
   medicines: Medicine[],
   given: PetEventRow[],
   day: string,
+  /** For a caller with many days, which works it out once per course. */
+  completing = (medicine: Medicine) => completingOn(medicine, given, day),
 ): Dose[] {
   const doses: Dose[] = [];
   for (const medicine of medicines) {
@@ -297,19 +318,7 @@ export function dayDoses(
       day === medicine.startsOn ? hourOf(times, medicine.firstSlot) : null;
     const to =
       day === medicine.endsOn ? hourOf(times, medicine.lastSlot) : null;
-    // The day's own read is fresher than the course's, after a tap and after
-    // a deletion, so it stands for this day in the count.
-    const last = lastCountedDose({
-      ...medicine,
-      given: [
-        ...medicine.given.filter((one) => one.day !== day),
-        ...given
-          .filter(
-            (row) => row.medicine_id === medicine.id && row.dose_day === day,
-          )
-          .map((row) => ({ day, slot: row.dose_slot as number })),
-      ],
-    });
+    const last = completing(medicine);
     times.forEach((time, index) => {
       const at = time === null ? null : minutesOf(time);
       if (at === null) return;
@@ -334,6 +343,64 @@ export function dayDoses(
     });
   }
   return doses.sort((a, b) => a.at - b.at || a.name.localeCompare(b.name));
+}
+
+/**
+ * What the calendar needs of the courses, over the days from `since` to
+ * `today`: see `CourseDays`.
+ *
+ * **The entries are indexed once by `dose_day`**, and a counted course's
+ * completing dose is found once: a year of a chronic course is a few hundred
+ * days against over a thousand entries.
+ */
+export function courseDays(medicines: Medicine[]): CourseDaysReader {
+  return (events, since, today) => {
+    const ids = new Set(medicines.map((medicine) => medicine.id));
+    const byDay = new Map<string, PetEventRow[]>();
+    const answering: PetEventRow[] = [];
+    const given = new Set<string>();
+    for (const row of events) {
+      const { medicine_id: id, dose_day: day } = row;
+      if (!id || !day || !ids.has(id)) continue;
+      answering.push(row);
+      const rows = byDay.get(day);
+      if (rows) rows.push(row);
+      else byDay.set(day, [row]);
+      if (day >= since && day <= today) given.add(day);
+    }
+
+    const pending = new Set<string>();
+    for (const medicine of medicines) {
+      // The window's days are the events' to say; older ones, the course's.
+      const last =
+        medicine.totalDoses === null
+          ? null
+          : lastCountedDose({
+              ...medicine,
+              given: [
+                ...medicine.given.filter((one) => one.day < since),
+                ...givenDoses(
+                  answering.filter((row) => row.medicine_id === medicine.id),
+                ),
+              ],
+            });
+      const first = medicine.startsOn > since ? medicine.startsOn : since;
+      const until =
+        medicine.endsOn && medicine.endsOn < today ? medicine.endsOn : today;
+      let at = fromDateKey(first);
+      for (let day = first; at && day <= until; day = dateKey(at)) {
+        const doses = dayDoses(
+          [medicine],
+          byDay.get(day) ?? [],
+          day,
+          () => last,
+        );
+        if (doses.some((dose) => !dose.given)) pending.add(day);
+        at = addDays(at, 1);
+      }
+    }
+    return { ids, given, pending };
+  };
 }
 
 /**
