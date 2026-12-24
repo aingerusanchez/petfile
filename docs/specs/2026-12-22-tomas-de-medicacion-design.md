@@ -378,3 +378,38 @@ Sale de probar la v0.44.0 en el móvil.
 - **Un fallo se lee dentro del diálogo.** El aviso flotante queda debajo de él.
 - **Borrar la ficha entera sigue en su hoja**: pide escribir el nombre y necesita
   el teclado.
+
+## Cuarta enmienda del 24-12-2026: el color dice qué pasa al pulsar
+
+Sale de revisar las capturas de la v0.45.0 y de leer las guías de Apple, Material,
+Carbon, Primer, Equinor y NN/g.
+
+### Lo que decidió el tutor
+
+- **Una guía de botones para toda la app**, por lo que pasa al pulsar:
+
+| Color           | Acción                                     | Dónde                                          |
+| --------------- | ------------------------------------------ | ---------------------------------------------- |
+| Violeta relleno | El paso principal                          | Uno por pantalla, a la derecha                 |
+| Borde gris      | Salir sin hacer nada                       | A la izquierda                                 |
+| Azul            | Abrir o editar: no cambia nada por sí solo | Enlaces e iconos                               |
+| Ámbar           | Para algo y se puede deshacer              | Enlaces e iconos; pregunta antes               |
+| Rojo            | Destruye y no se puede deshacer            | Con su palabra, encima del pie; pregunta antes |
+
+- **En un diálogo, «Cancelar» va a la izquierda y la acción a la derecha,
+  siempre.** «Terminar» va en violeta relleno. «Borrar» lleva solo el borde
+  rojo, y entonces nada va relleno.
+- **Los botones dicen lo que hacen**: «Cancelar», «Terminar», «Borrar» y
+  «Quitar» en vez de «No» y «Sí».
+- **Una medicación apuntada por error se borra desde «Editar»**, como todo lo
+  demás. La fila se queda con el octágono y el lápiz.
+- **Borrar un peso o un tratamiento también pregunta**, y su botón sube encima
+  del pie. Quien pesa una vez al año pierde más con un toque sin querer.
+- **Las flechas del calendario se ven con el teléfono en modo claro.**
+
+### Decisiones del autor
+
+- **El rojo relleno queda para borrar la ficha**, donde ya se ha escrito el
+  nombre de la mascota.
+- **Borrar una medicación deja en el diario las tomas dadas**, igual que al
+  borrar su enfermedad.
