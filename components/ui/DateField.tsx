@@ -299,7 +299,7 @@ export function DateField({
         <Text
           testID={testID ? `${testID}-typed-error` : undefined}
           accessibilityLiveRegion="polite"
-          className="mt-2 text-xs text-error"
+          className="mt-2 text-xs text-balance text-error"
         >
           {typedError}
         </Text>
@@ -309,7 +309,7 @@ export function DateField({
         <Text
           testID={testID ? `${testID}-error` : undefined}
           accessibilityLiveRegion="polite"
-          className="mt-2 text-xs text-error"
+          className="mt-2 text-xs text-balance text-error"
         >
           {error}
         </Text>
@@ -394,7 +394,7 @@ export function DateField({
                 <Text
                   testID="datepicker-preview"
                   accessibilityLiveRegion="polite"
-                  className="mt-2 text-text-tertiary"
+                  className="mt-2 text-balance text-text-tertiary"
                 >
                   {formatDisplayDate(
                     toISO({ year: draftYear, month: draftMonth, day: 1 }),

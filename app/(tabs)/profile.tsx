@@ -1164,7 +1164,7 @@ export default function Profile() {
               autoCapitalize="none"
               autoCorrect={false}
             />
-            <Text className="-mt-3 mb-5 text-xs text-text-tertiary">
+            <Text className="-mt-3 mb-5 text-xs text-balance text-text-tertiary">
               El diario compara con esto los paseos del día.
             </Text>
 
@@ -1279,7 +1279,7 @@ export default function Profile() {
             >
               {`¿Borrar la ficha de ${name}?`}
             </Text>
-            <Text className="mb-5 text-text-secondary">
+            <Text className="mb-5 text-balance text-text-secondary">
               Se borra su ficha y todo lo que has registrado. No hay vuelta
               atrás.
             </Text>

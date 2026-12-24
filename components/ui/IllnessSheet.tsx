@@ -137,7 +137,7 @@ export function IllnessSheet({
         ) : null}
 
         {medicines === "failed" ? (
-          <Text className="mb-5 text-xs text-text-tertiary">
+          <Text className="mb-5 text-xs text-balance text-text-tertiary">
             No se ha podido leer la pauta.
           </Text>
         ) : course && (course.length > 0 || canEdit) ? (

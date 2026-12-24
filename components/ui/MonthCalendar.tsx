@@ -615,7 +615,7 @@ export function MonthCalendar({
         <Text
           testID="calendar-marks-error"
           accessibilityLiveRegion="polite"
-          className="mt-2 text-xs text-error"
+          className="mt-2 text-xs text-balance text-error"
         >
           No he podido leer lo que pasó estos días.
         </Text>

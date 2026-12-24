@@ -24,7 +24,7 @@ export default function NotFound() {
       >
         Por aquí no hay nada
       </Text>
-      <Text className="mb-8 text-center text-text-tertiary">
+      <Text className="mb-8 text-center text-balance text-text-tertiary">
         Puede que el enlace esté caducado.
       </Text>
       <Link href="/" replace asChild>

@@ -2722,9 +2722,7 @@ export default function Home() {
               a real two-liner, and a longer one truncates at the end of the
               second line instead of reaching a third — which is the right
               limit, because a character cap would cut the same name on a
-              phone where it fitted. `text-balance` is dropped by the native
-              compiler (see AvatarEditor), so on the device the split is
-              whatever the line breaker does; on the web it is even. */}
+              phone where it fitted. */}
           <Text
             testID="home-title"
             accessibilityRole="header"
@@ -3246,7 +3244,7 @@ export default function Home() {
           </Text>
           <Text
             testID="shared-walk-body"
-            className="mb-6 text-base text-text-secondary"
+            className="mb-6 text-balance text-base text-text-secondary"
           >
             {!shared.canClose
               ? "Solo quien lo empezó o un tutor puede terminarlo."

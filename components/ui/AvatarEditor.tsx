@@ -350,9 +350,8 @@ export function AvatarEditor({
             >
               {`${frame.zoom.toFixed(1)}×`}
             </Text>
-            {/* `text-balance` evens the two lines on the web; the native CSS
-                  compiler has no `text-wrap`, so the non-breaking space is
-                  what stops "se verá." orphaning a line there. */}
+            {/* The non-breaking space keeps «se verá.» together where the
+                lines cannot be evened. */}
             <Text className="mb-5 text-center text-xs text-balance text-text-tertiary">
               {
                 "Arrástrala para colocarla y pellízcala para acercar. Así es como se\u00A0verá."
@@ -360,7 +359,7 @@ export function AvatarEditor({
             </Text>
           </>
         ) : (
-          <Text className="mb-5 text-center text-xs text-text-tertiary">
+          <Text className="mb-5 text-center text-xs text-balance text-text-tertiary">
             {currentUri
               ? "Para reencuadrarla, vuelve a elegir la foto."
               : `Elige una foto y encuádrala como quieras.`}

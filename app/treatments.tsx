@@ -198,7 +198,10 @@ export default function Treatments() {
         // just used.
         <TreatmentSkeleton testID="treatments-loading" />
       ) : shown.length === 0 ? (
-        <Text testID="treatments-empty" className="text-text-tertiary">
+        <Text
+          testID="treatments-empty"
+          className="text-balance text-text-tertiary"
+        >
           {filtering
             ? "Nada con esos criterios."
             : "Aquí van las vacunas, las desparasitaciones y los antiparasitarios."}

@@ -224,6 +224,8 @@ Almost monochrome by design — a deep navy neutral scale carries nearly the who
 
 **The One Family Rule.** Outfit is the only typeface. If a future screen ever needs a visually distinct moment (a stat, a number), reach for a heavier Outfit weight or a larger size before considering a second family.
 
+**The Balanced-Text Rule.** A short text of the app's own that explains, informs, warns or reports an error, and can wrap, wears `text-balance`: a dialog's title and body, the error note, the toast, field errors and hints, the grey explanatory paragraphs, empty states. Not what the tutor wrote (notes, Markdown, titles), list rows, labels, buttons or one-line data. One class covers both targets: the native compiler drops `text-wrap`, so `components/ui/Text.tsx` turns the class into Android's `textBreakStrategy="balanced"`.
+
 **The family is applied, never inherited.** A rule that depends on every call site restating it is not a rule, and this one broke exactly that way: on the web, `global.css` makes Outfit the default with a `[dir="auto"]` rule, which works because react-native-web stamps that attribute on every rendered `<Text>`. Native has no such hook — the CSS compiler supports class selectors and drops universal and type selectors — so on Android a bare `<Text>` inherited nothing and rendered in **Roboto**, while headings, which name `font-bold` explicitly, stayed in Outfit. Measured on device: the whole form was the platform's face, the title was ours. The family is therefore applied once, in `components/ui/Text.tsx`, and **app code imports `Text` from the design system, never from `react-native`**. Components that render text through a third party (the date picker's own labels) pass `font-sans` in the classNames they hand it.
 
 ## Layout

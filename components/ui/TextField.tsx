@@ -276,7 +276,7 @@ export function TextField({
         <Text
           testID={inputProps.testID ? `${inputProps.testID}-error` : undefined}
           accessibilityLiveRegion="polite"
-          className="mt-2 text-xs text-error"
+          className="mt-2 text-xs text-balance text-error"
         >
           {error}
         </Text>

@@ -427,7 +427,7 @@ export default function Health() {
         {loading ? (
           <TreatmentSkeleton rows={2} />
         ) : due.length === 0 ? (
-          <Text className="text-text-tertiary">
+          <Text className="text-balance text-text-tertiary">
             Nada pendiente. Al apuntar una vacuna o una desparasitación, su
             próxima fecha aparece aquí.
           </Text>
@@ -443,7 +443,7 @@ export default function Health() {
       {illnesses && current?.role !== "relative" ? (
         <Group title="ENFERMEDADES" testID="health-illnesses" className="mb-6">
           {illnesses.length === 0 ? (
-            <Text className="mb-4 text-text-tertiary">
+            <Text className="mb-4 text-balance text-text-tertiary">
               Aquí va lo que diga el veterinario: qué tiene y la pauta a seguir.
             </Text>
           ) : (
@@ -497,7 +497,7 @@ export default function Health() {
           // solo número por respuesta, con la acción flotante a mano para
           // darla. La segunda frase se queda porque es la que explica por
           // qué molestarse.
-          <Text className="mb-4 text-text-tertiary">
+          <Text className="mb-4 text-balance text-text-tertiary">
             {`¿Cuánto pesa ${pet.name}? El primer peso es el que da sentido a todos los demás.`}
           </Text>
         ) : (
@@ -645,7 +645,7 @@ export default function Health() {
             ) : null}
           </View>
         ) : (
-          <Text className="mb-4 text-text-tertiary">
+          <Text className="mb-4 text-balance text-text-tertiary">
             Aquí van las vacunas, las desparasitaciones y los antiparasitarios.
           </Text>
         )}

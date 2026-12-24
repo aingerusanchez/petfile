@@ -327,7 +327,7 @@ export function MealPlanSection({ petId }: { petId: string }) {
           </View>
         ))}
 
-        <Text className="-mt-1 mb-3 text-xs text-text-tertiary">
+        <Text className="-mt-1 mb-3 text-xs text-balance text-text-tertiary">
           La hora solo ordena la toma en el diario.
         </Text>
 
@@ -456,7 +456,7 @@ export function MealPlanSection({ petId }: { petId: string }) {
                 muted
                 value={mine ? "Sin dieta" : "…"}
               />
-              <Text className="-mt-1 mb-5 text-xs text-text-tertiary">
+              <Text className="-mt-1 mb-5 text-xs text-balance text-text-tertiary">
                 Con una dieta, el diario pregunta por cada toma del día.
               </Text>
             </>

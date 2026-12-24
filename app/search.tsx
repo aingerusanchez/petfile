@@ -323,7 +323,7 @@ export default function SearchScreen() {
           />
         </View>
       ) : idle ? (
-        <Text testID="search-hint" className="text-text-tertiary">
+        <Text testID="search-hint" className="text-balance text-text-tertiary">
           Busca entre las notas de paseos, comidas o medicaciones que se hayan
           apuntado.
         </Text>
@@ -360,7 +360,10 @@ export default function SearchScreen() {
             />
           }
           ListEmptyComponent={
-            <Text testID="search-empty" className="text-text-tertiary">
+            <Text
+              testID="search-empty"
+              className="text-balance text-text-tertiary"
+            >
               {emptyLine}
             </Text>
           }

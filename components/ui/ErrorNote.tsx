@@ -43,7 +43,7 @@ export function ErrorNote({
       <Text
         testID={testID ? `${testID}-message` : undefined}
         accessibilityLiveRegion="polite"
-        className="flex-1 text-text-primary"
+        className="flex-1 text-balance text-text-primary"
       >
         {message}
       </Text>

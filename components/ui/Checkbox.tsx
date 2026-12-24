@@ -119,7 +119,9 @@ export function Checkbox({
           {label}
         </Text>
         {hint ? (
-          <Text className="mt-1 text-xs text-text-tertiary">{hint}</Text>
+          <Text className="mt-1 text-xs text-balance text-text-tertiary">
+            {hint}
+          </Text>
         ) : null}
       </View>
     </Pressable>

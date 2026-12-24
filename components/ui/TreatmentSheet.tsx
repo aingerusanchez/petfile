@@ -190,7 +190,7 @@ export function TreatmentSheet({
           {vaccineNote(canonicalVaccine(name) ?? "") ? (
             <Text
               testID="treatment-vaccine-note"
-              className="-mt-3 mb-5 text-xs text-text-tertiary"
+              className="-mt-3 mb-5 text-xs text-balance text-text-tertiary"
             >
               {vaccineNote(canonicalVaccine(name) ?? "")}
             </Text>
@@ -248,7 +248,7 @@ export function TreatmentSheet({
                 setOwnsNext(true);
               }}
             />
-            <Text className="-mt-3 text-xs text-text-tertiary">
+            <Text className="-mt-3 text-xs text-balance text-text-tertiary">
               Suele tocar {treatmentCadence(kind)}.
             </Text>
           </>
@@ -263,7 +263,7 @@ export function TreatmentSheet({
           <View className="flex-row items-start justify-between gap-4">
             <Text
               testID="treatment-cadence"
-              className="min-w-0 flex-1 pt-3 text-text-tertiary"
+              className="min-w-0 flex-1 pt-3 text-balance text-text-tertiary"
             >
               {next
                 ? `La siguiente tocará el ${displayDate(next)}`
