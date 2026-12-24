@@ -18,6 +18,40 @@ Las versiones 0.3.0 y 0.4.x se anotan **en retrospectiva**: ese trabajo entró a
 `main` en un solo merge, antes de que este fichero existiera. De 0.5.0 en
 adelante cada entrada corresponde a lo que se construyó bajo ese número.
 
+## [v0.45.0] — 2026-12-24
+
+### Añadido
+
+- **Una medicación apuntada por error se borra** desde «Editar». Solo se podía
+  terminar, y se quedaba en la enfermedad. Las tomas dadas siguen en el diario.
+- **Borrar un peso o un tratamiento y quitar la foto preguntan antes.** Bastaba
+  un toque sin querer para perderlos.
+
+### Cambiado
+
+- **Las preguntas de confirmar saltan en un diálogo**, encima de la hoja. Salían
+  dentro de ella, apretadas junto al botón que las abría. Cada una explica qué
+  pasa al confirmar, y si algo falla se lee ahí mismo.
+- **«Borrar» y «Última toma» van encima de Cancelar y Guardar, a la izquierda**,
+  lejos de Guardar para no pulsarlos sin querer. «Última toma» se llamaba
+  «Terminar con esta toma».
+- **El color de un botón dice qué pasa al pulsarlo.** Violeta es el paso
+  principal; azul abre o edita; ámbar para algo que se puede retomar; rojo
+  borra. «Terminar» pasa a ámbar, con un octágono en vez del cuadrado, que
+  parecía el STOP de un reproductor.
+- **Quitar una hora de una medicación es una X gris**: no borra nada hasta
+  guardar.
+- **La leyenda del calendario va en dos líneas**: los objetivos en una y la
+  salud en la otra.
+- **Los textos cortos se reparten entre sus líneas**, sin una palabra suelta al
+  final.
+
+### Arreglado
+
+- **Las flechas del calendario no se veían con el teléfono en modo claro.**
+  Tomaban el color del teléfono y salían oscuras sobre el fondo oscuro de la
+  app.
+
 ## [v0.44.0] — 2026-12-24
 
 ### Añadido
