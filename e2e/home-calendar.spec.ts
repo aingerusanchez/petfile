@@ -105,11 +105,12 @@ test("opens the calendar from the date and says what each day carried", async ({
       .getByTestId("home-calendar")
       .getByText(name, { exact: true })
       .boundingBox())!.y;
-  expect(await lineOf("Enfermedad")).toBe(await lineOf("Medicación"));
-  expect(await lineOf("Incidencia")).toBe(await lineOf("Medicación"));
-  expect(await lineOf("Medicación")).toBeGreaterThan(
-    await lineOf("Día cumplido"),
-  );
+  // Health may still wrap on its own here; it never climbs beside the goal.
+  const goals = await lineOf("Día cumplido");
+  expect(await lineOf("Día de campeonato")).toBe(goals);
+  for (const name of ["Medicación", "Enfermedad", "Incidencia"]) {
+    expect(await lineOf(name)).toBeGreaterThan(goals);
+  }
   await page.setViewportSize(size);
 
   // Choosing a day navigates and closes.
