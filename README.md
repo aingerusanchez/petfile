@@ -141,6 +141,7 @@ components/ui/            → primitivos del sistema de diseño que componen las
   ScreenHeader.tsx        → la vuelta atrás y el nombre de dónde estás, en una pantalla a la que no llegan las pestañas
   MonthCalendar.tsx       → un mes de días, cada uno diciendo qué pasó en él
   calendar.ts             → el tema Nordic Ice que comparten los dos selectores de fecha
+  calendarArrows.tsx      → sus flechas, para que no tomen el color del teléfono
   Version.tsx             → la versión del build, al pie del login y de Ajustes
   keyboard.ts             → cuánto de la pantalla tapa el teclado del sistema
   Fab.tsx                 → la acción flotante y el menú que abre
@@ -190,7 +191,7 @@ components/ui/            → primitivos del sistema de diseño que componen las
   SearchRow.tsx           → un resultado del buscador: el día, qué fue y dónde coincide
   Highlighted.tsx         → un texto con las coincidencias marcadas
   GoogleMark.tsx          → la «G» oficial de Google, en sus cuatro colores
-  Button.tsx              → botón: primario / outlined / secundario / link, con tono danger
+  Button.tsx              → botón: primario / outlined / secundario / link, con tonos danger y warning
   LoadingScreen.tsx       → estado de carga a pantalla completa
   tokens.ts               → valores Nordic Ice para props de RN que className no alcanza
 lib/                      → lógica de dominio y acceso a datos
