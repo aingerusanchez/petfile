@@ -202,6 +202,8 @@ Almost monochrome by design — a deep navy neutral scale carries nearly the who
 | Amber         | Stops something and can be undone       | Links and icons; asks first                 |
 | Red           | Destroys and cannot be undone           | With its word, above the footer; asks first |
 
+An icon that takes a line out of a form not saved yet (an hour of a medicine) is the grey X: it writes nothing, and red or blue on every row would outweigh the fields.
+
 From Apple HIG (no primary role for a destructive button; cancel leading), Carbon and Equinor (cancel before delete; no icon-only danger) and NN/g (labels that name the outcome). One exception to «red is never filled»: deleting a pet's file, where the name has already been typed.
 
 **The Red-Means-Consequence Rule.** Error Red carries three things and nothing else: something went wrong in the app, something went wrong with the **animal**, or something is about to be destroyed. It is never an invitation — a destructive control wears it precisely so it reads as a warning rather than as the next step — and the accent never dresses a destructive action, because "act here" and "this cannot be undone" are opposite messages. The animal clause is the calendar's red marks, the dot of an incident and the cross of an illness, and it is the honest extension rather than a loophole: a tutor scanning a month for trouble should find red, and the alternative was a fourth alarm colour nobody could learn. **Ending a course is not destructive** — «Editar» reopens it — so its octagon and «Última toma» are amber, its dialog amber with «Terminar» in the filled violet; only where ending deletes the course (no dose given, no day before today) is it red, with «Borrar» and «No se puede deshacer».
@@ -450,9 +452,9 @@ Every modal surface in the app is one component: a Polar-Night-at-80% scrim, a p
 
 ### Confirm Dialog
 
-A question a sheet or a block asks before writing something: ending a course, a last dose, deleting an entry, an illness, a medicine, a weight or a treatment, taking the diet away. `components/ui/ConfirmDialog.tsx`, over `Sheet`'s scrim, centred, 20 px from each side and 400 wide at most. It was asked inside the sheet until 24-12-2026, where it was cramped and its answers competed with the button that opened it.
+A question a sheet or a block asks before writing something: ending a course, a last dose, deleting an entry, an illness, a medicine, a weight or a treatment, taking the diet or the photo away. `components/ui/ConfirmDialog.tsx`, over `Sheet`'s scrim, centred, 20 px from each side and 400 wide at most. It was asked inside the sheet until 24-12-2026, where it was cramped and its answers competed with the button that opened it.
 
-- **Icon, title, body, then two halves**: «Cancelar» on the left, the action on the right, named by what it does («Terminar», «Borrar», «Quitar»). The title is the question and names what it is about; a deletion's body names what is lost.
+- **Icon, title, body, then two halves**: «Cancelar» on the left, the action on the right, named by what it does («Terminar», «Borrar», «Quitar»). The title is the question and names what it is about; a deletion's body says what is lost or kept, and there is none when the title says it all. «No se puede deshacer» is not written: the red and the bin say it, and repeated on every entry it stops being read. Only the pet's file says there is no way back.
 - **Two tones.** `warning` can be undone: amber border and triangle, the action filled in violet. `danger` cannot: red border and bin, the action outlined in Error Red, and nothing in the dialog is filled.
 - **A failure is read inside**, in an error note, and the dialog stays open: the toast lives under a `Modal`. While the write is on its way the scrim, Back and «Cancelar» do nothing.
 - **What opens it does not move.** The trigger stays where it was.

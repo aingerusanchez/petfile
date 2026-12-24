@@ -406,9 +406,15 @@ Carbon, Primer, Equinor y NN/g.
 - **Borrar un peso o un tratamiento también pregunta**, y su botón sube encima
   del pie. Quien pesa una vez al año pierde más con un toque sin querer.
 - **Las flechas del calendario se ven con el teléfono en modo claro.**
+- **Los diálogos no repiten «No se puede deshacer»**, salvo al borrar la ficha
+  entera. Si el título lo dice todo, no llevan más texto.
+- **Quitar la foto también pregunta**, en rojo.
+- **«Quitar» una hora es una X**, en azul o en gris a elegir.
 
 ### Decisiones del autor
 
+- **La X va en gris**, como las demás de la app: no guarda nada, y en azul cada
+  fila competiría con «Añadir otra hora».
 - **El rojo relleno queda para borrar la ficha**, donde ya se ha escrito el
   nombre de la mascota.
 - **Borrar una medicación deja en el diario las tomas dadas**, igual que al

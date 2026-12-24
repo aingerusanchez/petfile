@@ -178,6 +178,7 @@ components/ui/            → primitivos del sistema de diseño que componen las
   TreatmentSheet.tsx      → el formulario en el que se escribe y se corrige un tratamiento
   IllnessSheet.tsx        → una enfermedad y su pauta: se abre para leerla, y desde ahí se corrige o se borra
   MedicineForm.tsx        → una medicación de la pauta, dentro de esa misma hoja: escribirla, corregirla y terminarla
+  IconAction.tsx          → la acción de una fila, solo con su icono y su nombre dicho en voz alta
   ConfirmDialog.tsx       → la pregunta antes de terminar, borrar o quitar; en rojo solo si no se puede deshacer
   DoseEntry.tsx           → una toma en el registro del día: el círculo que la marca y la fila que abre su hoja
   DoseSheet.tsx           → a qué hora se ha dado, y una nota
