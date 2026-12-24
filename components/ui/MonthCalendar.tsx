@@ -6,6 +6,7 @@ import { birthdayOn } from "../../lib/dates";
 import { dayKey, type MedicationState } from "../../lib/events";
 import { barProgress, barStateAt } from "../../lib/goalbar";
 import { NORDIC_ICE } from "./calendar";
+import { CALENDAR_ARROWS } from "./calendarArrows";
 import { Text } from "./Text";
 import { colors, TOUCH_TARGET } from "./tokens";
 
@@ -282,6 +283,7 @@ export function MonthCalendar({
         // of these — `onMonthChange` fires from the month *list* alone — which
         // is why the caller reads a window instead of a month.
         components={{
+          ...CALENDAR_ARROWS,
           Day: (day) => {
             const mark = marks.get(keyOf(day.date));
             const logged = mark?.logged ?? false;

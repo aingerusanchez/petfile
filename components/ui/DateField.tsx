@@ -10,6 +10,7 @@ import {
 } from "react-native";
 import DateTimePicker from "react-native-ui-datepicker";
 import { NORDIC_ICE } from "./calendar";
+import { CALENDAR_ARROWS } from "./calendarArrows";
 import {
   MONTHS_ES_SHORT,
   formatDisplayDate,
@@ -422,6 +423,7 @@ export function DateField({
                 showOutsideDays={false}
                 monthCaptionFormat="full"
                 classNames={NORDIC_ICE}
+                components={CALENDAR_ARROWS}
               />
             )}
 

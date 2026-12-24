@@ -545,6 +545,33 @@ test("walks home from any day with one tap", async ({ page }) => {
   await expect(page.getByTestId("home-title")).toHaveText("Hoy");
 });
 
+// The library tints its own arrows from the phone: dark on dark in light mode.
+test("draws both calendars' arrows in the app's colour on a light phone", async ({
+  page,
+}) => {
+  await page.emulateMedia({ colorScheme: "light" });
+  await seedSession(page);
+
+  const arrowsAreDrawn = async () => {
+    for (const id of ["btn-prev", "btn-next"]) {
+      await expect(page.getByTestId(id).locator("svg")).toHaveAttribute(
+        "stroke",
+        colors.textPrimary,
+      );
+    }
+  };
+
+  await page.goto("/");
+  await page.getByTestId("home-day").click();
+  await arrowsAreDrawn();
+
+  await page.goto("/health");
+  await page.getByTestId("health-add").click();
+  await page.getByTestId("health-add-treatment").click();
+  await page.getByTestId("treatment-on-picker").click();
+  await arrowsAreDrawn();
+});
+
 test("names the birthday and marks it on the calendar", async ({ page }) => {
   test.skip(!ready, "requires 0006_events_weights_treatments.sql");
 
