@@ -319,6 +319,26 @@ export default function Health() {
     };
   }, [petId, attempt]);
 
+  // **The courses count doses, which are given on the diary, and this tab does
+  // not read again on focus.** So opening an illness reads them once more, or
+  // «van 3» and the question «Terminar» asks would be as old as the tab.
+  const ailingId = ailing && ailing !== "new" ? ailing.id : null;
+  useEffect(() => {
+    if (!petId || !ailingId) return;
+    let cancelled = false;
+    void medicinesFor(petId).then(({ medicines, error }) => {
+      if (cancelled || error) return;
+      setRead((held) =>
+        held?.petId === petId && held.attempt === attempt
+          ? { ...held, medicines }
+          : held,
+      );
+    });
+    return () => {
+      cancelled = true;
+    };
+  }, [petId, ailingId, attempt]);
+
   if (petError) {
     return (
       <Screen center edges={["top"]}>
