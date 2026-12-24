@@ -21,7 +21,9 @@ function pressKey(petId: string, dose: Dose): string {
  * The day's doses of medicine, for the diary.
  *
  * **`useDayMeals`'s shape**: the courses are read on focus, the doses given by
- * day and pet, and only for a pet that has a course. Whose rows these are is
+ * day and pet, and only for a pet that has a course. The courses are read again
+ * after a dose is written or deleted, since a counted one may have finished or
+ * come back, and another day's page asks from them. Whose rows these are is
  * carried inside each state and derived where it is read.
  *
  * **With one difference that matters: a failed read of what was given draws no
@@ -46,7 +48,7 @@ export function useDayDoses({
   nowMinutes: number;
   /** Everything read again: the pull, Reintentar. */
   reread: () => void;
-  /** The doses given alone, after something here touched one. */
+  /** After something here touched a dose. */
   rereadDoses: () => void;
   give: (
     dose: Dose,
@@ -137,7 +139,6 @@ export function useDayDoses({
     setCoursesAsked((n) => n + 1);
     setGivenAsked((n) => n + 1);
   }, []);
-  const rereadDoses = useCallback(() => setGivenAsked((n) => n + 1), []);
 
   const give = useCallback(
     async (dose: Dose, at: Date, note: string | null) => {
@@ -161,6 +162,7 @@ export function useDayDoses({
           reread();
           return result;
         }
+        setCoursesAsked((n) => n + 1);
         // **A write that timed out may have landed**, so the day is asked
         // again. Only an answer replaces what is held: a failure here, with no
         // connection, would take away the circle the press has to give back.
@@ -183,7 +185,7 @@ export function useDayDoses({
           ? { ...held, [press]: { ...held[press], settledAt } }
           : held,
       );
-      setGivenAsked((n) => n + 1);
+      reread();
       return result;
     },
     [petId, pressed, reread],
@@ -210,7 +212,7 @@ export function useDayDoses({
     expecting,
     nowMinutes: now.getHours() * 60 + now.getMinutes(),
     reread,
-    rereadDoses,
+    rereadDoses: reread,
     give,
   };
 }

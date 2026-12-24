@@ -1,10 +1,12 @@
 import { useState } from "react";
+import { View } from "react-native";
 import { formatClock, parseClock } from "../../lib/clock";
 import { doseInstant, doseLabel, type Dose } from "../../lib/doses";
 import { formatTimeOfDay, validateEvent } from "../../lib/events";
 import { NOTE_LIMIT } from "../../lib/limit";
 import { fromDateKey } from "../../lib/treatments";
 import { FormActions } from "./FormActions";
+import { Markdown } from "./Markdown";
 import { MarkdownHelp } from "./MarkdownHelp";
 import { Sheet } from "./Sheet";
 import { Text } from "./Text";
@@ -79,6 +81,16 @@ export function DoseSheet({
           <Text testID="dose-day" className="-mt-3 mb-5 text-text-tertiary">
             {dayLabel}
           </Text>
+        ) : null}
+
+        {dose.medicineNote && !dose.given ? (
+          <View testID="dose-medicine-note" className="mb-5">
+            <Markdown
+              text={dose.medicineNote}
+              className="text-xs text-text-tertiary"
+              compact
+            />
+          </View>
         ) : null}
 
         <TextField

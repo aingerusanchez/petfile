@@ -8,6 +8,7 @@ import { Pressable, View } from "react-native";
 import { doseLabel, type Dose } from "../../lib/doses";
 import { MEAL_UNCONFIRMED } from "../../lib/meals";
 import { EVENT_ICONS } from "./eventIcons";
+import { Markdown } from "./Markdown";
 import { Text } from "./Text";
 import { colors, TOUCH_TARGET } from "./tokens";
 
@@ -38,6 +39,8 @@ export function DoseEntry({
 }) {
   const label = doseLabel(dose);
   const given = dose.given !== null;
+  // How to give it matters only while it is still to be given.
+  const note = given ? null : dose.medicineNote;
   const unconfirmed = !given && state !== null;
   const busy = dose.pending === true;
   const Glyph = given
@@ -64,7 +67,7 @@ export function DoseEntry({
         testID={`home-dose-row-${key}`}
         onPress={onPress}
         accessibilityRole="button"
-        accessibilityLabel={[label, state].filter(Boolean).join(", ")}
+        accessibilityLabel={[label, state, note].filter(Boolean).join(", ")}
         accessibilityHint={
           given
             ? "Ábrela para corregirla o borrarla"
@@ -85,17 +88,26 @@ export function DoseEntry({
           </Text>
           <Pill size={20} strokeWidth={2} color={tone} />
         </View>
-        <Text className="flex-1 font-semibold text-text-primary">
-          {label}
-          {state ? (
-            <Text
-              testID={`home-dose-state-${key}`}
-              className="font-normal text-text-secondary"
-            >
-              {` (${state})`}
-            </Text>
+        <View className="flex-1">
+          <Text className="font-semibold text-text-primary">
+            {label}
+            {state ? (
+              <Text
+                testID={`home-dose-state-${key}`}
+                className="font-normal text-text-secondary"
+              >
+                {` (${state})`}
+              </Text>
+            ) : null}
+          </Text>
+          {note ? (
+            <Markdown
+              text={note}
+              className="text-xs text-text-tertiary"
+              compact
+            />
           ) : null}
-        </Text>
+        </View>
       </Pressable>
       <Pressable
         testID={`home-dose-check-${key}`}
