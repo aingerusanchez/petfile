@@ -553,7 +553,7 @@ describe("ending a course", () => {
     const fresh = { ...open, startsOn: "2026-12-24" };
     expect(courseEnding(fresh, today)).toEqual({ kind: "delete" });
     expect(endingWords(fresh, today, "24h")).toBe(
-      "No llega a tener ningún día anterior, así que se borra. Las tomas dadas se quedan en el diario.",
+      "Todavía no le has dado ninguna toma, así que se borra. No se puede deshacer.",
     );
   });
 });

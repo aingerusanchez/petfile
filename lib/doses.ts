@@ -603,11 +603,9 @@ export function endingWords(
     const stop = hour.endsWith(".") ? "" : ".";
     return `La última toma será la del ${formatSpokenDate(ending.day)} a las ${hour}${stop} Si le diste alguna después, márcala antes en el diario.`;
   }
-  const what =
-    ending.kind === "yesterday"
-      ? "Su último día habrá sido ayer."
-      : "No llega a tener ningún día anterior, así que se borra.";
-  return `${what} Las tomas dadas se quedan en el diario.`;
+  return ending.kind === "yesterday"
+    ? "Su último día habrá sido ayer. Las tomas dadas se quedan en el diario."
+    : "Todavía no le has dado ninguna toma, así que se borra. No se puede deshacer.";
 }
 
 /**

@@ -1,3 +1,4 @@
+import { CalendarDays, Pill } from "lucide-react-native";
 import { useState } from "react";
 import { View } from "react-native";
 import { formatClock, parseClock } from "../../lib/clock";
@@ -224,8 +225,18 @@ export function MedicineForm({
       <Segmented
         label="Cómo acaba"
         options={[
-          { value: "days", label: "Días", testID: "medicine-span-days" },
-          { value: "doses", label: "Tomas", testID: "medicine-span-doses" },
+          {
+            value: "days",
+            label: "Días",
+            icon: CalendarDays,
+            testID: "medicine-span-days",
+          },
+          {
+            value: "doses",
+            label: "Tomas",
+            icon: Pill,
+            testID: "medicine-span-doses",
+          },
         ]}
         value={draft.span}
         // Seven days are not seven doses, so the number does not travel.

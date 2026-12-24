@@ -1,7 +1,9 @@
+import { CircleStop, Pencil, type LucideIcon } from "lucide-react-native";
 import { useState } from "react";
-import { View } from "react-native";
+import { Pressable, View } from "react-native";
 import { formatSpokenDate } from "../../lib/dates";
 import {
+  courseEnding,
   courseLine,
   doseLabel,
   endingWords,
@@ -23,6 +25,7 @@ import { useSettings } from "../../lib/settings";
 import { dateKey } from "../../lib/treatments";
 import { Button } from "./Button";
 import { DateField } from "./DateField";
+import { EndingNotice } from "./EndingNotice";
 import { FieldLabel } from "./FieldLabel";
 import { FormActions } from "./FormActions";
 import { Markdown } from "./Markdown";
@@ -31,6 +34,7 @@ import { MedicineForm } from "./MedicineForm";
 import { Sheet } from "./Sheet";
 import { Text } from "./Text";
 import { TextField } from "./TextField";
+import { colors, TOUCH_TARGET } from "./tokens";
 
 /**
  * One illness and its course: read, written and deleted in the same sheet.
@@ -129,96 +133,77 @@ export function IllnessSheet({
         ) : course && (course.length > 0 || canEdit) ? (
           <View className="mb-5">
             {course.length > 0 ? <FieldLabel>MEDICACIÓN</FieldLabel> : null}
-            {course.map((one) => (
-              <View key={one.id} testID={`illness-medicine-${one.id}`}>
-                {/* The links drop to their own line where they do not fit: a
-                    narrow phone at a large font. */}
-                <View className="flex-row flex-wrap items-center justify-between gap-x-3">
-                  <View className="min-w-0 shrink grow basis-[160px] py-2">
-                    <Text className="font-semibold text-text-primary">
-                      {doseLabel(one)}
-                    </Text>
-                    <Text className="text-xs text-text-tertiary">
-                      {courseLine(one, dateKey(today), settings.timeFormat)}
-                    </Text>
-                    {one.note ? (
-                      <Markdown
-                        text={one.note}
-                        className="text-xs text-text-tertiary"
-                        compact
-                      />
-                    ) : null}
-                  </View>
-                  {canEdit ? (
-                    <View className="flex-row items-center gap-5">
-                      <Button
-                        variant="link"
-                        label="Editar"
-                        accessibilityLabel={`Editar ${one.name}`}
-                        onPress={() => {
-                          setEnding(null);
-                          setMedicine(one);
-                        }}
-                      />
-                      {isCourseOver(one, dateKey(today)) ? null : (
-                        <Button
-                          testID={`medicine-end-${one.id}`}
-                          variant="link"
-                          tone="danger"
-                          label="Terminar"
-                          accessibilityLabel={`Terminar ${one.name}`}
-                          onPress={() => setEnding(one.id)}
+            {course.map((one) => {
+              const over = isCourseOver(one, dateKey(today));
+              const asking = ending === one.id && !over;
+              return (
+                <View key={one.id} testID={`illness-medicine-${one.id}`}>
+                  <View className="flex-row items-center gap-3">
+                    <View className="min-w-0 flex-1 py-2">
+                      <Text className="font-semibold text-text-primary">
+                        {doseLabel(one)}
+                      </Text>
+                      <Text className="text-xs text-text-tertiary">
+                        {courseLine(one, dateKey(today), settings.timeFormat)}
+                      </Text>
+                      {one.note ? (
+                        <Markdown
+                          text={one.note}
+                          className="text-xs text-text-tertiary"
+                          compact
                         />
-                      )}
+                      ) : null}
                     </View>
-                  ) : null}
-                </View>
-                {ending === one.id && !isCourseOver(one, dateKey(today)) ? (
-                  <View className="mb-3">
-                    <Text className="mb-2 text-xs text-text-secondary">
-                      {endingWords(one, today, settings.timeFormat)}
-                    </Text>
-                    <View className="flex-row items-center justify-between">
-                      <Text className="text-text-secondary">¿La termino?</Text>
-                      <View className="flex-row items-center gap-5">
-                        <Button
-                          variant="link"
-                          label="No"
-                          accessibilityLabel="No terminarla"
-                          onPress={() => setEnding(null)}
-                        />
-                        <Button
-                          testID="medicine-end-confirm"
-                          variant="link"
-                          tone="danger"
-                          label="Sí, termínala"
-                          successLabel="Terminada"
-                          errorLabel="No se ha podido terminar"
-                          onPress={async () => {
-                            const { error, deleted } = await endMedicine(
-                              one,
-                              petId,
-                              today,
-                            );
-                            if (error) {
-                              onFailed(error);
-                              return false;
-                            }
+                    {canEdit && !asking ? (
+                      <View className="flex-row items-center">
+                        {over ? null : (
+                          <RowAction
+                            testID={`medicine-end-${one.id}`}
+                            icon={CircleStop}
+                            label={`Terminar ${one.name}`}
+                            onPress={() => setEnding(one.id)}
+                          />
+                        )}
+                        <RowAction
+                          testID={`medicine-edit-${one.id}`}
+                          icon={Pencil}
+                          label={`Editar ${one.name}`}
+                          onPress={() => {
                             setEnding(null);
-                            onChanged(
-                              deleted
-                                ? "Medicación borrada"
-                                : "Medicación terminada",
-                            );
-                            return true;
+                            setMedicine(one);
                           }}
                         />
                       </View>
-                    </View>
+                    ) : null}
                   </View>
-                ) : null}
-              </View>
-            ))}
+                  {asking ? (
+                    <EndingNotice
+                      kind={courseEnding(one, today).kind}
+                      words={endingWords(one, today, settings.timeFormat)}
+                      onCancel={() => setEnding(null)}
+                      onConfirm={async () => {
+                        const { error, deleted } = await endMedicine(
+                          one,
+                          petId,
+                          today,
+                        );
+                        if (error) {
+                          onFailed(error);
+                          return false;
+                        }
+                        setEnding(null);
+                        onChanged(
+                          deleted
+                            ? "Medicación borrada"
+                            : "Medicación terminada",
+                        );
+                        return true;
+                      }}
+                    />
+                  ) : null}
+                </View>
+              );
+            })}
             {canEdit ? (
               <View className="items-start">
                 <Button
@@ -380,5 +365,31 @@ export function IllnessSheet({
         </View>
       ) : null}
     </Sheet>
+  );
+}
+
+/** A course's action, icon alone: the name is spoken. */
+function RowAction({
+  testID,
+  icon: Icon,
+  label,
+  onPress,
+}: {
+  testID: string;
+  icon: LucideIcon;
+  label: string;
+  onPress: () => void;
+}) {
+  return (
+    <Pressable
+      testID={testID}
+      onPress={onPress}
+      accessibilityRole="button"
+      accessibilityLabel={label}
+      style={{ width: TOUCH_TARGET, height: TOUCH_TARGET }}
+      className="items-center justify-center active:opacity-70"
+    >
+      <Icon size={20} color={colors.accent} />
+    </Pressable>
   );
 }

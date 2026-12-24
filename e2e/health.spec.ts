@@ -851,6 +851,31 @@ test.describe("the course of an illness", () => {
     await expect(page.getByTestId(`medicine-end-${ids[0]}`)).toHaveCount(0);
   });
 
+  test("warns that a course with no day before today is deleted", async ({
+    page,
+  }) => {
+    const { ids } = await openCourse(page, [
+      { name: "Flora", times: ["23:59"], startsOn: iso(new Date()) },
+    ]);
+    const row = page.getByTestId(`illness-medicine-${ids[0]}`);
+    const notice = page.getByTestId("medicine-end-notice");
+
+    await row.getByRole("button", { name: "Terminar Flora" }).click();
+    await expect(notice).toContainText(
+      "Todavía no le has dado ninguna toma, así que se borra. No se puede deshacer.",
+    );
+    await expect(notice).toContainText("¿La borro?");
+    // While it asks, the row offers nothing else.
+    await expect(row.getByTestId(`medicine-end-${ids[0]}`)).toHaveCount(0);
+    await expect(row.getByTestId(`medicine-edit-${ids[0]}`)).toHaveCount(0);
+    await page.getByTestId("medicine-end-cancel").click();
+    await expect(notice).toHaveCount(0);
+
+    await row.getByRole("button", { name: "Terminar Flora" }).click();
+    await page.getByTestId("medicine-end-confirm").click();
+    await expect(row).toHaveCount(0);
+  });
+
   test("ends today at the last dose given", async ({ page }) => {
     const today = iso(new Date());
     const { ids } = await openCourse(page, [
