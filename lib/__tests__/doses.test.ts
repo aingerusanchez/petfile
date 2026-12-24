@@ -558,6 +558,16 @@ describe("ending a course", () => {
     expect(endingWords(fresh, today, "24h")).toBe(
       "Todavía no le has dado ninguna toma, así que se borra. No se puede deshacer.",
     );
+    // Given at an hour since taken away: it is not «ninguna toma».
+    const moved = {
+      ...fresh,
+      times: [null, "08:00"],
+      given: [{ day: "2026-12-24", slot: 0 }],
+    };
+    expect(courseEnding(moved, today)).toEqual({ kind: "delete" });
+    expect(endingWords(moved, today, "24h")).toBe(
+      "Se borra de la enfermedad. Las tomas dadas se quedan en el diario. No se puede deshacer.",
+    );
   });
 });
 

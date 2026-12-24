@@ -696,8 +696,12 @@ export function endingWords(
     const stop = hour.endsWith(".") ? "" : ".";
     return `La última toma será la del ${formatSpokenDate(ending.day)} a las ${hour}${stop} Si le diste alguna después, márcala antes en el diario.`;
   }
-  return ending.kind === "yesterday"
-    ? "Su último día habrá sido ayer. Las tomas dadas se quedan en el diario."
+  if (ending.kind === "yesterday") {
+    return "Su último día habrá sido ayer. Las tomas dadas se quedan en el diario.";
+  }
+  // One given at an hour since taken away does not keep the course.
+  return medicine.given.length > 0
+    ? "Se borra de la enfermedad. Las tomas dadas se quedan en el diario. No se puede deshacer."
     : "Todavía no le has dado ninguna toma, así que se borra. No se puede deshacer.";
 }
 

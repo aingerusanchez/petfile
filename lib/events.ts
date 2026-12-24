@@ -149,14 +149,6 @@ export function dayKey(at: Date): string {
   return `${at.getFullYear()}-${String(at.getMonth() + 1).padStart(2, "0")}-${String(at.getDate()).padStart(2, "0")}`;
 }
 
-/**
- * What a calendar cell needs to know about one day.
- *
- * **It does not know about the exercise goal**, and that is the point: the
- * goal is a single current value on the pet, so whether a day "met" it is a
- * question about today's target rather than a fact about that day. The
- * aggregate reports minutes; the caller compares. See PRODUCT.md.
- */
 export type MedicationState = "none" | "partial" | "full";
 
 /**
@@ -184,6 +176,14 @@ const NO_COURSES: CourseDays = {
   pending: new Set(),
 };
 
+/**
+ * What a calendar cell needs to know about one day.
+ *
+ * **It does not know about the exercise goal**, and that is the point: the
+ * goal is a single current value on the pet, so whether a day "met" it is a
+ * question about today's target rather than a fact about that day. The
+ * aggregate reports minutes; the caller compares. See PRODUCT.md.
+ */
 export type DaySummary = {
   /** `YYYY-MM-DD`, local. */
   day: string;
@@ -302,8 +302,8 @@ export function summariseMonth(
  * with `events: []` and an `error` rather than rejecting, and storing that
  * empty array would make `marksForMonths` fold the treatments in over a
  * window nobody looked at: every treatment day drawn as "objetivo sin
- * conseguir, con medicación dada", beneath the very line saying the marks could not
- * be read. The same falsehood `marksForMonths` refuses for the opening frame,
+ * conseguir, con medicación dada", beneath the very line saying the marks could
+ * not be read. The same falsehood `marksForMonths` refuses for the opening frame,
  * arriving through the error path instead. A grid that cannot say what was
  * walked marks nothing and says so.
  *
