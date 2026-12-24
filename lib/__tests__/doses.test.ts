@@ -2,6 +2,7 @@ import type { PetEventRow } from "../events";
 import {
   addTime,
   courseEnd,
+  canEndAt,
   courseEnding,
   courseLine,
   dayDoses,
@@ -555,6 +556,55 @@ describe("ending a course", () => {
     expect(endingWords(fresh, today, "24h")).toBe(
       "Todavía no le has dado ninguna toma, así que se borra. No se puede deshacer.",
     );
+  });
+});
+
+describe("canEndAt", () => {
+  const course: Medicine = {
+    ...quarter,
+    times: ["10:00", "16:00", null],
+    startsOn: "2026-12-21",
+    endsOn: null,
+    totalDoses: null,
+    lastSlot: null,
+    given: [
+      { day: "2026-12-22", slot: 1 },
+      { day: "2026-12-21", slot: 2 },
+    ],
+  };
+  const last = { day: "2026-12-22", slot: 1 };
+
+  it("offers the last dose given, and no earlier one", () => {
+    expect(canEndAt(course, last)).toBe(true);
+    expect(canEndAt(course, { day: "2026-12-21", slot: 2 })).toBe(false);
+    // Not given at all.
+    expect(canEndAt(course, { day: "2026-12-22", slot: 2 })).toBe(false);
+  });
+
+  it.each([
+    ["an hour since taken away", { day: "2026-12-23", slot: 3 }],
+    ["a day before the course", { day: "2026-12-20", slot: 1 }],
+  ])("does not offer %s", (_what, one) => {
+    expect(canEndAt({ ...course, given: [one] }, one)).toBe(false);
+  });
+
+  it.each<[string, Partial<Medicine>, boolean]>([
+    ["a course over by date, days left", { endsOn: "2026-12-31" }, true],
+    ["its last day, an hour left", { endsOn: "2026-12-22" }, true],
+    ["its last day, ending later", { endsOn: "2026-12-22", lastSlot: 2 }, true],
+    ["ending there already", { endsOn: "2026-12-22", lastSlot: 1 }, false],
+    ["ended before that day", { endsOn: "2026-12-21" }, false],
+    ["completed by this dose", { totalDoses: 2 }, false],
+    ["counted out before it", { totalDoses: 1 }, false],
+    ["a count still open", { totalDoses: 8 }, true],
+  ])("with %s", (_how, over, offered) => {
+    expect(canEndAt({ ...course, ...over }, last)).toBe(offered);
+  });
+
+  it("has nothing to leave out after the day's last hour", () => {
+    const evening = { day: "2026-12-22", slot: 2 };
+    const ending = { ...course, endsOn: "2026-12-22", given: [evening] };
+    expect(canEndAt(ending, evening)).toBe(false);
   });
 });
 

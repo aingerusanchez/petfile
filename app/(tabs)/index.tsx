@@ -6,6 +6,7 @@ import {
   ChevronLeft,
   ChevronRight,
   CircleCheck,
+  CircleStop,
   CloudOff,
   type LucideIcon,
   Search,
@@ -18,6 +19,7 @@ import {
   colors,
   DoseEntry,
   DoseSheet,
+  EndingNotice,
   ErrorNote,
   EVENT_ICONS,
   Fab,
@@ -51,7 +53,14 @@ import { NOTE_LIMIT } from "../../lib/limit";
 import { useDayDoses } from "../../lib/dayDoses";
 import { useDayIllnesses } from "../../lib/dayIllnesses";
 import { useDayMeals } from "../../lib/dayMeals";
-import { doseState, doseTap, settleDoses, type Dose } from "../../lib/doses";
+import {
+  canEndAt,
+  doseState,
+  doseTap,
+  endMedicine,
+  settleDoses,
+  type Dose,
+} from "../../lib/doses";
 import type { PetIllnessRow } from "../../lib/illnesses";
 import { mergeLog, tomaLine, type Toma } from "../../lib/meals";
 import {
@@ -1354,9 +1363,29 @@ export default function Home() {
     reread: rereadCourses,
     rereadDoses,
     give: giveDose,
+    medicines,
   } = useDayDoses({ petId, day, unasked });
   const [doseOpen, setDoseOpen] = useState<Dose | null>(null);
   const [mealOpen, setMealOpen] = useState<Toma | null>(null);
+  /**
+   * The role on the pet, asked when a given dose is opened: ending its course
+   * is a tutor's. As in Salud, only a role known to be refused hides it.
+   */
+  const [roleRead, setRoleRead] = useState<{
+    petId: string;
+    role: string | null;
+  } | null>(null);
+  const openedDose = editing?.event?.medicine_id != null;
+  useEffect(() => {
+    if (!openedDose || !petId) return;
+    let cancelled = false;
+    void myPetRole(petId).then(({ role }) => {
+      if (!cancelled) setRoleRead({ petId, role });
+    });
+    return () => {
+      cancelled = true;
+    };
+  }, [openedDose, petId]);
   /**
    * **Whether `runningId` has been read for the pet on screen.** Derived, not
    * an effect keeping one state in step with another: the read below records
@@ -2562,6 +2591,36 @@ export default function Home() {
       : day;
 
   /**
+   * «Terminar con esta toma», for the entry open in the sheet: null where
+   * there is nothing to offer.
+   */
+  const endingCourse = (() => {
+    const event = editing?.event;
+    const medicine = medicines?.find((one) => one.id === event?.medicine_id);
+    const role = roleRead?.petId === petId ? roleRead : null;
+    if (!medicine || !petId || !role) return null;
+    if (role.role === "sitter" || role.role === "relative") return null;
+    // An entry that answers a course carries both.
+    const at = {
+      day: event?.dose_day as string,
+      slot: event?.dose_slot as number,
+    };
+    if (!canEndAt(medicine, at)) return null;
+    return async () => {
+      const { error } = await endMedicine(medicine, petId, today, at);
+      if (error) {
+        toast.show({ variant: "error", message: error });
+        rereadDoses();
+        return false;
+      }
+      setEditing(null);
+      rereadDoses();
+      toast.show({ variant: "success", message: "Medicación terminada" });
+      return true;
+    };
+  })();
+
+  /**
    * **The birthday takes the headline over "Hoy" or the weekday.**
    *
    * Once a year the day has a name worth more than the one it would otherwise
@@ -3133,6 +3192,7 @@ export default function Home() {
           }}
           onFailed={(message) => toast.show({ variant: "error", message })}
           petId={pet.id}
+          onEndCourse={endingCourse}
           timeMeans={editingRunning ? "start" : "end"}
           running={editingRunning}
         />
@@ -3699,6 +3759,7 @@ function EntrySheet({
   onClose,
   onSaved,
   onFailed,
+  onEndCourse = null,
   timeMeans = "end",
   running = false,
 }: {
@@ -3733,6 +3794,8 @@ function EntrySheet({
    */
   onSaved: (walkMinutes: number | null, removed: boolean) => void;
   onFailed: (message: string) => void;
+  /** Ends the course at this dose; null where that is not offered. */
+  onEndCourse?: (() => Promise<boolean>) | null;
   /**
    * What a walk's lone `occurred_at` means when there is no duration.
    *
@@ -3836,6 +3899,8 @@ function EntrySheet({
   }));
   const [durationError, setDurationError] = useState<string | null>(null);
   const [confirmingDelete, setConfirmingDelete] = useState(false);
+  /** One question at a time: opening this one closes the delete's. */
+  const [confirmingEnd, setConfirmingEnd] = useState(false);
   /**
    * **Only an edit can be unchanged.** The profile's blocks disable their save
    * until something differs from the row, and correcting an entry is the same
@@ -4257,6 +4322,29 @@ function EntrySheet({
 
         {event ? (
           <View className="mt-6 border-t border-border-default pt-4">
+            {/* Ending writes the course and not this entry, so it is not
+                offered over changes still unsaved. */}
+            {onEndCourse && !dirty ? (
+              confirmingEnd ? (
+                <EndingNotice
+                  kind="last-dose"
+                  words="Esta será la última toma. El diario deja de pedir las siguientes."
+                  onCancel={() => setConfirmingEnd(false)}
+                  onConfirm={onEndCourse}
+                />
+              ) : (
+                <Button
+                  testID="dose-end"
+                  variant="link"
+                  icon={CircleStop}
+                  label="Terminar con esta toma"
+                  onPress={() => {
+                    setConfirmingDelete(false);
+                    setConfirmingEnd(true);
+                  }}
+                />
+              )
+            ) : null}
             {confirmingDelete ? (
               <View className="flex-row items-center justify-between">
                 <Text className="text-text-secondary">¿Lo borro?</Text>
@@ -4293,7 +4381,10 @@ function EntrySheet({
                 variant="link"
                 tone="danger"
                 label="Borrar este registro"
-                onPress={() => setConfirmingDelete(true)}
+                onPress={() => {
+                  setConfirmingEnd(false);
+                  setConfirmingDelete(true);
+                }}
               />
             )}
           </View>

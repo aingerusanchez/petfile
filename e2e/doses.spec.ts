@@ -469,3 +469,77 @@ test("stops asking once the counted doses are given, and again if one goes", asy
     page.getByTestId(`home-dose-check-${medicineId}-1`),
   ).toBeVisible();
 });
+
+/** Yesterday's first and second dose, both given. */
+async function seedGiven(slots: number[]) {
+  const seeded = await seedCourse(["10:00", "16:00"]);
+  const ids = await seedE2EEvents(
+    seeded.petId,
+    slots.map((slot) => ({
+      kind: "medication" as const,
+      occurredAt: at(1, slot === 1 ? 10 : 16, 5),
+      what: "Flora · 1 sobre",
+      dose: { medicineId: seeded.medicineId, slot, day: yesterday() },
+    })),
+  );
+  return { ...seeded, ids };
+}
+
+test("ends the course with a given dose, and asks for no later one", async ({
+  page,
+}) => {
+  const { medicineId, ids } = await seedGiven([1]);
+  await openYesterday(page);
+  await expect(page.getByTestId(`home-dose-${medicineId}-2`)).toBeVisible();
+
+  await page.getByTestId(`home-entry-${ids[0]}`).click();
+  // One question at a time.
+  await page.getByTestId("entry-delete").click();
+  await page.getByTestId("dose-end").click();
+  await expect(page.getByTestId("entry-delete-confirm")).toHaveCount(0);
+  await expect(page.getByTestId("medicine-end-notice")).toContainText(
+    "Esta será la última toma. El diario deja de pedir las siguientes.",
+  );
+  await page.getByTestId("medicine-end-confirm").click();
+
+  await expect(page.getByTestId("entry-title")).toHaveCount(0);
+  await expect(page.getByText("Medicación terminada")).toBeVisible();
+  await expect(rows(page)).toHaveCount(0);
+  await expect(entries(page)).toHaveCount(1);
+  await page.getByTestId("home-next-day").click();
+  await expect(page.getByTestId("home-title")).toHaveText("Hoy");
+  await expect(page.getByTestId("home-empty")).toBeVisible();
+  await expect(rows(page)).toHaveCount(0);
+});
+
+test("offers ending on the last dose given alone, and never over unsaved changes", async ({
+  page,
+}) => {
+  const { ids } = await seedGiven([1, 2]);
+  await openYesterday(page);
+
+  await page.getByTestId(`home-entry-${ids[0]}`).click();
+  await expect(page.getByTestId("entry-delete")).toBeVisible();
+  await expect(page.getByTestId("dose-end")).toHaveCount(0);
+  await page.getByTestId("entry-cancel").click();
+
+  await page.getByTestId(`home-entry-${ids[1]}`).click();
+  await expect(page.getByTestId("dose-end")).toBeVisible();
+  await page.getByTestId("entry-note").fill("Con pan");
+  await expect(page.getByTestId("dose-end")).toHaveCount(0);
+});
+
+test("does not offer ending a course to a sitter", async ({ page }) => {
+  const { ids } = await seedGiven([1]);
+  // The screen's side alone: the database's refusals are `sharing-policies`'.
+  await page.route("**/rest/v1/rpc/pet_role", (route) =>
+    route.fulfill({ json: "sitter" }),
+  );
+  await openYesterday(page);
+
+  const asked = page.waitForResponse("**/rest/v1/rpc/pet_role");
+  await page.getByTestId(`home-entry-${ids[0]}`).click();
+  await asked;
+  await expect(page.getByTestId("entry-delete")).toBeVisible();
+  await expect(page.getByTestId("dose-end")).toHaveCount(0);
+});

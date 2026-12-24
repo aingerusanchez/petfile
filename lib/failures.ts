@@ -303,3 +303,6 @@ export const ILLNESS_NOT_SAVED =
  * nobody.
  */
 export const MEDICINE_GONE = "Esa medicación ya no está en la pauta.";
+
+/** Ending at a dose, when another phone gave one after it. */
+export const LATER_DOSE = "Hay una toma dada después de esta. Termina con esa.";

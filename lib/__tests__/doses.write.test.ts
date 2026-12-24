@@ -8,7 +8,7 @@ import {
   type Medicine,
   type MedicineDraft,
 } from "../doses";
-import { MARK_MEAL_REFUSED, MEDICINE_GONE } from "../failures";
+import { LATER_DOSE, MARK_MEAL_REFUSED, MEDICINE_GONE } from "../failures";
 import { forgetReads } from "../searchCache";
 import { supabase } from "../supabase";
 
@@ -264,6 +264,68 @@ describe("endMedicine", () => {
     );
     expect(mockFrom).toHaveBeenCalledTimes(1);
     expect(mockForget).not.toHaveBeenCalled();
+  });
+
+  describe("with a last dose named", () => {
+    const at = { day: "2026-12-22", slot: 1 };
+
+    it("writes it over a course already over by date", async () => {
+      doses({ dose_day: "2026-12-22", dose_slot: 1 });
+      const chain = done();
+
+      expect(
+        await endMedicine(
+          { ...medicine, endsOn: "2026-12-31", totalDoses: null },
+          "pet-1",
+          new Date(2027, 0, 5),
+          at,
+        ),
+      ).toEqual({ error: null });
+      expect(chain.update).toHaveBeenCalledWith({
+        ends_on: "2026-12-22",
+        last_slot: 1,
+        total_doses: null,
+        updated_at: expect.any(String),
+      });
+      expect(chain.delete).not.toHaveBeenCalled();
+      expect(mockForget).toHaveBeenCalledTimes(1);
+    });
+
+    it.each([
+      ["a later day", { dose_day: "2026-12-23", dose_slot: 1 }],
+      ["a later hour", { dose_day: "2026-12-22", dose_slot: 2 }],
+    ])(
+      "writes nothing with a dose given %s from another phone",
+      async (_when, later) => {
+        doses(later, { dose_day: "2026-12-22", dose_slot: 1 });
+
+        expect(
+          await endMedicine(
+            { ...medicine, times: ["10:00", "22:00"] },
+            "pet-1",
+            today,
+            at,
+          ),
+        ).toEqual({ error: LATER_DOSE });
+        expect(mockFrom).toHaveBeenCalledTimes(1);
+        expect(mockForget).not.toHaveBeenCalled();
+      },
+    );
+
+    // The read may bring it back empty: the doses are gone, not later.
+    it("never deletes the course", async () => {
+      doses();
+      const chain = done();
+
+      await endMedicine(
+        { ...medicine, startsOn: "2026-12-22" },
+        "pet-1",
+        today,
+        at,
+      );
+      expect(chain.delete).not.toHaveBeenCalled();
+      expect(chain.update).toHaveBeenCalled();
+    });
   });
 
   it("is not done when it touched no row", async () => {

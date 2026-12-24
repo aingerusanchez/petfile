@@ -42,6 +42,11 @@ export function useDayDoses({
 }): {
   /** Null: not known. Empty: no course, or a read that failed. */
   doses: Dose[] | null;
+  /**
+   * The pet's courses. Null while unread; empty with none, or with a read that
+   * failed and nothing held.
+   */
+  medicines: Medicine[] | null;
   /** Whether this pet has any course, once that is known. */
   expecting: boolean;
   /** Minutes since midnight, as of the last read: what «Sin confirmar» reads. */
@@ -209,6 +214,7 @@ export function useDayDoses({
 
   return {
     doses,
+    medicines,
     expecting,
     nowMinutes: now.getHours() * 60 + now.getMinutes(),
     reread,

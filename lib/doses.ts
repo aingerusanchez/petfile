@@ -8,6 +8,7 @@ import {
   type PetEventRow,
 } from "./events";
 import {
+  LATER_DOSE,
   MARK_MEAL_REFUSED,
   MEDICINE_GONE,
   describeFailure,
@@ -569,6 +570,31 @@ export async function saveMedicine(
   }
 }
 
+/** A dose named by where it stands: its course day and its position. */
+type Position = { day: string; slot: number };
+
+/**
+ * Whether «Terminar con esta toma» says something: the dose is the last one
+ * given, and the course would still ask for something after it.
+ *
+ * **Never a way to lengthen a course**: one that is counted out, or ends
+ * before this dose, has nothing left to leave out.
+ */
+export function canEndAt(medicine: Medicine, dose: Position): boolean {
+  const last = inOrder(medicine).at(-1);
+  if (!last || last.day !== dose.day || last.slot !== dose.slot) return false;
+  if (last.at < 0 || dose.day < medicine.startsOn) return false;
+  if (lastCountedDose(medicine)) return false;
+
+  const { endsOn, lastSlot, times } = medicine;
+  if (!endsOn || endsOn > dose.day) return true;
+  if (endsOn < dose.day) return false;
+  const until =
+    hourOf(times, lastSlot) ??
+    Math.max(...times.flatMap((time) => minutesOf(time ?? "") ?? []));
+  return until > last.at;
+}
+
 export type CourseEnding =
   | { kind: "last-dose"; day: string; slot: number; at: number }
   | { kind: "yesterday" }
@@ -617,13 +643,17 @@ export function endingWords(
  *
  * Read back like a correction, and one already over is left as it is, since
  * writing an end could lengthen it.
+ *
+ * **`at` names the dose that is the last one** (see `canEndAt`), and then a
+ * course over by date is written too: it ends earlier. It never deletes.
  */
 export async function endMedicine(
   medicine: Medicine,
   petId: string,
   today: Date,
+  at?: Position,
 ): Promise<{ error: string | null; deleted?: boolean }> {
-  if (isCourseOver(medicine, dateKey(today))) return { error: null };
+  if (!at && isCourseOver(medicine, dateKey(today))) return { error: null };
 
   try {
     const read = await withTimeout(
@@ -639,10 +669,11 @@ export async function endMedicine(
     if (read.error) {
       return { error: describeFailure(read.error, "dosesFor") };
     }
-    const ending = courseEnding(
-      { ...medicine, given: givenDoses(read.data ?? []) },
-      today,
-    );
+    const fresh = { ...medicine, given: givenDoses(read.data ?? []) };
+    if (at && givenAfter(fresh, at)) return { error: LATER_DOSE };
+    const ending = at
+      ? { kind: "last-dose" as const, ...at }
+      : courseEnding(fresh, today);
 
     const table = supabase.from("pet_illness_medicines");
     const change =
@@ -670,6 +701,13 @@ export async function endMedicine(
   } catch (cause) {
     return { error: describeFailure(cause, "endMedicine") };
   }
+}
+
+function givenAfter(medicine: Medicine, dose: Position): boolean {
+  const from = hourOf(medicine.times, dose.slot) ?? -1;
+  return inOrder(medicine).some(
+    (one) => one.day > dose.day || (one.day === dose.day && one.at > from),
+  );
 }
 
 /** The entry another phone wrote for a dose, or null when it cannot be read. */
