@@ -18,6 +18,29 @@ Las versiones 0.3.0 y 0.4.x se anotan **en retrospectiva**: ese trabajo entró a
 `main` en un solo merge, antes de que este fichero existiera. De 0.5.0 en
 adelante cada entrada corresponde a lo que se construyó bajo ese número.
 
+## [v0.44.0] — 2026-12-24
+
+### Añadido
+
+- **El calendario dice cuánta medicación se dio.** El aro ámbar sale vacío si
+  no se ha dado ninguna toma, medio lleno si falta alguna y relleno si están
+  todas. Antes solo decía que hubo alguna, y un día a medias parecía completo.
+- **«Terminar con esta toma»**, al abrir la última toma dada en el diario. Para
+  cuando se acaban las pastillas: el diario deja de pedir las siguientes, y
+  también quita las que quedaron «sin confirmar» detrás.
+
+### Cambiado
+
+- **Una enfermedad se marca con una cruz roja.** Compartía el punto con las
+  incidencias y no se sabía cuál de las dos era sin abrir el día. Si coinciden,
+  se ven las dos.
+- **El aviso al terminar una medicación se lee antes de contestar**, con icono y
+  borde. Era una línea pequeña y gris. Si la medicación se va a borrar porque no
+  se ha dado ninguna toma, lo dice en rojo y destaca «No».
+- **«Terminar» y «Editar» son ahora iconos** en la fila de cada medicación, y
+  «Terminar» deja de ser rojo: no destruye nada, se deshace editando.
+- **El selector Días | Tomas lleva iconos.**
+
 ## [v0.43.0] — 2026-12-24
 
 ### Añadido
