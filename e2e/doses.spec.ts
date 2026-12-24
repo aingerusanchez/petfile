@@ -580,6 +580,15 @@ test("ends the course with a given dose, and asks for no later one", async ({
   await expect(page.getByTestId(`home-dose-${medicineId}-2`)).toBeVisible();
 
   await page.getByTestId(`home-entry-${ids[0]}`).click();
+  // Both above the footer and to the left, away from Guardar.
+  await page.setViewportSize({ width: 390, height: 780 });
+  const save = (await page.getByTestId("entry-save").boundingBox())!;
+  for (const id of ["entry-delete", "dose-end"]) {
+    const box = (await page.getByTestId(id).boundingBox())!;
+    expect(box.y + box.height).toBeLessThanOrEqual(save.y - 16);
+    expect(box.x).toBeLessThan(save.x);
+  }
+
   await page.getByTestId("dose-end").click();
   const dialog = page.getByTestId("dose-end-dialog");
   await expect(dialog).toContainText("¿Terminar Flora con esta toma?");

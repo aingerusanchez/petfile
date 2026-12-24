@@ -4303,6 +4303,31 @@ function EntrySheet({
           <StoolField open={stoolsOpen} value={stools} onChange={setStools} />
         ) : null}
 
+        {event ? (
+          // Above the footer and to the left, away from Guardar. «Borrar»
+          // first, so it is in one place whether or not the other is there.
+          <View className="mb-[16px] flex-row flex-wrap items-center gap-5">
+            <Button
+              testID="entry-delete"
+              variant="link"
+              tone="danger"
+              icon={Trash2}
+              label="Borrar"
+              accessibilityLabel="Borrar este registro"
+              onPress={() => setAsking("delete")}
+            />
+            {ending ? (
+              <Button
+                testID="dose-end"
+                variant="link"
+                icon={OctagonMinus}
+                label="Última toma"
+                onPress={() => setAsking("end")}
+              />
+            ) : null}
+          </View>
+        ) : null}
+
         <View className="mt-2 flex-row gap-3">
           <Pressable
             testID="entry-cancel"
@@ -4328,28 +4353,6 @@ function EntrySheet({
             />
           </View>
         </View>
-
-        {event ? (
-          <View className="mt-6 border-t border-border-default pt-4">
-            <Button
-              testID="entry-delete"
-              variant="link"
-              tone="danger"
-              icon={Trash2}
-              label="Borrar este registro"
-              onPress={() => setAsking("delete")}
-            />
-            {ending ? (
-              <Button
-                testID="dose-end"
-                variant="link"
-                icon={OctagonMinus}
-                label="Última toma"
-                onPress={() => setAsking("end")}
-              />
-            ) : null}
-          </View>
-        ) : null}
 
         {asking === "delete" ? (
           <ConfirmDialog

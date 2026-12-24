@@ -311,6 +311,21 @@ export function IllnessSheet({
         corner={<MarkdownHelp testID="illness-description-help" />}
       />
 
+      {shown ? (
+        // Above the footer and to the left, away from Guardar.
+        <View className="mb-[16px] flex-row flex-wrap items-center gap-5">
+          <Button
+            testID="illness-delete"
+            variant="link"
+            tone="danger"
+            icon={Trash2}
+            label="Borrar"
+            accessibilityLabel="Borrar esta enfermedad"
+            onPress={() => setConfirmingDelete(true)}
+          />
+        </View>
+      ) : null}
+
       <FormActions
         saveTestID="illness-save"
         saveLabel="Guardar"
@@ -320,19 +335,6 @@ export function IllnessSheet({
         // A new one has nothing to go back to.
         onCancel={shown ? () => setDraft(null) : onClose}
       />
-
-      {shown ? (
-        <View className="mt-6 border-t border-border-default pt-4">
-          <Button
-            testID="illness-delete"
-            variant="link"
-            tone="danger"
-            icon={Trash2}
-            label="Borrar esta enfermedad"
-            onPress={() => setConfirmingDelete(true)}
-          />
-        </View>
-      ) : null}
 
       {shown && confirmingDelete ? (
         <ConfirmDialog

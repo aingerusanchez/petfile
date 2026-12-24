@@ -358,18 +358,9 @@ export function MealPlanSection({ petId }: { petId: string }) {
           </Text>
         </View>
 
-        <FormActions
-          saveTestID="meal-plan-save"
-          cancelTestID="meal-plan-cancel"
-          saveLabel="Guardar la dieta"
-          errorLabel="No se ha podido guardar"
-          disabled={!dirty}
-          onSave={save}
-          onCancel={close}
-        />
-
         {current ? (
-          <View className="mt-6 border-t border-border-default pt-4">
+          // Above the footer and to the left, away from Guardar.
+          <View className="mb-[16px] flex-row flex-wrap items-center gap-5">
             <Button
               testID="meal-plan-clear"
               variant="link"
@@ -380,6 +371,16 @@ export function MealPlanSection({ petId }: { petId: string }) {
             />
           </View>
         ) : null}
+
+        <FormActions
+          saveTestID="meal-plan-save"
+          cancelTestID="meal-plan-cancel"
+          saveLabel="Guardar la dieta"
+          errorLabel="No se ha podido guardar"
+          disabled={!dirty}
+          onSave={save}
+          onCancel={close}
+        />
 
         {current && confirmingClear ? (
           <ConfirmDialog
