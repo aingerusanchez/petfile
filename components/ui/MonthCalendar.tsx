@@ -622,12 +622,14 @@ export function MonthCalendar({
       ) : null}
 
       <View className="mt-2 flex-row items-center justify-between gap-4">
-        <View className="flex-1 flex-row flex-wrap items-center gap-x-4 gap-y-2">
+        {/* **Two rows by meaning**: the day's goals, then health. Left to
+            the width, a small font mixed them. */}
+        <View className="flex-1 gap-y-2">
           {/* Without a goal there is no bar to explain, and a legend that
               names a mark the grid can never draw is a promise it cannot
               keep. */}
           {goalMinutes === null ? null : (
-            <>
+            <View className="flex-row flex-wrap items-center gap-x-4 gap-y-2">
               <Legend
                 mark={
                   <View
@@ -650,20 +652,22 @@ export function MonthCalendar({
                 }
                 label="Día de campeonato"
               />
-            </>
+            </View>
           )}
-          <Legend
-            mark={
-              <View className="shrink-0 flex-row gap-1">
-                <MedicationMark state="none" />
-                <MedicationMark state="partial" />
-                <MedicationMark state="full" />
-              </View>
-            }
-            label="Medicación"
-          />
-          <Legend mark={<IllnessMark />} label="Enfermedad" />
-          <Legend mark={<IncidentMark />} label="Incidencia" />
+          <View className="flex-row flex-wrap items-center gap-x-4 gap-y-2">
+            <Legend
+              mark={
+                <View className="shrink-0 flex-row gap-1">
+                  <MedicationMark state="none" />
+                  <MedicationMark state="partial" />
+                  <MedicationMark state="full" />
+                </View>
+              }
+              label="Medicación"
+            />
+            <Legend mark={<IllnessMark />} label="Enfermedad" />
+            <Legend mark={<IncidentMark />} label="Incidencia" />
+          </View>
         </View>
 
         {/* **The way back, in the corner the legend does not reach.** Walking

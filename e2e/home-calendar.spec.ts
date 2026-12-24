@@ -97,6 +97,21 @@ test("opens the calendar from the date and says what each day carried", async ({
     await expect(page.getByTestId("home-calendar")).toContainText(name);
   }
 
+  // Two lines by meaning: the day's goal, then health.
+  const size = page.viewportSize()!;
+  await page.setViewportSize({ width: 390, height: 780 });
+  const lineOf = async (name: string) =>
+    (await page
+      .getByTestId("home-calendar")
+      .getByText(name, { exact: true })
+      .boundingBox())!.y;
+  expect(await lineOf("Enfermedad")).toBe(await lineOf("Medicación"));
+  expect(await lineOf("Incidencia")).toBe(await lineOf("Medicación"));
+  expect(await lineOf("Medicación")).toBeGreaterThan(
+    await lineOf("Día cumplido"),
+  );
+  await page.setViewportSize(size);
+
   // Choosing a day navigates and closes.
   // Scoped to the calendar: a bare "10," also matches an entry logged at
   // 13:10, which is a collision the wall clock decides.
