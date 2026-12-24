@@ -18,6 +18,38 @@ Las versiones 0.3.0 y 0.4.x se anotan **en retrospectiva**: ese trabajo entró a
 `main` en un solo merge, antes de que este fichero existiera. De 0.5.0 en
 adelante cada entrada corresponde a lo que se construyó bajo ese número.
 
+## [v0.43.0] — 2026-12-24
+
+### Añadido
+
+- **Una medicación acaba por días o por tomas.** «2 pastillas, 1/4 cada 8
+  horas» son ocho tomas, y solo se podían escribir días o dejarla abierta. Con
+  «Tomas», el diario deja de pedirla al marcar la última, aunque se haya
+  saltado alguna, y la hoja dice cuántas van.
+- **Se elige con qué toma empieza el primer día.** Si el tratamiento empieza a
+  las 16:00, las de esa mañana ya no salen «sin confirmar».
+- **Cada medicación lleva una nota**, para «con la comida, al menos 4 h
+  separada del desparasitante». Se lee en la enfermedad y en el diario, bajo
+  cada toma que falte por dar.
+
+### Cambiado
+
+- **«Terminar» está a la vista**, junto a «Editar»; antes había que entrar a
+  editar para encontrarlo. Y puede acabar hoy: deja la medicación en la última
+  toma dada, dice cuál es antes de confirmar, y lo que quedaba después sin
+  marcar desaparece.
+
+### Corregido
+
+- **Una medicación nueva empieza el día de la enfermedad.** Proponía siempre
+  hoy, y al pasar a limpio una enfermedad de enero sus tomas salían en
+  diciembre.
+
+### Interno
+
+- Hace falta aplicar `supabase/migrations/0021_illness_medicine_ends.sql`. Sin
+  ella no se puede guardar ninguna medicación.
+
 ## [v0.42.1] — 2026-12-22
 
 ### Corregido
