@@ -75,11 +75,9 @@ type ButtonProps = {
    *
    * A tone rather than a variant, because it composes with every shape: the
    * link that opens a delete confirmation, the outlined full-width button that
-   * carries it, and the filled button inside the dialog are the same colour
-   * decision at three weights. Dressing a destructive action in
-   * Ice Blue Glacial is the opposite of what that colour means — it says "this
-   * is the one thing to do here" — and the confirmation dialog had exactly
-   * that button until this existed.
+   * carries it, and the outlined yes of the dialog are the same colour
+   * decision at three weights. Dressing a destructive action in the accent
+   * says "this is the one thing to do here", which is the opposite message.
    */
   tone?: "default" | "danger";
   disabled?: boolean;
