@@ -342,3 +342,39 @@ Sale de probar la v0.43.0 en el móvil.
   dados.** Con una pauta pendiente el mismo día, el día queda a medias.
 - **Una toma dada pasada la medianoche llena el día de su pauta**, no el del
   reloj: es donde el diario la enseña.
+
+## Tercera enmienda del 24-12-2026: las preguntas salen a un diálogo
+
+Sale de probar la v0.44.0 en el móvil.
+
+### Lo que decidió el tutor
+
+- **La pregunta de terminar o borrar una medicación salta en un diálogo**, no
+  dentro de la hoja. Ahí estaba apretada, y sus botones competían con el que la
+  abre y con los de las demás medicaciones.
+- **El mismo diálogo sirve para todas las preguntas que salían dentro de una
+  hoja**: terminar con una toma, borrar un registro, borrar una enfermedad y
+  quitar la dieta.
+- **Esas acciones suben encima de Cancelar y Guardar, a la izquierda**: lejos de
+  Guardar, que es el botón de casi siempre, para no pulsarlas sin querer ni
+  taparlas con el dedo.
+- **«Terminar con esta toma» pasa a llamarse «Última toma».**
+- **El icono de terminar es un octágono**, la señal de stop. El círculo con un
+  cuadrado se leía como el STOP de un reproductor.
+- **Los textos cortos que explican, avisan o dan un error se reparten entre sus
+  líneas** (`text-wrap: balance`) como regla de la app.
+- **La leyenda del calendario va en dos líneas**: los objetivos del día en una y
+  la salud, con las incidencias, en la otra. En su móvil ya salía así, pero solo
+  porque el ancho lo pedía.
+
+### Decisiones del autor
+
+- **El octágono lleva una raya, no el signo de pausa**: una pauta terminada no
+  se reanuda sola, y la pausa lo prometería.
+- **En el diálogo la respuesta con el foco es el botón relleno**: «Sí» si se
+  puede deshacer, «No» si no se puede.
+- **«Borrar» va siempre el primero por la izquierda**, así está en el mismo
+  sitio haya o no «Última toma».
+- **Un fallo se lee dentro del diálogo.** El aviso flotante queda debajo de él.
+- **Borrar la ficha entera sigue en su hoja**: pide escribir el nombre y necesita
+  el teclado.
