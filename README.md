@@ -235,7 +235,7 @@ lib/                      → lógica de dominio y acceso a datos
   changelog.generated.ts  → `CHANGELOG.md` hecho módulo por `scripts/changelog.mjs`; no se edita
   database.types.ts       → los tipos del esquema, generados por `supabase gen types`; se regenera, no se parchea
 supabase/migrations/      → esquema Postgres, RLS, funciones RPC
-supabase/AGENTS.md        → notas para agentes: el modelo de reparto, las políticas de Storage y la historia de `0007`–`0019`
+supabase/AGENTS.md        → notas para agentes: el modelo de reparto, las políticas de Storage y la historia de `0007`–`0021`
 e2e/                       → specs de Playwright + helpers de sign-in
 e2e/AGENTS.md              → notas para agentes: cómo se escriben los specs, por qué hay los workers que hay y cada fallo intermitente medido
 ```
@@ -271,7 +271,9 @@ El modelo de datos en Postgres no tiene concepto de "household": `pets` pertenec
 
 **Y las tomas de medicación** (v0.42.0, `0019_illness_doses.sql`). `pet_illness_medicines` es la pauta que cuelga de una enfermedad: nombre, cantidad, de una a cuatro horas, desde qué día y hasta cuál. **Una toma dada no tiene tabla propia: es una entrada de Medicación en `pet_events`** con tres columnas, `medicine_id`, `dose_slot` y `dose_day`, porque se da a una hora y esa hora es lo que se quiere guardar; así la hoja, el buscador, el calendario y los permisos del diario valen sin cambiar ninguna política de `pet_events`. **Dos móviles que marcan la misma toma dejan una sola fila** (`unique (medicine_id, dose_day, dose_slot)`), y al segundo se le dice a qué hora estaba apuntada. Borrar una medicación, o su enfermedad, deja las tomas dadas como Medicación suelta. La pauta la leen dueño, tutores y cuidador y la escriben dueño y tutores; un familiar no la ve y sí ve las tomas dadas. Medicación deja de ofrecerse en el botón flotante del diario.
 
-Un apunte para quien siga: **`lib/database.types.ts` se regenera, no se parchea a mano** —lee el esquema vivo—. Su cabecera dice contra qué está generado: el esquema del 05-11-2026, con las migraciones `0001` a `0013` aplicadas, **más cuatro parches a mano, `walk_author_names` (`0015`), las tres tablas y la función de las comidas (`0016`), la tabla de las enfermedades (`0018`) y la de la pauta con las tres columnas de `pet_events` (`0019`)**, que la próxima regeneración debería reproducir; la misma cabecera trae el comando y avisa de que hay que volver a pegarla, porque el generador reemplaza el fichero entero.
+**Cómo empieza y cómo acaba una pauta** (v0.43.0, `0021_illness_medicine_ends.sql`). La primera receta real era «2 pastillas, 1/4 cada 8 h»: ocho tomas que empiezan a mitad de un día, y eso no son días. `pet_illness_medicines` gana `total_doses`, `first_slot`, `last_slot` y `note`. **Una pauta tiene un solo final**, un último día o un número de tomas, y la base rechaza los dos a la vez. **Las tomas se cuentan por las dadas** y la cuenta no se guarda: se lee de `pet_events` cada vez, porque la última puede marcarla un cuidador, que no puede escribir la pauta. Ninguna política cambia.
+
+Un apunte para quien siga: **`lib/database.types.ts` se regenera, no se parchea a mano** —lee el esquema vivo—. Su cabecera dice contra qué está generado: el esquema del 05-11-2026, con las migraciones `0001` a `0013` aplicadas, **más cinco parches a mano, `walk_author_names` (`0015`), las tres tablas y la función de las comidas (`0016`), la tabla de las enfermedades (`0018`), la de la pauta con las tres columnas de `pet_events` (`0019`) y las cuatro columnas que le añade la `0021`**, que la próxima regeneración debería reproducir; la misma cabecera trae el comando y avisa de que hay que volver a pegarla, porque el generador reemplaza el fichero entero.
 
 ## Compilación de producción
 
