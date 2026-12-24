@@ -18,6 +18,14 @@ Las versiones 0.3.0 y 0.4.x se anotan **en retrospectiva**: ese trabajo entró a
 `main` en un solo merge, antes de que este fichero existiera. De 0.5.0 en
 adelante cada entrada corresponde a lo que se construyó bajo ese número.
 
+## [v0.45.1] — 2026-12-24
+
+### Cambiado
+
+- **El icono de una enfermedad es la cruz del calendario**, también en el
+  diario, en la búsqueda y en el botón de añadir de Salud. Era un termómetro, y
+  la leyenda hablaba de una cruz que no salía en ningún otro sitio.
+
 ## [v0.45.0] — 2026-12-24
 
 ### Añadido
