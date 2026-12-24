@@ -315,6 +315,22 @@ test("takes the photo away again", async ({ page }) => {
 
   await page.getByTestId("profile-avatar").click();
   await page.getByTestId("avatar-editor-remove").click();
+  const dialog = page.getByTestId("avatar-editor-remove-dialog");
+  await expect(dialog).toContainText("¿Quitar la foto de Loki?");
+  await page.getByTestId("avatar-editor-remove-cancel").click();
+  await expect(dialog).toHaveCount(0);
+
+  // A removal that fails is said in the dialog, and the photo stays.
+  await page.route("**/storage/v1/object/pet-photos*", (route) =>
+    route.request().method() === "DELETE"
+      ? route.fulfill({ status: 400, json: { message: "boom" } })
+      : route.fallback(),
+  );
+  await page.getByTestId("avatar-editor-remove").click();
+  await page.getByTestId("avatar-editor-remove-confirm").click();
+  await expect(page.getByTestId("avatar-editor-remove-failure")).toBeVisible();
+  await page.unroute("**/storage/v1/object/pet-photos*");
+  await page.getByTestId("avatar-editor-remove-confirm").click();
 
   // Back to the initial, which is a complete answer rather than a gap.
   //

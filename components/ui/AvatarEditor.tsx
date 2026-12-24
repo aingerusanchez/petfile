@@ -1,4 +1,4 @@
-import { Minus, Plus } from "lucide-react-native";
+import { Minus, Plus, Trash2 } from "lucide-react-native";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import {
   Image,
@@ -21,6 +21,7 @@ import {
 } from "../../lib/framing";
 import { Avatar } from "./Avatar";
 import { Button } from "./Button";
+import { ConfirmDialog } from "./ConfirmDialog";
 import { Sheet } from "./Sheet";
 import { Slider } from "./Slider";
 import { Text } from "./Text";
@@ -43,7 +44,8 @@ type AvatarEditorProps = {
     uri: string,
     rect: { originX: number; originY: number; size: number },
   ) => Promise<boolean>;
-  onRemove: () => Promise<boolean>;
+  /** Resolves to the failure's sentence, or null. */
+  onRemove: () => Promise<string | null>;
   onClose: () => void;
 };
 
@@ -103,6 +105,7 @@ export function AvatarEditor({
   const stage = Math.max(200, Math.min(280, width - 96));
 
   const [picked, setPicked] = useState<string | null>(null);
+  const [confirmingRemove, setConfirmingRemove] = useState(false);
   const [natural, setNatural] = useState<Natural | null>(null);
   const [frame, setFrame] = useState<Frame>({ zoom: 1, x: 0, y: 0 });
 
@@ -381,11 +384,10 @@ export function AvatarEditor({
               testID="avatar-editor-remove"
               variant="link"
               tone="danger"
+              icon={Trash2}
               label="Quitar"
               accessibilityLabel={`Quitar la foto de ${name}`}
-              successLabel="Quitada"
-              errorLabel="No se pudo quitar"
-              onPress={onRemove}
+              onPress={() => setConfirmingRemove(true)}
             />
           ) : null}
         </View>
@@ -413,6 +415,19 @@ export function AvatarEditor({
             />
           </View>
         </View>
+
+        {confirmingRemove ? (
+          <ConfirmDialog
+            testID="avatar-editor-remove"
+            tone="danger"
+            title={`¿Quitar la foto de ${name}?`}
+            body="En su lugar sale su inicial."
+            confirmLabel="Quitar"
+            successLabel="Quitada"
+            onCancel={() => setConfirmingRemove(false)}
+            onConfirm={onRemove}
+          />
+        ) : null}
       </>
     </Sheet>
   );
