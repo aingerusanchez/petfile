@@ -168,7 +168,6 @@ export function MedicineForm({
                 <Button
                   testID={`medicine-time-remove-${index}`}
                   variant="link"
-                  tone="danger"
                   label="Quitar"
                   accessibilityLabel={`Quitar la toma ${number}`}
                   onPress={() =>

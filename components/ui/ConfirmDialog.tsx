@@ -15,8 +15,9 @@ import { colors } from "./tokens";
 /**
  * A question asked over whatever raised it, on a plane of its own.
  *
- * **The filled button is the focus**: the yes on a `warning`, which can be
- * undone, and «No» on a `danger`, which cannot.
+ * «Cancelar» on the left, the action on the right. A `warning` can be undone
+ * and its action is the filled one; a `danger` cannot, so its action is only
+ * outlined in red and nothing is filled.
  *
  * **A failure is said here and the dialog stays**: the toast lives under a
  * `Modal` and would not be seen.
@@ -86,8 +87,8 @@ export function ConfirmDialog({
             <View className="flex-1">
               <Button
                 testID={`${testID}-cancel`}
-                variant={danger ? "primary" : "outlined"}
-                label="No"
+                variant="outlined"
+                label="Cancelar"
                 disabled={busy}
                 onPress={cancel}
               />

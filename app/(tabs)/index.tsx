@@ -4318,6 +4318,7 @@ function EntrySheet({
               <Button
                 testID="dose-end"
                 variant="link"
+                tone="warning"
                 icon={OctagonMinus}
                 label="Última toma"
                 onPress={() => setAsking("end")}
@@ -4358,7 +4359,7 @@ function EntrySheet({
             tone="danger"
             title="¿Borrar este registro?"
             body="No se puede deshacer."
-            confirmLabel="Sí, borrar"
+            confirmLabel="Borrar"
             successLabel="Borrado"
             onCancel={() => setAsking(null)}
             onConfirm={remove}
@@ -4370,7 +4371,7 @@ function EntrySheet({
             tone="warning"
             title={`¿Terminar ${ending.name} con esta toma?`}
             body="El diario deja de pedir las siguientes."
-            confirmLabel="Sí, terminar"
+            confirmLabel="Terminar"
             successLabel="Terminada"
             onCancel={() => {
               setAsking(null);

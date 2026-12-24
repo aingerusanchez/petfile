@@ -388,7 +388,7 @@ export function MealPlanSection({ petId }: { petId: string }) {
             tone="danger"
             title="¿Quitar la dieta desde hoy?"
             body="El diario deja de pedir las comidas. Lo ya apuntado y los días anteriores no cambian."
-            confirmLabel="Sí, quitar"
+            confirmLabel="Quitar"
             successLabel="Quitada"
             onCancel={() => setConfirmingClear(false)}
             onConfirm={clear}

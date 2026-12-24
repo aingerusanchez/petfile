@@ -794,7 +794,7 @@ export default function Onboarding() {
             </Text>
             <Button
               testID="onboarding-leave-confirm"
-              variant="primary"
+              variant="outlined"
               tone="danger"
               label="Salir"
               onPress={leave}

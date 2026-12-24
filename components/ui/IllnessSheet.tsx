@@ -168,6 +168,7 @@ export function IllnessSheet({
                           <RowAction
                             testID={`medicine-end-${one.id}`}
                             icon={OctagonMinus}
+                            color={colors.warning}
                             label={`Terminar ${one.name}`}
                             onPress={() => setEnding(one.id)}
                           />
@@ -226,7 +227,7 @@ export function IllnessSheet({
             tone={deletes ? "danger" : "warning"}
             title={`¿${deletes ? "Borrar" : "Terminar"} ${asked.name}?`}
             body={endingWords(asked, today, settings.timeFormat)}
-            confirmLabel={deletes ? "Sí, borrar" : "Sí, terminar"}
+            confirmLabel={deletes ? "Borrar" : "Terminar"}
             successLabel={deletes ? "Borrada" : "Terminada"}
             onCancel={() => setEnding(null)}
             onConfirm={async () => {
@@ -346,7 +347,7 @@ export function IllnessSheet({
               ? "No se puede deshacer."
               : "Se borra también su pauta. Las tomas dadas se quedan en el diario. No se puede deshacer."
           }
-          confirmLabel="Sí, borrar"
+          confirmLabel="Borrar"
           successLabel="Borrada"
           onCancel={() => setConfirmingDelete(false)}
           onConfirm={async () => {
@@ -366,10 +367,12 @@ function RowAction({
   testID,
   icon: Icon,
   label,
+  color = colors.accent,
   onPress,
 }: {
   testID: string;
   icon: LucideIcon;
+  color?: string;
   label: string;
   onPress: () => void;
 }) {
@@ -382,7 +385,7 @@ function RowAction({
       style={{ width: TOUCH_TARGET, height: TOUCH_TARGET }}
       className="items-center justify-center active:opacity-70"
     >
-      <Icon size={20} color={colors.accent} />
+      <Icon size={20} color={color} />
     </Pressable>
   );
 }
