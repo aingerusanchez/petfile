@@ -289,6 +289,11 @@ test("corrects a treatment, and can delete one", async ({ page }) => {
     .first()
     .click();
   await page.getByTestId("treatment-delete").click();
+  const dialog = page.getByTestId("treatment-delete-dialog");
+  await expect(dialog).toContainText("¿Borrar este tratamiento?");
+  await expect(dialog).toContainText("Milbemax, el ");
+  await expect(dialog).toContainText("deja de anunciarse");
+  await page.getByTestId("treatment-delete-confirm").click();
   await expect(page.getByTestId("health-treatments")).toContainText(
     "Aquí van las vacunas",
   );

@@ -1,3 +1,4 @@
+import { Trash2 } from "lucide-react-native";
 import { useState } from "react";
 import { View } from "react-native";
 import { NOTE_LIMIT } from "../../lib/limit";
@@ -11,6 +12,7 @@ import {
   proposeNextDue,
   searchVaccines,
   treatmentCadence,
+  treatmentDeletionWords,
   treatmentLabel,
   treatmentNameExamples,
   updateTreatment,
@@ -21,6 +23,7 @@ import {
 } from "../../lib/treatments";
 import { Button } from "./Button";
 import { Chip, ChipGroup } from "./Chip";
+import { ConfirmDialog } from "./ConfirmDialog";
 import { DateField } from "./DateField";
 import { MarkdownHelp } from "./MarkdownHelp";
 import { Sheet } from "./Sheet";
@@ -42,6 +45,7 @@ export function TreatmentSheet({
   petId,
   today,
   existing,
+  history,
   onClose,
   onSaved,
   onFailed,
@@ -49,6 +53,8 @@ export function TreatmentSheet({
   petId: string;
   today: Date;
   existing: PetTreatmentRow | null;
+  /** Every treatment of the pet: deleting one may silence a next date. */
+  history: PetTreatmentRow[];
   onClose: () => void;
   onSaved: (message: string) => void;
   onFailed: (message: string) => void;
@@ -94,6 +100,7 @@ export function TreatmentSheet({
   );
   const [note, setNote] = useState(existing?.note ?? "");
   const [error, setError] = useState<string | null>(null);
+  const [confirmingDelete, setConfirmingDelete] = useState(false);
 
   const propose = (forKind: TreatmentKind, iso: string | null) => {
     if (ownsNext) return;
@@ -293,6 +300,21 @@ export function TreatmentSheet({
         corner={<MarkdownHelp testID="treatment-note-help" />}
       />
 
+      {existing ? (
+        // Above the footer and to the left, away from Guardar.
+        <View className="mb-[16px] flex-row flex-wrap items-center gap-5">
+          <Button
+            testID="treatment-delete"
+            variant="link"
+            tone="danger"
+            icon={Trash2}
+            label="Borrar"
+            accessibilityLabel="Borrar este tratamiento"
+            onPress={() => setConfirmingDelete(true)}
+          />
+        </View>
+      ) : null}
+
       <View className="flex-row gap-3">
         <View className="flex-1">
           <Button label="Cancelar" variant="secondary" onPress={onClose} />
@@ -310,24 +332,22 @@ export function TreatmentSheet({
         </View>
       </View>
 
-      {existing ? (
-        <View className="mt-3 items-center">
-          <Button
-            testID="treatment-delete"
-            label="Borrar este tratamiento"
-            variant="link"
-            tone="danger"
-            onPress={async () => {
-              const { error: failure } = await deleteTreatment(existing.id);
-              if (failure) {
-                onFailed(failure);
-                return false;
-              }
-              onSaved("Tratamiento borrado");
-              return true;
-            }}
-          />
-        </View>
+      {existing && confirmingDelete ? (
+        <ConfirmDialog
+          testID="treatment-delete"
+          tone="danger"
+          title="¿Borrar este tratamiento?"
+          body={treatmentDeletionWords(existing, history)}
+          confirmLabel="Borrar"
+          successLabel="Borrado"
+          onCancel={() => setConfirmingDelete(false)}
+          onConfirm={async () => {
+            const { error: failure } = await deleteTreatment(existing.id);
+            if (failure) return failure;
+            onSaved("Tratamiento borrado");
+            return null;
+          }}
+        />
       ) : null}
     </Sheet>
   );

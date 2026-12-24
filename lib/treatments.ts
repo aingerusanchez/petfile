@@ -1,5 +1,5 @@
 import type { Database } from "./database.types";
-import { MONTHS_ES_SHORT, parseISO, toISO } from "./dates";
+import { formatSpokenDate, MONTHS_ES_SHORT, parseISO, toISO } from "./dates";
 import { describeFailure, withTimeout } from "./failures";
 import { forgetReads } from "./searchCache";
 import { supabase } from "./supabase";
@@ -469,6 +469,21 @@ export function describeTreatment(row: PetTreatmentRow): {
 
   if (name) return { title: name, kind: label, next };
   return { title: label, kind: null, next };
+}
+
+/**
+ * What the question says before deleting one. The next date is named only when
+ * it is the one `pending` is announcing.
+ */
+export function treatmentDeletionWords(
+  row: PetTreatmentRow,
+  history: PetTreatmentRow[],
+): string {
+  const announced =
+    row.next_due_on && pending(history).some((one) => one.id === row.id)
+      ? ` La próxima, el ${formatSpokenDate(row.next_due_on)}, deja de anunciarse.`
+      : "";
+  return `${describeTreatment(row).title}, el ${formatSpokenDate(row.administered_on)}.${announced} No se puede deshacer.`;
 }
 
 export function validateTreatment(

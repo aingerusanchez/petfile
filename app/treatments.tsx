@@ -273,6 +273,7 @@ export default function Treatments() {
           petId={pet.id}
           today={today}
           existing={editing}
+          history={rows ?? []}
           onClose={() => setEditing(null)}
           onSaved={(message) => {
             setEditing(null);

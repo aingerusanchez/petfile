@@ -690,6 +690,7 @@ export default function Health() {
           petId={pet.id}
           today={today}
           existing={treating === "new" ? null : treating}
+          history={treatments ?? []}
           onClose={() => setTreating(null)}
           onSaved={(message) => {
             setTreating(null);
