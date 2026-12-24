@@ -121,6 +121,7 @@ export const FAILURE_ACTIONS: Record<string, string> = {
   medicinesFor: "leer la pauta",
   saveMedicine: "guardar la medicación",
   endMedicine: "terminar la medicación",
+  deleteMedicine: "borrar la medicación",
   dosesFor: "leer las tomas",
   giveDose: "guardar la toma",
   saveVet: "guardar el veterinario",

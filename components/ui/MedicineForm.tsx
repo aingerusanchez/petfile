@@ -1,10 +1,11 @@
-import { CalendarDays, Pill } from "lucide-react-native";
+import { CalendarDays, Pill, Trash2 } from "lucide-react-native";
 import { useState } from "react";
 import { View } from "react-native";
 import { formatClock, parseClock } from "../../lib/clock";
 import { formatTimeOfDay } from "../../lib/events";
 import {
   addTime,
+  deleteMedicine,
   draftFromMedicine,
   MAX_DOSES,
   MEDICINE_AMOUNT_LIMIT,
@@ -19,6 +20,7 @@ import {
 import { useSettings } from "../../lib/settings";
 import { Button } from "./Button";
 import { Chip, ChipGroup } from "./Chip";
+import { ConfirmDialog } from "./ConfirmDialog";
 import { DateField } from "./DateField";
 import { FormActions } from "./FormActions";
 import { MarkdownHelp } from "./MarkdownHelp";
@@ -54,6 +56,7 @@ export function MedicineForm({
   const [stored] = useState(() => draftFromMedicine(existing, startedOn));
   const [draft, setDraft] = useState(stored);
   const [errors, setErrors] = useState<Record<string, string>>({});
+  const [confirmingDelete, setConfirmingDelete] = useState(false);
   const { settings } = useSettings();
 
   const hours = draft.times.filter((time) => time !== null).length;
@@ -265,6 +268,21 @@ export function MedicineForm({
         corner={<MarkdownHelp testID="medicine-note-help" />}
       />
 
+      {existing ? (
+        // Above the footer and to the left, away from Guardar.
+        <View className="mb-[16px] flex-row flex-wrap items-center gap-5">
+          <Button
+            testID="medicine-delete"
+            variant="link"
+            tone="danger"
+            icon={Trash2}
+            label="Borrar"
+            accessibilityLabel="Borrar esta medicación"
+            onPress={() => setConfirmingDelete(true)}
+          />
+        </View>
+      ) : null}
+
       <FormActions
         saveTestID="medicine-save"
         saveLabel="Guardar"
@@ -273,6 +291,28 @@ export function MedicineForm({
         onSave={save}
         onCancel={onCancel}
       />
+
+      {existing && confirmingDelete ? (
+        <ConfirmDialog
+          testID="medicine-delete"
+          tone="danger"
+          title={`¿Borrar ${existing.name}?`}
+          body={
+            existing.given.length > 0
+              ? "Las tomas dadas se quedan en el diario. No se puede deshacer."
+              : "No se puede deshacer."
+          }
+          confirmLabel="Borrar"
+          successLabel="Borrada"
+          onCancel={() => setConfirmingDelete(false)}
+          onConfirm={async () => {
+            const { error } = await deleteMedicine(existing.id, petId);
+            if (error) return error;
+            onDone("Medicación borrada");
+            return null;
+          }}
+        />
+      ) : null}
     </>
   );
 }

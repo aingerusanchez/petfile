@@ -1,4 +1,5 @@
 import {
+  deleteMedicine,
   dosesFor,
   endMedicine,
   giveDose,
@@ -173,6 +174,44 @@ describe("giveDose", () => {
       "¿Todavía no ha pasado?",
     );
     expect(mockFrom).not.toHaveBeenCalled();
+  });
+});
+
+describe("deleteMedicine", () => {
+  it("deletes the pet's course and reads it back", async () => {
+    const chain = query({ data: [{ id: "med-1" }], error: null });
+    mockFrom.mockReturnValueOnce(chain);
+
+    expect(await deleteMedicine("med-1", "pet-1")).toEqual({ error: null });
+    expect(mockFrom).toHaveBeenCalledWith("pet_illness_medicines");
+    expect(chain.delete).toHaveBeenCalled();
+    expect(chain.eq.mock.calls).toEqual([
+      ["id", "med-1"],
+      ["pet_id", "pet-1"],
+    ]);
+    expect(chain.select).toHaveBeenCalledWith("id");
+    expect(mockForget).toHaveBeenCalledTimes(1);
+  });
+
+  it("says the course was already gone", async () => {
+    mockFrom.mockReturnValueOnce(query({ data: [], error: null }));
+
+    expect(await deleteMedicine("med-1", "pet-1")).toEqual({
+      error: MEDICINE_GONE,
+    });
+    expect(mockForget).not.toHaveBeenCalled();
+  });
+
+  it.each([
+    ["answers an error", { data: null, error: { message: "boom" } }],
+    ["never lands", new Error("Network request failed")],
+  ])("fails when the database %s", async (_name, answer) => {
+    mockFrom.mockReturnValueOnce(query(answer));
+
+    expect((await deleteMedicine("med-1", "pet-1")).error).toEqual(
+      expect.any(String),
+    );
+    expect(mockForget).not.toHaveBeenCalled();
   });
 });
 

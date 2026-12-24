@@ -759,18 +759,49 @@ export async function endMedicine(
             total_doses: null,
             updated_at: new Date().toISOString(),
           });
-    const { data, error } = await withTimeout(
+    const { error } = await writeCourse(
       change.eq("id", medicine.id).eq("pet_id", petId).select("id"),
       "endMedicine",
     );
-    if (error) return { error: describeFailure(error, "endMedicine") };
-    if (!data?.[0]) return { error: MEDICINE_GONE };
-    forgetReads();
+    if (error) return { error };
     return ending.kind === "delete"
       ? { error: null, deleted: true }
       : { error: null };
   } catch (cause) {
     return { error: describeFailure(cause, "endMedicine") };
+  }
+}
+
+/** Deletes a course written by mistake. The doses given stay in the diary. */
+export async function deleteMedicine(
+  id: string,
+  petId: string,
+): Promise<{ error: string | null }> {
+  const query = supabase
+    .from("pet_illness_medicines")
+    .delete()
+    .eq("id", id)
+    .eq("pet_id", petId)
+    .select("id");
+  return writeCourse(query, "deleteMedicine");
+}
+
+/** Read back, because RLS refuses a write by matching nothing. */
+async function writeCourse(
+  query: PromiseLike<{
+    data: { id: string }[] | null;
+    error: { message: string } | null;
+  }>,
+  action: "endMedicine" | "deleteMedicine",
+): Promise<{ error: string | null }> {
+  try {
+    const { data, error } = await withTimeout(query, action);
+    if (error) return { error: describeFailure(error, action) };
+    if (!data?.[0]) return { error: MEDICINE_GONE };
+    forgetReads();
+    return { error: null };
+  } catch (cause) {
+    return { error: describeFailure(cause, action) };
   }
 }
 
