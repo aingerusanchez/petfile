@@ -59,6 +59,8 @@ Conventional Commits (`feat:`, `fix:`, `docs:`, `test:`, `chore:`, `build:`, …
 
 Specs go in `docs/specs/AAAA-MM-DD-tema-design.md` and plans in `docs/plans/AAAA-MM-DD-tema.md`.
 
+Pending work lives in Linear (team `PET`). **A ticket's «Por decidir» section is the script for its spec interview**: when development of a ticket starts, ask the user those questions before writing the spec or any code. Move each answer to the ticket's «Decidido» section, with its date. Anything under «Pistas» is a guess nobody has tested: check it before building on it.
+
 ## Architecture
 
 All database access goes through `lib/supabase.ts`; screens never import `@supabase/supabase-js` directly. The one legitimate exception lives outside app code: `e2e/auth.ts` builds its own client to seed the Playwright session and reset test data. Pet creation is atomic via a `security definer` Postgres function (`create_pet_with_owner`) that writes both the `pets` row and its `pet_owners` membership in one transaction, so a pet can never exist without an owner.
