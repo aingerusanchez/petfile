@@ -858,6 +858,12 @@ test.describe("the course of an illness", () => {
     const dialog = page.getByTestId("medicine-end-dialog");
     await expect(dialog).toContainText("¿Terminar Flora?");
     await expect(dialog).toContainText("Su último día habrá sido ayer.");
+    await expect(page.getByTestId("medicine-end-cancel")).toHaveText(
+      "Cancelar",
+    );
+    await expect(page.getByTestId("medicine-end-confirm")).toHaveText(
+      "Terminar",
+    );
     await page.getByTestId("medicine-end-confirm").click();
 
     // The sheet stays, with the course read again.
@@ -887,6 +893,15 @@ test.describe("the course of an illness", () => {
     await expect(row.getByTestId(`medicine-edit-${ids[0]}`)).toHaveCount(1);
     await page.getByTestId("medicine-end-cancel").click();
     await expect(notice).toHaveCount(0);
+
+    // Written by mistake, it is also deleted from «Editar».
+    await row.getByTestId(`medicine-edit-${ids[0]}`).click();
+    await page.getByTestId("medicine-delete").click();
+    const question = page.getByTestId("medicine-delete-dialog");
+    await expect(question).toContainText("No se puede deshacer.");
+    await expect(question).not.toContainText("Las tomas dadas");
+    await page.getByTestId("medicine-delete-cancel").click();
+    await page.getByRole("button", { name: "Cancelar" }).click();
 
     await row.getByRole("button", { name: "Terminar Flora" }).click();
     await page.getByTestId("medicine-end-confirm").click();

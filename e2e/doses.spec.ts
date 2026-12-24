@@ -622,6 +622,36 @@ test("offers ending on the last dose given alone, and never over unsaved changes
   await expect(page.getByTestId("dose-end")).toHaveCount(0);
 });
 
+test("deleting a medicine from «Editar» keeps its given dose in the diary", async ({
+  page,
+}) => {
+  const { medicineId, ids } = await seedGiven([1]);
+  await page.goto("/health");
+
+  await page.getByTestId(/^health-illness-/).click();
+  await page.getByTestId(`medicine-edit-${medicineId}`).click();
+  await page.getByTestId("medicine-delete").click();
+  const dialog = page.getByTestId("medicine-delete-dialog");
+  await expect(dialog).toContainText("¿Borrar Flora?");
+  await expect(dialog).toContainText(
+    "Las tomas dadas se quedan en el diario. No se puede deshacer.",
+  );
+  await page.getByTestId("medicine-delete-confirm").click();
+
+  // Back on the illness's reading face.
+  await expect(page.getByText("Medicación borrada")).toBeVisible();
+  await expect(page.getByTestId("illness-edit")).toBeVisible();
+  await expect(page.getByTestId(`illness-medicine-${medicineId}`)).toHaveCount(
+    0,
+  );
+
+  await openYesterday(page);
+  await expect(page.getByTestId(`home-entry-${ids[0]}`)).toContainText(
+    "Flora · 1 sobre",
+  );
+  await expect(rows(page)).toHaveCount(0);
+});
+
 test("does not offer ending a course to a sitter", async ({ page }) => {
   const { ids } = await seedGiven([1]);
   // The screen's side alone: the database's refusals are `sharing-policies`'.
