@@ -1,29 +1,33 @@
 import { useState } from "react";
 import { View } from "react-native";
 import { formatClock, parseClock } from "../../lib/clock";
+import { formatTimeOfDay } from "../../lib/events";
 import {
   addTime,
   draftFromMedicine,
-  endMedicine,
   MAX_DOSES,
   MEDICINE_AMOUNT_LIMIT,
   MEDICINE_NAME_LIMIT,
+  MEDICINE_NOTE_LIMIT,
   removeTime,
   saveMedicine,
   validateMedicine,
   type Medicine,
   type MedicineDraft,
 } from "../../lib/doses";
-import { dateKey } from "../../lib/treatments";
+import { useSettings } from "../../lib/settings";
 import { Button } from "./Button";
+import { Chip, ChipGroup } from "./Chip";
 import { DateField } from "./DateField";
 import { FormActions } from "./FormActions";
+import { MarkdownHelp } from "./MarkdownHelp";
+import { Segmented } from "./Segmented";
 import { Text } from "./Text";
 import { TextField } from "./TextField";
 import { TimePicker } from "./TimePicker";
 
 /**
- * One medicine of an illness's course: written, corrected and ended.
+ * One medicine of an illness's course: written and corrected.
  *
  * **Contents only**: it goes inside the illness's own sheet, which changes
  * what it shows instead of stacking a second one.
@@ -31,7 +35,7 @@ import { TimePicker } from "./TimePicker";
 export function MedicineForm({
   petId,
   illnessId,
-  today,
+  startedOn,
   existing,
   onDone,
   onCancel,
@@ -39,25 +43,33 @@ export function MedicineForm({
 }: {
   petId: string;
   illnessId: string;
-  today: Date;
+  /** The illness's day, where a new course starts. */
+  startedOn: string;
   existing: Medicine | null;
   onDone: (message: string) => void;
   onCancel: () => void;
   onFailed: (message: string) => void;
 }) {
-  const [stored] = useState(() => draftFromMedicine(existing, today));
+  const [stored] = useState(() => draftFromMedicine(existing, startedOn));
   const [draft, setDraft] = useState(stored);
   const [errors, setErrors] = useState<Record<string, string>>({});
-  const [confirmingEnd, setConfirmingEnd] = useState(false);
+  const { settings } = useSettings();
 
-  const todayKey = dateKey(today);
   const hours = draft.times.filter((time) => time !== null).length;
-  // One that is already over has nothing left to end.
-  const running =
-    existing && (!existing.endsOn || existing.endsOn >= todayKey)
-      ? existing
-      : null;
-  const begun = !!running && running.startsOn < todayKey;
+  /** The hours that read as one, in the order of the day. */
+  const starts = draft.times
+    .flatMap((time, index) => {
+      const clock = time === null ? null : parseClock(time);
+      return clock
+        ? [{ slot: index + 1, at: clock.hour * 60 + clock.minute }]
+        : [];
+    })
+    .sort((a, b) => a.at - b.at)
+    .filter((one, index, all) => one.at !== all[index - 1]?.at);
+  // Nothing chosen, and a choice whose hour is gone, are the earliest.
+  const firstSlot = starts.some((one) => one.slot === draft.firstSlot)
+    ? draft.firstSlot
+    : starts[0]?.slot;
 
   const change = (patch: Partial<MedicineDraft>) => {
     setDraft((held) => ({ ...held, ...patch }));
@@ -74,7 +86,12 @@ export function MedicineForm({
     setErrors(found);
     if (Object.keys(found).length > 0) return false;
 
-    const { error } = await saveMedicine(petId, illnessId, draft, existing?.id);
+    const { error } = await saveMedicine(
+      petId,
+      illnessId,
+      draft,
+      existing ?? undefined,
+    );
     if (error) {
       onFailed(error);
       return false;
@@ -154,7 +171,12 @@ export function MedicineForm({
                   label="Quitar"
                   accessibilityLabel={`Quitar la toma ${number}`}
                   onPress={() =>
-                    change({ times: removeTime(draft.times, index) })
+                    change({
+                      times: removeTime(draft.times, index),
+                      // Its place may be taken by another hour later.
+                      firstSlot:
+                        draft.firstSlot === index + 1 ? null : draft.firstSlot,
+                    })
                   }
                 />
               </View>
@@ -183,15 +205,54 @@ export function MedicineForm({
         error={errors.startsOn}
         required
       />
+      {starts.length > 1 ? (
+        <ChipGroup label="EL PRIMER DÍA EMPIEZA CON LA TOMA DE LAS">
+          {starts.map(({ slot, at }, index) => (
+            <Chip
+              key={slot}
+              testID={`medicine-first-${slot}`}
+              label={formatTimeOfDay(
+                new Date(2000, 0, 1, 0, at),
+                settings.timeFormat,
+              )}
+              selected={slot === firstSlot}
+              onPress={() => change({ firstSlot: index === 0 ? null : slot })}
+            />
+          ))}
+        </ChipGroup>
+      ) : null}
+      <Segmented
+        label="Cómo acaba"
+        options={[
+          { value: "days", label: "Días", testID: "medicine-span-days" },
+          { value: "doses", label: "Tomas", testID: "medicine-span-doses" },
+        ]}
+        value={draft.span}
+        // Seven days are not seven doses, so the number does not travel.
+        onChange={(span) => {
+          if (span !== draft.span) change({ span, count: "" });
+        }}
+        className="mb-3"
+      />
       <TextField
-        testID="medicine-days"
-        label="CUÁNTOS DÍAS"
-        value={draft.days}
-        onChangeText={(days) => change({ days })}
+        testID="medicine-count"
+        label={draft.span === "days" ? "CUÁNTOS DÍAS" : "CUÁNTAS TOMAS"}
+        value={draft.count}
+        onChangeText={(count) => change({ count })}
         placeholder="vacío: hasta que la termines"
         keyboardType="number-pad"
         maxLength={3}
-        error={errors.days}
+        error={errors.count}
+      />
+      <TextField
+        testID="medicine-note"
+        multiline
+        label="NOTA"
+        value={draft.note}
+        onChangeText={(note) => change({ note })}
+        placeholder="Con la comida, 4 h después de la pastilla"
+        limit={MEDICINE_NOTE_LIMIT}
+        corner={<MarkdownHelp testID="medicine-note-help" />}
       />
 
       <FormActions
@@ -202,63 +263,6 @@ export function MedicineForm({
         onSave={save}
         onCancel={onCancel}
       />
-
-      {running ? (
-        <View className="mt-6 border-t border-border-default pt-4">
-          {confirmingEnd ? (
-            <>
-              <Text className="mb-2 text-xs text-text-secondary">
-                {begun
-                  ? "Su último día habrá sido ayer."
-                  : "No llega a tener ningún día anterior, así que se borra."}{" "}
-                Las tomas dadas se quedan en el diario.
-              </Text>
-              <View className="flex-row items-center justify-between">
-                <Text className="text-text-secondary">¿La termino?</Text>
-                <View className="flex-row items-center gap-5">
-                  <Button
-                    variant="link"
-                    label="No"
-                    accessibilityLabel="No terminarla"
-                    onPress={() => setConfirmingEnd(false)}
-                  />
-                  <Button
-                    testID="medicine-end-confirm"
-                    variant="link"
-                    tone="danger"
-                    label="Sí, termínala"
-                    successLabel="Terminada"
-                    errorLabel="No se ha podido terminar"
-                    onPress={async () => {
-                      const { error } = await endMedicine(
-                        running,
-                        petId,
-                        today,
-                      );
-                      if (error) {
-                        onFailed(error);
-                        return false;
-                      }
-                      onDone(
-                        begun ? "Medicación terminada" : "Medicación borrada",
-                      );
-                      return true;
-                    }}
-                  />
-                </View>
-              </View>
-            </>
-          ) : (
-            <Button
-              testID="medicine-end"
-              variant="link"
-              tone="danger"
-              label="Terminar"
-              onPress={() => setConfirmingEnd(true)}
-            />
-          )}
-        </View>
-      ) : null}
     </>
   );
 }

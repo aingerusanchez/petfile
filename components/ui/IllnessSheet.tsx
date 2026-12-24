@@ -1,9 +1,14 @@
 import { useState } from "react";
 import { View } from "react-native";
-import { parseClock } from "../../lib/clock";
 import { formatSpokenDate } from "../../lib/dates";
-import { doseLabel, type Medicine } from "../../lib/doses";
-import { formatTimeOfDay } from "../../lib/events";
+import {
+  courseLine,
+  doseLabel,
+  endingWords,
+  endMedicine,
+  isCourseOver,
+  type Medicine,
+} from "../../lib/doses";
 import {
   deleteIllness,
   draftFromIllness,
@@ -14,7 +19,7 @@ import {
   type IllnessDraft,
   type PetIllnessRow,
 } from "../../lib/illnesses";
-import { useSettings, type TimeFormat } from "../../lib/settings";
+import { useSettings } from "../../lib/settings";
 import { dateKey } from "../../lib/treatments";
 import { Button } from "./Button";
 import { DateField } from "./DateField";
@@ -71,6 +76,8 @@ export function IllnessSheet({
   const [confirmingDelete, setConfirmingDelete] = useState(false);
   /** The course's form, which takes the sheet over while it is open. */
   const [medicine, setMedicine] = useState<Medicine | "new" | null>(null);
+  /** The course being asked about ending: one at a time. */
+  const [ending, setEnding] = useState<string | null>(null);
   const { settings } = useSettings();
 
   const course = Array.isArray(medicines)
@@ -83,7 +90,7 @@ export function IllnessSheet({
         <MedicineForm
           petId={petId}
           illnessId={shown.id}
-          today={today}
+          startedOn={shown.started_on}
           existing={medicine === "new" ? null : medicine}
           onDone={(message) => {
             setMedicine(null);
@@ -123,26 +130,92 @@ export function IllnessSheet({
           <View className="mb-5">
             {course.length > 0 ? <FieldLabel>MEDICACIÓN</FieldLabel> : null}
             {course.map((one) => (
-              <View
-                key={one.id}
-                testID={`illness-medicine-${one.id}`}
-                className="flex-row items-center justify-between gap-3"
-              >
-                <View className="min-w-0 flex-1 py-2">
-                  <Text className="font-semibold text-text-primary">
-                    {doseLabel(one)}
-                  </Text>
-                  <Text className="text-xs text-text-tertiary">
-                    {courseLine(one, today, settings.timeFormat)}
-                  </Text>
+              <View key={one.id} testID={`illness-medicine-${one.id}`}>
+                {/* The links drop to their own line where they do not fit: a
+                    narrow phone at a large font. */}
+                <View className="flex-row flex-wrap items-center justify-between gap-x-3">
+                  <View className="min-w-0 shrink grow basis-[160px] py-2">
+                    <Text className="font-semibold text-text-primary">
+                      {doseLabel(one)}
+                    </Text>
+                    <Text className="text-xs text-text-tertiary">
+                      {courseLine(one, dateKey(today), settings.timeFormat)}
+                    </Text>
+                    {one.note ? (
+                      <Markdown
+                        text={one.note}
+                        className="text-xs text-text-tertiary"
+                        compact
+                      />
+                    ) : null}
+                  </View>
+                  {canEdit ? (
+                    <View className="flex-row items-center gap-5">
+                      <Button
+                        variant="link"
+                        label="Editar"
+                        accessibilityLabel={`Editar ${one.name}`}
+                        onPress={() => {
+                          setEnding(null);
+                          setMedicine(one);
+                        }}
+                      />
+                      {isCourseOver(one, dateKey(today)) ? null : (
+                        <Button
+                          testID={`medicine-end-${one.id}`}
+                          variant="link"
+                          tone="danger"
+                          label="Terminar"
+                          accessibilityLabel={`Terminar ${one.name}`}
+                          onPress={() => setEnding(one.id)}
+                        />
+                      )}
+                    </View>
+                  ) : null}
                 </View>
-                {canEdit ? (
-                  <Button
-                    variant="link"
-                    label="Editar"
-                    accessibilityLabel={`Editar ${one.name}`}
-                    onPress={() => setMedicine(one)}
-                  />
+                {ending === one.id && !isCourseOver(one, dateKey(today)) ? (
+                  <View className="mb-3">
+                    <Text className="mb-2 text-xs text-text-secondary">
+                      {endingWords(one, today, settings.timeFormat)}
+                    </Text>
+                    <View className="flex-row items-center justify-between">
+                      <Text className="text-text-secondary">¿La termino?</Text>
+                      <View className="flex-row items-center gap-5">
+                        <Button
+                          variant="link"
+                          label="No"
+                          accessibilityLabel="No terminarla"
+                          onPress={() => setEnding(null)}
+                        />
+                        <Button
+                          testID="medicine-end-confirm"
+                          variant="link"
+                          tone="danger"
+                          label="Sí, termínala"
+                          successLabel="Terminada"
+                          errorLabel="No se ha podido terminar"
+                          onPress={async () => {
+                            const { error, deleted } = await endMedicine(
+                              one,
+                              petId,
+                              today,
+                            );
+                            if (error) {
+                              onFailed(error);
+                              return false;
+                            }
+                            setEnding(null);
+                            onChanged(
+                              deleted
+                                ? "Medicación borrada"
+                                : "Medicación terminada",
+                            );
+                            return true;
+                          }}
+                        />
+                      </View>
+                    </View>
+                  </View>
                 ) : null}
               </View>
             ))}
@@ -171,6 +244,7 @@ export function IllnessSheet({
                 onPress={() => {
                   setErrors({});
                   setConfirmingDelete(false);
+                  setEnding(null);
                   setDraft(draftFromIllness(shown, today));
                 }}
               />
@@ -307,23 +381,4 @@ export function IllnessSheet({
       ) : null}
     </Sheet>
   );
-}
-
-/** A course's hours, in the order of the day, and how long it goes on. */
-function courseLine(
-  medicine: Medicine,
-  today: Date,
-  format: TimeFormat,
-): string {
-  const hours = medicine.times
-    .flatMap((time) => parseClock(time ?? "") ?? [])
-    .map(({ hour, minute }) => hour * 60 + minute)
-    // The stored positions stay as they are: this order is for reading.
-    .sort((a, b) => a - b)
-    .map((at) => formatTimeOfDay(new Date(2000, 0, 1, 0, at), format));
-  const { endsOn } = medicine;
-  const until = !endsOn
-    ? "sin fecha de fin"
-    : `${endsOn < dateKey(today) ? "terminó el" : "hasta el"} ${formatSpokenDate(endsOn)}`;
-  return `${hours.join(", ")} · ${until}`;
 }

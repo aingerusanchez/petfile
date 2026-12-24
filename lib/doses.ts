@@ -1,5 +1,6 @@
 import { formatClock, parseClock } from "./clock";
 import type { Database } from "./database.types";
+import { formatSpokenDate } from "./dates";
 import {
   dayKey,
   formatTimeOfDay,
@@ -37,17 +38,32 @@ export type Medicine = {
   /** «HH:MM» by position; null is an hour taken away. */
   times: (string | null)[];
   startsOn: string;
-  /** Included. Null: until somebody ends it. */
+  /** Included. Null: by `totalDoses`, or until somebody ends it. */
   endsOn: string | null;
+  /** How to give it. The course's own, not the note a dose is given with. */
+  note: string | null;
+  /** Over once this many have been given. Never set with `endsOn`. */
+  totalDoses: number | null;
+  /** The position the first day begins with; null for the whole day. */
+  firstSlot: number | null;
+  /** The position the last day ends with; null for the whole day. */
+  lastSlot: number | null;
+  /** Every dose given, on any day. */
+  given: { day: string; slot: number }[];
 };
 
-/** The form: hours and days as typed. */
+/** The form: hours and the end as typed. */
 export type MedicineDraft = {
   name: string;
   amount: string;
   times: (string | null)[];
   startsOn: string | null;
-  days: string;
+  /** What `count` counts. */
+  span: "days" | "doses";
+  /** Empty: no end. */
+  count: string;
+  note: string;
+  firstSlot: number | null;
 };
 
 export type Dose = {
@@ -61,6 +77,7 @@ export type Dose = {
   /** The planned hour, in minutes from midnight. */
   at: number;
   given: PetEventRow | null;
+  medicineNote: string | null;
   /** A press still on its way to the server. Only the diary's hook sets it. */
   pending?: boolean;
 };
@@ -69,6 +86,8 @@ export type Dose = {
 export const MEDICINE_NAME_LIMIT = 40;
 export const MEDICINE_AMOUNT_LIMIT = 30;
 export const MAX_DOSES = 4;
+export const MEDICINE_NOTE_LIMIT = 500;
+export const MAX_TOTAL_DOSES = 999;
 /** The form's own: the table sets no end to a course. */
 export const MAX_COURSE_DAYS = 365;
 
@@ -77,7 +96,8 @@ const ONE_TAP_MINUTES = 120;
 
 export function draftFromMedicine(
   medicine: Medicine | null,
-  today: Date,
+  /** Where a new one starts: the illness's day, which is the vet's visit. */
+  startsOn: string,
 ): MedicineDraft {
   if (!medicine) {
     return {
@@ -85,19 +105,26 @@ export function draftFromMedicine(
       amount: "",
       // Empty, not proposed: an hour nobody wrote would become the course.
       times: [""],
-      startsOn: dateKey(today),
-      days: "",
+      startsOn,
+      span: "days",
+      count: "",
+      note: "",
+      firstSlot: null,
     };
   }
-  const { startsOn, endsOn } = medicine;
-  const start = fromDateKey(startsOn);
+  const { endsOn, totalDoses, firstSlot } = medicine;
+  const start = fromDateKey(medicine.startsOn);
   const end = endsOn ? fromDateKey(endsOn) : null;
+  const days = start && end ? String(daysBetween(start, end) + 1) : "";
   return {
     name: medicine.name,
     amount: medicine.amount ?? "",
     times: [...medicine.times],
-    startsOn,
-    days: start && end ? String(daysBetween(start, end) + 1) : "",
+    startsOn: medicine.startsOn,
+    span: totalDoses === null ? "days" : "doses",
+    count: totalDoses === null ? days : String(totalDoses),
+    note: medicine.note ?? "",
+    firstSlot: hourOf(medicine.times, firstSlot) === null ? null : firstSlot,
   };
 }
 
@@ -106,21 +133,27 @@ function minutesOf(text: string): number | null {
   return clock ? clock.hour * 60 + clock.minute : null;
 }
 
+/** The hour a position holds; null for none, a gap, or out of the hours. */
+function hourOf(times: (string | null)[], slot: number | null): number | null {
+  const time = slot === null ? null : times[slot - 1];
+  return time ? minutesOf(time) : null;
+}
+
 function normalised(text: string): string {
   const clock = parseClock(text);
   return clock ? formatClock(clock) : text;
 }
 
-function courseDays(text: string): number | null {
+function countUpTo(text: string, max: number): number | null {
   const cleaned = text.trim();
   if (!/^\d+$/.test(cleaned)) return null;
-  const days = Number(cleaned);
-  return days >= 1 && days <= MAX_COURSE_DAYS ? days : null;
+  const count = Number(cleaned);
+  return count >= 1 && count <= max ? count : null;
 }
 
 const BAD_TIME = "Escríbela como 09:15";
 
-/** Keyed by field: `name`, `time-<index>`, `startsOn`, `days`. */
+/** Keyed by field: `name`, `time-<index>`, `startsOn`, `count`. */
 export function validateMedicine(draft: MedicineDraft): Record<string, string> {
   const errors: Record<string, string> = {};
 
@@ -139,8 +172,12 @@ export function validateMedicine(draft: MedicineDraft): Record<string, string> {
   if (draft.times.every((time) => time === null)) errors["time-0"] = BAD_TIME;
 
   if (!draft.startsOn) errors.startsOn = "¿Desde qué día?";
-  if (draft.days.trim() && courseDays(draft.days) === null) {
-    errors.days = `De 1 a ${MAX_COURSE_DAYS} días`;
+  const [max, unit] =
+    draft.span === "days"
+      ? [MAX_COURSE_DAYS, "días"]
+      : [MAX_TOTAL_DOSES, "tomas"];
+  if (draft.count.trim() && countUpTo(draft.count, max) === null) {
+    errors.count = `De 1 a ${max} ${unit}`;
   }
   return errors;
 }
@@ -172,7 +209,7 @@ export function removeTime(
 /** The last day, the first one counted; null for a course with no end. */
 export function courseEnd(startsOn: string, days: string): string | null {
   const start = fromDateKey(startsOn);
-  const count = courseDays(days);
+  const count = countUpTo(days, MAX_COURSE_DAYS);
   return start && count ? dateKey(addDays(start, count - 1)) : null;
 }
 
@@ -189,6 +226,61 @@ function answers(row: PetEventRow, dose: Dose): boolean {
   );
 }
 
+/**
+ * The doses given, in the order of the course: by day, then planned hour.
+ *
+ * One given at an hour since taken away still counts, and sorts first on its
+ * day: asking for one too many is the worse mistake.
+ */
+function inOrder(medicine: Medicine) {
+  return medicine.given
+    .map((one) => ({ ...one, at: hourOf(medicine.times, one.slot) ?? -1 }))
+    .sort((a, b) => a.day.localeCompare(b.day) || a.at - b.at);
+}
+
+/** The dose that completes a counted course, once it has been given. */
+export function lastCountedDose(medicine: Medicine) {
+  return medicine.totalDoses === null
+    ? null
+    : (inOrder(medicine)[medicine.totalDoses - 1] ?? null);
+}
+
+/** Whether nothing is left to ask for, or to end. */
+export function isCourseOver(medicine: Medicine, today: string): boolean {
+  const { endsOn, lastSlot } = medicine;
+  if (endsOn && (endsOn < today || (endsOn === today && lastSlot !== null))) {
+    return true;
+  }
+  return lastCountedDose(medicine) !== null;
+}
+
+/** A course's hours, in the order of the day, and how long it goes on. */
+export function courseLine(
+  medicine: Medicine,
+  today: string,
+  format: "24h" | "12h",
+): string {
+  const hours = medicine.times
+    .flatMap((time) => minutesOf(time ?? "") ?? [])
+    // The stored positions stay as they are: this order is for reading.
+    .sort((a, b) => a - b)
+    .map((at) => formatHour(at, format));
+  const { endsOn, totalDoses, given } = medicine;
+  const over = isCourseOver(medicine, today);
+  let until = "sin fecha de fin";
+  if (totalDoses !== null) {
+    const unit = totalDoses === 1 ? "toma" : "tomas";
+    until = `${totalDoses} ${unit}, ${over ? "terminada" : `van ${given.length}`}`;
+  } else if (endsOn) {
+    until = `${over ? "terminó el" : "hasta el"} ${formatSpokenDate(endsOn)}`;
+  }
+  return `${hours.join(", ")} · ${until}`;
+}
+
+function formatHour(minutes: number, format: "24h" | "12h"): string {
+  return formatTimeOfDay(new Date(2000, 0, 1, 0, minutes), format);
+}
+
 /** A day's doses by hour, then name, each with the entry that answers it. */
 export function dayDoses(
   medicines: Medicine[],
@@ -199,7 +291,25 @@ export function dayDoses(
   for (const medicine of medicines) {
     if (day < medicine.startsOn) continue;
     if (medicine.endsOn && day > medicine.endsOn) continue;
-    medicine.times.forEach((time, index) => {
+    const { times } = medicine;
+    const from =
+      day === medicine.startsOn ? hourOf(times, medicine.firstSlot) : null;
+    const to =
+      day === medicine.endsOn ? hourOf(times, medicine.lastSlot) : null;
+    // The day's own read is fresher than the course's, after a tap and after
+    // a deletion, so it stands for this day in the count.
+    const last = lastCountedDose({
+      ...medicine,
+      given: [
+        ...medicine.given.filter((one) => one.day !== day),
+        ...given
+          .filter(
+            (row) => row.medicine_id === medicine.id && row.dose_day === day,
+          )
+          .map((row) => ({ day, slot: row.dose_slot as number })),
+      ],
+    });
+    times.forEach((time, index) => {
       const at = time === null ? null : minutesOf(time);
       if (at === null) return;
       const dose: Dose = {
@@ -210,9 +320,16 @@ export function dayDoses(
         day,
         at,
         given: null,
+        medicineNote: medicine.note,
       };
       dose.given = given.find((row) => answers(row, dose)) ?? null;
-      doses.push(dose);
+      const outside =
+        (from !== null && at < from) ||
+        (to !== null && at > to) ||
+        (last !== null &&
+          (day > last.day || (day === last.day && at > last.at)));
+      // A given one stays: hidden, it would be offered again or lost.
+      if (dose.given || !outside) doses.push(dose);
     });
   }
   return doses.sort((a, b) => a.at - b.at || a.name.localeCompare(b.name));
@@ -314,9 +431,22 @@ export function doseState(
     : null;
 }
 
+/** An entry that answers a course carries both, or neither. */
+function givenDoses(
+  rows: { dose_day: string | null; dose_slot: number | null }[],
+): Medicine["given"] {
+  return rows.flatMap(({ dose_day: day, dose_slot: slot }) =>
+    day && slot ? [{ day, slot }] : [],
+  );
+}
+
 type MedicineRow = Database["public"]["Tables"]["pet_illness_medicines"]["Row"];
 
-function toMedicine(row: MedicineRow): Medicine {
+function toMedicine(
+  row: MedicineRow & {
+    pet_events: { dose_day: string | null; dose_slot: number | null }[];
+  },
+): Medicine {
   return {
     id: row.id,
     illnessId: row.illness_id,
@@ -326,6 +456,11 @@ function toMedicine(row: MedicineRow): Medicine {
     times: row.times.map((time) => time?.slice(0, 5) ?? null),
     startsOn: row.starts_on,
     endsOn: row.ends_on,
+    note: row.note,
+    totalDoses: row.total_doses,
+    firstSlot: row.first_slot,
+    lastSlot: row.last_slot,
+    given: givenDoses(row.pet_events),
   };
 }
 
@@ -335,7 +470,8 @@ export async function medicinesFor(
 ): Promise<{ medicines: Medicine[]; error: string | null }> {
   const query = supabase
     .from("pet_illness_medicines")
-    .select("*")
+    // A left join: a course with no dose given comes back all the same.
+    .select("*, pet_events(dose_day, dose_slot)")
     .eq("pet_id", petId)
     .order("created_at", { ascending: true });
 
@@ -375,7 +511,7 @@ export async function dosesFor(
 }
 
 /**
- * Writes a new course, or corrects the one `id` names.
+ * Writes a new course, or corrects the `stored` one.
  *
  * As `saveIllness`: the correction filters by `pet_id` too and reads the row
  * back, because RLS refuses an `update` by matching nothing.
@@ -384,13 +520,19 @@ export async function saveMedicine(
   petId: string,
   illnessId: string,
   draft: MedicineDraft,
-  id?: string,
+  stored?: Medicine,
 ): Promise<{ error: string | null }> {
   const firstError = Object.values(validateMedicine(draft))[0];
   if (firstError) return { error: firstError };
 
   // Not null: `validateMedicine` has just asked for it.
   const startsOn = draft.startsOn as string;
+  const byDoses = draft.span === "doses";
+  const endsOn = byDoses ? null : courseEnd(startsOn, draft.count);
+  const earliest = Math.min(
+    ...draft.times.flatMap((time) => minutesOf(time ?? "") ?? []),
+  );
+  const first = hourOf(draft.times, draft.firstSlot);
   const payload = {
     illness_id: illnessId,
     pet_id: petId,
@@ -399,13 +541,19 @@ export async function saveMedicine(
     // In place, gaps included: the position is the dose's identity.
     times: draft.times.map((time) => (time === null ? null : normalised(time))),
     starts_on: startsOn,
-    ends_on: courseEnd(startsOn, draft.days),
+    ends_on: endsOn,
+    total_doses: byDoses ? countUpTo(draft.count, MAX_TOTAL_DOSES) : null,
+    note: draft.note.trim() || null,
+    // The earliest leaves nothing out: the whole day, which is null.
+    first_slot: first === null || first === earliest ? null : draft.firstSlot,
+    // It belongs to the last day it was chosen on.
+    last_slot: stored && endsOn === stored.endsOn ? stored.lastSlot : null,
   };
   const table = supabase.from("pet_illness_medicines");
-  const query = id
+  const query = stored
     ? table
         .update({ ...payload, updated_at: new Date().toISOString() })
-        .eq("id", id)
+        .eq("id", stored.id)
         .eq("pet_id", petId)
         .select("*")
     : table.insert(payload).select("*");
@@ -421,37 +569,106 @@ export async function saveMedicine(
   }
 }
 
+export type CourseEnding =
+  | { kind: "last-dose"; day: string; slot: number; at: number }
+  | { kind: "yesterday" }
+  | { kind: "delete" };
+
 /**
- * Ends a course from today: yesterday is its last day. One that had no day
- * before today is deleted; the doses given stay in the diary either way.
+ * What ending a course leaves it as: its last dose given is its last one. With
+ * none, yesterday is its last day, and one with no day before today goes.
+ */
+export function courseEnding(medicine: Medicine, today: Date): CourseEnding {
+  // Not one from before the course, nor at an hour since taken away: neither
+  // can be its last.
+  const last = inOrder(medicine)
+    .filter((one) => one.day >= medicine.startsOn && one.at >= 0)
+    .at(-1);
+  if (last) return { kind: "last-dose", ...last };
+  return medicine.startsOn < dateKey(today)
+    ? { kind: "yesterday" }
+    : { kind: "delete" };
+}
+
+/** What the question says before ending, from the same answer. */
+export function endingWords(
+  medicine: Medicine,
+  today: Date,
+  format: "24h" | "12h",
+): string {
+  const ending = courseEnding(medicine, today);
+  if (ending.kind === "last-dose") {
+    const hour = formatHour(ending.at, format);
+    // «p.m.» brings its own full stop.
+    const stop = hour.endsWith(".") ? "" : ".";
+    return `La última toma será la del ${formatSpokenDate(ending.day)} a las ${hour}${stop} Si le diste alguna después, márcala antes en el diario.`;
+  }
+  const what =
+    ending.kind === "yesterday"
+      ? "Su último día habrá sido ayer."
+      : "No llega a tener ningún día anterior, así que se borra.";
+  return `${what} Las tomas dadas se quedan en el diario.`;
+}
+
+/**
+ * Ends a course: see `courseEnding`. The doses given stay in the diary
+ * whichever way it goes.
+ *
+ * **The doses are read again first**, since another phone may have given one,
+ * and a read that fails writes nothing: it is not «none given».
  *
  * Read back like a correction, and one already over is left as it is, since
- * writing yesterday would lengthen it.
+ * writing an end could lengthen it.
  */
 export async function endMedicine(
   medicine: Medicine,
   petId: string,
   today: Date,
-): Promise<{ error: string | null }> {
-  const yesterday = dateKey(addDays(today, -1));
-  if (medicine.endsOn && medicine.endsOn <= yesterday) return { error: null };
-
-  const table = supabase.from("pet_illness_medicines");
-  const change =
-    medicine.startsOn < dateKey(today)
-      ? table.update({
-          ends_on: yesterday,
-          updated_at: new Date().toISOString(),
-        })
-      : table.delete();
-  const query = change.eq("id", medicine.id).eq("pet_id", petId).select("id");
+): Promise<{ error: string | null; deleted?: boolean }> {
+  if (isCourseOver(medicine, dateKey(today))) return { error: null };
 
   try {
-    const { data, error } = await withTimeout(query, "endMedicine");
+    const read = await withTimeout(
+      supabase
+        .from("pet_events")
+        .select("dose_day, dose_slot")
+        .eq("medicine_id", medicine.id)
+        .eq("pet_id", petId)
+        // Newest first, so that a cut answer still holds the last one.
+        .order("dose_day", { ascending: false }),
+      "dosesFor",
+    );
+    if (read.error) {
+      return { error: describeFailure(read.error, "dosesFor") };
+    }
+    const ending = courseEnding(
+      { ...medicine, given: givenDoses(read.data ?? []) },
+      today,
+    );
+
+    const table = supabase.from("pet_illness_medicines");
+    const change =
+      ending.kind === "delete"
+        ? table.delete()
+        : table.update({
+            ends_on:
+              ending.kind === "last-dose"
+                ? ending.day
+                : dateKey(addDays(today, -1)),
+            last_slot: ending.kind === "last-dose" ? ending.slot : null,
+            total_doses: null,
+            updated_at: new Date().toISOString(),
+          });
+    const { data, error } = await withTimeout(
+      change.eq("id", medicine.id).eq("pet_id", petId).select("id"),
+      "endMedicine",
+    );
     if (error) return { error: describeFailure(error, "endMedicine") };
     if (!data?.[0]) return { error: MEDICINE_GONE };
     forgetReads();
-    return { error: null };
+    return ending.kind === "delete"
+      ? { error: null, deleted: true }
+      : { error: null };
   } catch (cause) {
     return { error: describeFailure(cause, "endMedicine") };
   }

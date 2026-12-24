@@ -81,6 +81,11 @@ const medicine = (
   times: ["10:00"],
   startsOn: "2026-03-10",
   endsOn: null,
+  note: null,
+  totalDoses: null,
+  firstSlot: null,
+  lastSlot: null,
+  given: [],
 });
 
 const mark = (
@@ -366,6 +371,17 @@ describe("searchDiary", () => {
     );
     // The amount is not a name.
     expect(searchDiary(parts, q("sobre"))).toEqual([]);
+  });
+
+  it("does not search a medicine's note", () => {
+    const illnesses = [illness("a", "2026-03-10")];
+    const medicines = [
+      { ...medicine("a", "Flora"), note: "Separada del desparasitante" },
+    ];
+
+    expect(
+      searchDiary(read({ illnesses, medicines }), q("desparasitante")),
+    ).toEqual([]);
   });
 
   it("the illness chip lists them all, and only them", () => {

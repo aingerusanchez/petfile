@@ -6,6 +6,7 @@ import {
   saveMedicine,
   type Dose,
   type Medicine,
+  type MedicineDraft,
 } from "../doses";
 import { MARK_MEAL_REFUSED, MEDICINE_GONE } from "../failures";
 import { forgetReads } from "../searchCache";
@@ -37,6 +38,11 @@ const medicine: Medicine = {
   times: ["10:00"],
   startsOn: "2026-12-21",
   endsOn: null,
+  note: null,
+  totalDoses: null,
+  firstSlot: null,
+  lastSlot: null,
+  given: [],
 };
 const dose: Dose = {
   medicineId: "med-1",
@@ -46,6 +52,7 @@ const dose: Dose = {
   day: "2026-12-21",
   at: 1320,
   given: null,
+  medicineNote: null,
 };
 const at = new Date(2026, 11, 21, 22, 5);
 
@@ -170,15 +177,28 @@ describe("giveDose", () => {
 });
 
 describe("endMedicine", () => {
-  it("closes a course that had begun yesterday", async () => {
-    const chain = query({ data: [{ id: "med-1" }], error: null });
+  /** The doses given, read again before anything is written. */
+  const doses = (...rows: { dose_day: string; dose_slot: number }[]) =>
+    query({ data: rows, error: null });
+  const done = () => query({ data: [{ id: "med-1" }], error: null });
+  const counted: Medicine = { ...medicine, totalDoses: 8 };
 
-    expect(await endMedicine(medicine, "pet-1", today)).toEqual({
+  it("closes a course that had begun yesterday, with nothing given", async () => {
+    const read = doses();
+    const chain = done();
+
+    expect(await endMedicine(counted, "pet-1", today)).toEqual({
       error: null,
     });
-    expect(mockFrom).toHaveBeenCalledWith("pet_illness_medicines");
+    expect(read.eq.mock.calls).toEqual([
+      ["medicine_id", "med-1"],
+      ["pet_id", "pet-1"],
+    ]);
+    expect(mockFrom).toHaveBeenLastCalledWith("pet_illness_medicines");
     expect(chain.update).toHaveBeenCalledWith({
       ends_on: "2026-12-21",
+      last_slot: null,
+      total_doses: null,
       updated_at: expect.any(String),
     });
     expect(chain.eq.mock.calls).toEqual([
@@ -188,12 +208,32 @@ describe("endMedicine", () => {
     expect(mockForget).toHaveBeenCalledTimes(1);
   });
 
-  it.each(["2026-12-22", "2026-12-23"])(
-    "deletes a course that begins on %s",
-    async (startsOn) => {
-      const chain = query({ data: [{ id: "med-1" }], error: null });
+  // Another phone's: what is held says none.
+  it("ends at the last dose the server holds, today's included", async () => {
+    doses(
+      { dose_day: "2026-12-22", dose_slot: 1 },
+      { dose_day: "2026-12-21", dose_slot: 1 },
+    );
+    const chain = done();
 
-      await endMedicine({ ...medicine, startsOn }, "pet-1", today);
+    await endMedicine(counted, "pet-1", today);
+    expect(chain.update).toHaveBeenCalledWith({
+      ends_on: "2026-12-22",
+      last_slot: 1,
+      total_doses: null,
+      updated_at: expect.any(String),
+    });
+  });
+
+  it.each(["2026-12-22", "2026-12-23"])(
+    "deletes a course with no dose that begins on %s",
+    async (startsOn) => {
+      doses();
+      const chain = done();
+
+      expect(
+        await endMedicine({ ...medicine, startsOn }, "pet-1", today),
+      ).toEqual({ error: null, deleted: true });
       expect(chain.delete).toHaveBeenCalled();
       expect(chain.update).not.toHaveBeenCalled();
       expect(mockForget).toHaveBeenCalledTimes(1);
@@ -201,18 +241,33 @@ describe("endMedicine", () => {
   );
 
   // Writing yesterday would give it back the days it never had.
-  it("does not lengthen a course that had already ended", async () => {
-    expect(
-      await endMedicine(
-        { ...medicine, startsOn: "2026-12-01", endsOn: "2026-12-05" },
-        "pet-1",
-        today,
-      ),
-    ).toEqual({ error: null });
+  it.each([
+    ["ended", { startsOn: "2026-12-01", endsOn: "2026-12-05" }],
+    ["ended today at a dose", { endsOn: "2026-12-22", lastSlot: 1 }],
+    ["counted out", { totalDoses: 1, given: [{ day: "2026-12-21", slot: 1 }] }],
+  ])("writes nothing to one already %s", async (_how, over) => {
+    expect(await endMedicine({ ...medicine, ...over }, "pet-1", today)).toEqual(
+      { error: null },
+    );
     expect(mockFrom).not.toHaveBeenCalled();
   });
 
+  it.each([
+    ["answers an error", { data: null, error: { message: "boom" } }],
+    ["never lands", new Error("Network request failed")],
+  ])("writes nothing when the read of the doses %s", async (_how, answer) => {
+    quiet();
+    query(answer);
+
+    expect((await endMedicine(medicine, "pet-1", today)).error).toEqual(
+      expect.any(String),
+    );
+    expect(mockFrom).toHaveBeenCalledTimes(1);
+    expect(mockForget).not.toHaveBeenCalled();
+  });
+
   it("is not done when it touched no row", async () => {
+    doses();
     query({ data: [], error: null });
 
     expect(await endMedicine(medicine, "pet-1", today)).toEqual({
@@ -223,25 +278,38 @@ describe("endMedicine", () => {
 });
 
 describe("saveMedicine", () => {
-  const draft = {
+  const draft: MedicineDraft = {
     name: " Flora ",
     amount: "  ",
-    times: [null, "900"],
+    times: [null, "900", "2100"],
     startsOn: "2026-12-21",
-    days: "7",
+    span: "days",
+    count: "7",
+    note: "  ",
+    firstSlot: null,
   };
   const payload = {
     illness_id: "i1",
     pet_id: "pet-1",
     name: "Flora",
     amount: null,
-    times: [null, "09:00"],
+    times: [null, "09:00", "21:00"],
     starts_on: "2026-12-21",
     ends_on: "2026-12-27",
+    total_doses: null,
+    note: null,
+    first_slot: null,
+    last_slot: null,
+  };
+  const saved = () => query({ data: [{ id: "med-1" }], error: null });
+  const written = async (over: Partial<MedicineDraft>, stored?: Medicine) => {
+    const chain = saved();
+    await saveMedicine("pet-1", "i1", { ...draft, ...over }, stored);
+    return (stored ? chain.update : chain.insert).mock.calls[0][0];
   };
 
   it("inserts, keeping the empty places", async () => {
-    const chain = query({ data: [{ id: "med-1" }], error: null });
+    const chain = saved();
 
     expect(await saveMedicine("pet-1", "i1", draft)).toEqual({ error: null });
     expect(chain.insert).toHaveBeenCalledWith(payload);
@@ -249,9 +317,9 @@ describe("saveMedicine", () => {
   });
 
   it("corrects by id and by pet", async () => {
-    const chain = query({ data: [{ id: "med-1" }], error: null });
+    const chain = saved();
 
-    expect(await saveMedicine("pet-1", "i1", draft, "med-1")).toEqual({
+    expect(await saveMedicine("pet-1", "i1", draft, medicine)).toEqual({
       error: null,
     });
     expect(chain.update).toHaveBeenCalledWith({
@@ -264,10 +332,56 @@ describe("saveMedicine", () => {
     ]);
   });
 
+  it("writes one end or the other, never both", async () => {
+    expect(await written({ span: "doses", count: "8" })).toMatchObject({
+      ends_on: null,
+      total_doses: 8,
+    });
+    for (const span of ["days", "doses"] as const) {
+      expect(await written({ span, count: "" })).toMatchObject({
+        ends_on: null,
+        total_doses: null,
+      });
+    }
+  });
+
+  it("trims the note", async () => {
+    expect((await written({ note: "  Con la comida " })).note).toBe(
+      "Con la comida",
+    );
+  });
+
+  it("names a first dose only when it leaves some of the day out", async () => {
+    expect((await written({ firstSlot: 3 })).first_slot).toBe(3);
+    // The earliest hour, a gap, and nothing: the whole day.
+    expect((await written({ firstSlot: 2 })).first_slot).toBeNull();
+    expect((await written({ firstSlot: 1 })).first_slot).toBeNull();
+    expect((await written({ firstSlot: null })).first_slot).toBeNull();
+    // The earliest by hour, whatever its position.
+    const turned = { times: ["2100", "900"], firstSlot: 1 };
+    expect((await written(turned)).first_slot).toBe(1);
+  });
+
+  it("keeps the last dose only while the last day does not move", async () => {
+    const ended = { ...medicine, endsOn: "2026-12-27", lastSlot: 2 };
+    expect((await written({ name: "Panicur" }, ended)).last_slot).toBe(2);
+    for (const moved of [
+      { count: "8" },
+      { startsOn: "2026-12-22" },
+      { count: "" },
+      { span: "doses" as const, count: "8" },
+    ]) {
+      expect((await written(moved, ended)).last_slot).toBeNull();
+    }
+    expect(
+      (await written({}, { ...ended, lastSlot: null })).last_slot,
+    ).toBeNull();
+  });
+
   it("a correction that touches no row is not a save", async () => {
     query({ data: [], error: null });
 
-    expect(await saveMedicine("pet-1", "i1", draft, "med-1")).toEqual({
+    expect(await saveMedicine("pet-1", "i1", draft, medicine)).toEqual({
       error: MEDICINE_GONE,
     });
     expect(mockForget).not.toHaveBeenCalled();
@@ -293,15 +407,48 @@ describe("the reads", () => {
           times: [null, "10:00:00"],
           starts_on: "2026-12-21",
           ends_on: null,
+          note: null,
+          total_doses: null,
+          first_slot: null,
+          last_slot: null,
+          pet_events: [],
+        },
+        {
+          id: "med-2",
+          illness_id: "i1",
+          name: "Flora",
+          amount: null,
+          times: ["10:00:00"],
+          starts_on: "2026-12-21",
+          ends_on: null,
+          note: "Con la comida",
+          total_doses: 8,
+          first_slot: 1,
+          last_slot: null,
+          pet_events: [{ dose_day: "2026-12-21", dose_slot: 1 }],
         },
       ],
       error: null,
     });
 
     expect(await medicinesFor("pet-1")).toEqual({
-      medicines: [{ ...medicine, amount: null, times: [null, "10:00"] }],
+      medicines: [
+        { ...medicine, amount: null, times: [null, "10:00"] },
+        {
+          ...medicine,
+          id: "med-2",
+          amount: null,
+          note: "Con la comida",
+          totalDoses: 8,
+          firstSlot: 1,
+          given: [{ day: "2026-12-21", slot: 1 }],
+        },
+      ],
       error: null,
     });
+    expect(chain.select).toHaveBeenCalledWith(
+      "*, pet_events(dose_day, dose_slot)",
+    );
     expect(chain.eq).toHaveBeenCalledWith("pet_id", "pet-1");
   });
 

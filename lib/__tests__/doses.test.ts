@@ -2,12 +2,17 @@ import type { PetEventRow } from "../events";
 import {
   addTime,
   courseEnd,
+  courseEnding,
+  courseLine,
   dayDoses,
   doseInstant,
   doseLabel,
   doseState,
   doseTap,
   draftFromMedicine,
+  endingWords,
+  isCourseOver,
+  lastCountedDose,
   removeTime,
   settleDoses,
   validateMedicine,
@@ -24,6 +29,11 @@ const flora: Medicine = {
   times: ["10:00", "22:00"],
   startsOn: "2026-12-21",
   endsOn: "2026-12-27",
+  note: null,
+  totalDoses: null,
+  firstSlot: null,
+  lastSlot: null,
+  given: [],
 };
 const day = "2026-12-21";
 
@@ -53,6 +63,7 @@ const dose: Dose = {
   day,
   at: 23 * 60 + 30,
   given: null,
+  medicineNote: null,
 };
 const past = new Date(2026, 11, 22, 9, 0);
 
@@ -61,7 +72,10 @@ const draft: MedicineDraft = {
   amount: "",
   times: ["10:00"],
   startsOn: day,
-  days: "",
+  span: "days",
+  count: "",
+  note: "",
+  firstSlot: null,
 };
 
 describe("the course", () => {
@@ -87,30 +101,51 @@ describe("the course", () => {
     expect(courseEnd("2026-12-21", "")).toBeNull();
   });
 
-  it("starts a new one today, with one hour to write", () => {
-    expect(draftFromMedicine(null, new Date(2026, 11, 21))).toEqual({
+  it("starts a new one on the illness's day, with one hour to write", () => {
+    expect(draftFromMedicine(null, "2026-09-29")).toEqual({
       name: "",
       amount: "",
       times: [""],
-      startsOn: day,
-      days: "",
+      startsOn: "2026-09-29",
+      span: "days",
+      count: "",
+      note: "",
+      firstSlot: null,
     });
   });
 
   it("reads a saved one back into the form, gaps and all", () => {
     expect(
       draftFromMedicine(
-        { ...flora, amount: null, times: [null, "22:00"] },
-        past,
+        {
+          ...flora,
+          amount: null,
+          times: [null, "22:00"],
+          note: "Con la comida",
+          firstSlot: 2,
+        },
+        "2026-01-01",
       ),
     ).toEqual({
       name: "Flora",
       amount: "",
       times: [null, "22:00"],
       startsOn: day,
-      days: "7",
+      span: "days",
+      count: "7",
+      note: "Con la comida",
+      firstSlot: 2,
     });
-    expect(draftFromMedicine({ ...flora, endsOn: null }, past).days).toBe("");
+    expect(draftFromMedicine({ ...flora, endsOn: null }, day).count).toBe("");
+    expect(
+      draftFromMedicine({ ...flora, endsOn: null, totalDoses: 8 }, day),
+    ).toMatchObject({ span: "doses", count: "8" });
+    // A first hour taken away since is nothing chosen: the form must not
+    // hand it to whichever hour takes the place next.
+    expect(
+      draftFromMedicine({ ...flora, times: [null, "22:00"], firstSlot: 1 }, day)
+        .firstSlot,
+    ).toBeNull();
   });
 
   it("says what is wrong, field by field", () => {
@@ -121,19 +156,32 @@ describe("the course", () => {
         amount: "",
         times: ["25:00", null, "9:00", "0900"],
         startsOn: null,
-        days: "366",
+        span: "days",
+        count: "366",
+        note: "",
+        firstSlot: null,
       }),
     ).toEqual({
       name: "¿Qué medicación es?",
       "time-0": "Escríbela como 09:15",
       "time-3": "Ya hay otra toma a esa hora",
       startsOn: "¿Desde qué día?",
-      days: "De 1 a 365 días",
+      count: "De 1 a 365 días",
     });
-    for (const days of ["0", "1,5", "siete"]) {
-      expect(validateMedicine({ ...draft, days }).days).toBe("De 1 a 365 días");
+    for (const count of ["0", "1,5", "siete"]) {
+      expect(validateMedicine({ ...draft, count }).count).toBe(
+        "De 1 a 365 días",
+      );
     }
-    expect(validateMedicine({ ...draft, days: "365" })).toEqual({});
+    expect(validateMedicine({ ...draft, count: "365" })).toEqual({});
+    const doses = { ...draft, span: "doses" as const };
+    for (const count of ["0", "1000", "ocho"]) {
+      expect(validateMedicine({ ...doses, count }).count).toBe(
+        "De 1 a 999 tomas",
+      );
+    }
+    expect(validateMedicine({ ...doses, count: "999" })).toEqual({});
+    expect(validateMedicine({ ...doses, count: " " })).toEqual({});
     // The table asks for at least one hour.
     expect(validateMedicine({ ...draft, times: [null] })["time-0"]).toBe(
       "Escríbela como 09:15",
@@ -302,5 +350,243 @@ describe("doseState", () => {
     expect(
       doseState(at(new Date(2026, 11, 21, 23, 40)), today(0), "24h"),
     ).toBeNull();
+  });
+});
+
+/** Two pills: a quarter every eight hours, from the afternoon dose. */
+const quarter: Medicine = {
+  ...flora,
+  times: ["00:00", "08:00", "16:00"],
+  startsOn: "2026-12-21",
+  endsOn: null,
+  totalDoses: 8,
+  firstSlot: 3,
+};
+/** Seven of the eight, the 00:00 of the 23rd forgotten. */
+const seven = [
+  { day: "2026-12-21", slot: 3 },
+  { day: "2026-12-22", slot: 1 },
+  { day: "2026-12-22", slot: 2 },
+  { day: "2026-12-22", slot: 3 },
+  { day: "2026-12-23", slot: 2 },
+  { day: "2026-12-23", slot: 3 },
+  { day: "2026-12-24", slot: 1 },
+];
+const slotsOn = (medicine: Medicine, date: string, rows: PetEventRow[] = []) =>
+  dayDoses([medicine], rows, date).map((one) => one.slot);
+/** The day's own read, as `dosesFor` answers it. */
+const marks = (date: string, ...slots: number[]) =>
+  slots.map((slot) =>
+    given(`${date}-${slot}`, past, { dose_day: date, dose_slot: slot }),
+  );
+
+describe("where a course starts and stops", () => {
+  it("leaves out the hours before the first dose, on the first day only", () => {
+    expect(slotsOn(quarter, "2026-12-21")).toEqual([3]);
+    expect(slotsOn(quarter, "2026-12-22")).toEqual([1, 2, 3]);
+    // By the hour each position holds, not by the position.
+    const turned = { ...quarter, times: ["16:00", "08:00"], firstSlot: 1 };
+    expect(slotsOn(turned, "2026-12-21")).toEqual([1]);
+  });
+
+  it("leaves out the hours after the last dose, on the last day only", () => {
+    const ended = {
+      ...flora,
+      times: ["16:00", "08:00"],
+      endsOn: "2026-12-23",
+      lastSlot: 2,
+    };
+    expect(slotsOn(ended, "2026-12-22")).toEqual([2, 1]);
+    expect(slotsOn(ended, "2026-12-23")).toEqual([2]);
+  });
+
+  it.each([
+    ["names a gap", [null, "10:00", "22:00"], 1],
+    ["is out of the hours", ["10:00", "22:00"], 4],
+  ])("hides nothing when the slot %s", (_how, times, slot) => {
+    const odd = {
+      ...flora,
+      times,
+      endsOn: day,
+      firstSlot: slot,
+      lastSlot: slot,
+    };
+    expect(dayDoses([odd], [], day)).toHaveLength(2);
+  });
+
+  it("never hides a given dose", () => {
+    expect(slotsOn(quarter, "2026-12-21", marks("2026-12-21", 1))).toEqual([
+      1, 3,
+    ]);
+    const full = { ...quarter, totalDoses: 1, given: [seven[0]] };
+    expect(slotsOn(full, "2026-12-22", marks("2026-12-22", 2))).toEqual([2]);
+  });
+
+  it("asks until the eighth has been given, a missed one moving the end", () => {
+    const running = { ...quarter, given: seven };
+    expect(lastCountedDose(running)).toBeNull();
+    expect(slotsOn(running, "2026-12-24", marks("2026-12-24", 1))).toEqual([
+      1, 2, 3,
+    ]);
+    // The eighth, marked on the page: the day's read says so first.
+    expect(slotsOn(running, "2026-12-24", marks("2026-12-24", 1, 2))).toEqual([
+      1, 2,
+    ]);
+
+    const done = {
+      ...quarter,
+      given: [...seven, { day: "2026-12-24", slot: 2 }],
+    };
+    expect(lastCountedDose(done)).toMatchObject({
+      day: "2026-12-24",
+      at: 8 * 60,
+    });
+    expect(slotsOn(done, "2026-12-24", marks("2026-12-24", 1, 2))).toEqual([
+      1, 2,
+    ]);
+    expect(slotsOn(done, "2026-12-25")).toEqual([]);
+    // The one forgotten before the eighth is still asked for.
+    expect(slotsOn(done, "2026-12-23", marks("2026-12-23", 2, 3))).toEqual([
+      1, 2, 3,
+    ]);
+  });
+
+  it("asks again when one of the eight is deleted", () => {
+    const done = {
+      ...quarter,
+      given: [...seven, { day: "2026-12-24", slot: 2 }],
+    };
+    // The courses read is behind: the day's own says the 08:00 is gone.
+    expect(slotsOn(done, "2026-12-24", marks("2026-12-24", 1))).toEqual([
+      1, 2, 3,
+    ]);
+  });
+
+  it("counts a dose given at an hour since taken away", () => {
+    const gone = {
+      ...flora,
+      times: [null, "10:00", "22:00"],
+      endsOn: null,
+      totalDoses: 1,
+      given: [{ day, slot: 1 }],
+    };
+    expect(slotsOn(gone, day, marks(day, 1))).toEqual([]);
+    expect(slotsOn(gone, "2026-12-22")).toEqual([]);
+  });
+
+  it("treats a course with none of the four as before", () => {
+    const old = { ...flora, endsOn: null, given: seven };
+    expect(slotsOn(old, day)).toEqual([1, 2]);
+    expect(slotsOn(old, "2027-03-01")).toEqual([1, 2]);
+    expect(isCourseOver(old, "2027-03-01")).toBe(false);
+    expect(isCourseOver(flora, "2026-12-27")).toBe(false);
+    expect(isCourseOver(flora, "2026-12-28")).toBe(true);
+  });
+
+  it("carries the course's note on each dose", () => {
+    expect(
+      dayDoses([{ ...flora, note: "Con la comida" }], [], day)[0].medicineNote,
+    ).toBe("Con la comida");
+  });
+
+  it("is over today once its last dose is named, or its count reached", () => {
+    const today = "2026-12-24";
+    expect(isCourseOver({ ...flora, endsOn: today }, today)).toBe(false);
+    expect(isCourseOver({ ...flora, endsOn: today, lastSlot: 1 }, today)).toBe(
+      true,
+    );
+    expect(
+      isCourseOver({ ...flora, endsOn: "2026-12-25", lastSlot: 1 }, today),
+    ).toBe(false);
+    expect(isCourseOver({ ...quarter, given: seven }, today)).toBe(false);
+    expect(
+      isCourseOver(
+        { ...quarter, given: [...seven, { day: today, slot: 2 }] },
+        today,
+      ),
+    ).toBe(true);
+  });
+});
+
+describe("ending a course", () => {
+  const today = new Date(2026, 11, 24);
+  const open = { ...quarter, totalDoses: null };
+
+  it("ends at the last dose given, by day and then hour", () => {
+    const medicine = {
+      ...open,
+      // Out of order, and the later hour written first.
+      given: [
+        { day: "2026-12-22", slot: 3 },
+        { day: "2026-12-22", slot: 1 },
+        { day: "2026-12-21", slot: 3 },
+      ],
+    };
+    expect(courseEnding(medicine, today)).toEqual({
+      kind: "last-dose",
+      day: "2026-12-22",
+      slot: 3,
+      at: 16 * 60,
+    });
+    expect(endingWords(medicine, today, "24h")).toBe(
+      "La última toma será la del 22 de diciembre a las 16:00. Si le diste alguna después, márcala antes en el diario.",
+    );
+    expect(endingWords(medicine, today, "12h")).toBe(
+      "La última toma será la del 22 de diciembre a las 4:00 p.m. Si le diste alguna después, márcala antes en el diario.",
+    );
+  });
+
+  it("falls back to yesterday, or to deleting, with nothing that counts", () => {
+    // Before the course began, and at an hour since taken away.
+    const medicine = {
+      ...open,
+      times: [null, "08:00"],
+      given: [
+        { day: "2026-12-20", slot: 2 },
+        { day: "2026-12-22", slot: 1 },
+      ],
+    };
+    expect(courseEnding(medicine, today)).toEqual({ kind: "yesterday" });
+    expect(endingWords(medicine, today, "24h")).toBe(
+      "Su último día habrá sido ayer. Las tomas dadas se quedan en el diario.",
+    );
+    const fresh = { ...open, startsOn: "2026-12-24" };
+    expect(courseEnding(fresh, today)).toEqual({ kind: "delete" });
+    expect(endingWords(fresh, today, "24h")).toBe(
+      "No llega a tener ningún día anterior, así que se borra. Las tomas dadas se quedan en el diario.",
+    );
+  });
+});
+
+describe("courseLine", () => {
+  const today = "2026-12-24";
+
+  it("says the hours in the order of the day, and the end", () => {
+    const line = (over: Partial<Medicine>) =>
+      courseLine(
+        { ...flora, times: ["22:00", null, "10:00"], ...over },
+        today,
+        "24h",
+      );
+    expect(line({ endsOn: null })).toBe("10:00, 22:00 · sin fecha de fin");
+    expect(line({})).toBe("10:00, 22:00 · hasta el 27 de diciembre");
+    expect(line({ endsOn: "2026-12-23" })).toBe(
+      "10:00, 22:00 · terminó el 23 de diciembre",
+    );
+    expect(line({ endsOn: today, lastSlot: 1 })).toBe(
+      "10:00, 22:00 · terminó el 24 de diciembre",
+    );
+  });
+
+  it("counts a counted one", () => {
+    const line = (totalDoses: number, taken: number) =>
+      courseLine(
+        { ...quarter, totalDoses, given: seven.slice(0, taken) },
+        today,
+        "24h",
+      );
+    expect(line(8, 3)).toBe("00:00, 08:00, 16:00 · 8 tomas, van 3");
+    expect(line(7, 7)).toBe("00:00, 08:00, 16:00 · 7 tomas, terminada");
+    expect(line(1, 0)).toBe("00:00, 08:00, 16:00 · 1 toma, van 0");
   });
 });

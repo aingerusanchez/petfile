@@ -193,6 +193,7 @@ describe("mergeLog", () => {
       day: "2026-12-21",
       at: 600,
       given: null,
+      medicineNote: null,
     };
     const types = (events: PetEventRow[]) =>
       mergeLog(events, tomas, [dose]).map((r) => r.type);
