@@ -31,7 +31,6 @@ import { dateKey } from "../../lib/treatments";
 import { Button } from "./Button";
 import { ConfirmDialog } from "./ConfirmDialog";
 import { DateField } from "./DateField";
-
 import { FieldLabel } from "./FieldLabel";
 import { FormActions } from "./FormActions";
 import { Markdown } from "./Markdown";
