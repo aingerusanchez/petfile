@@ -299,6 +299,25 @@ export function formatDayDate(day: Date): string {
   return `${day.getDate()} de ${MONTHS_ES[day.getMonth()].toLowerCase()}`;
 }
 
+/**
+ * "4 de septiembre", and "4 de septiembre de 2025" when it is another year.
+ *
+ * The words rather than `DD/MM/AAAA`, which is the form the app *collects*
+ * dates in because a number pad is what a keyboard offers. Read back, a
+ * vaccine given "el 12 de junio" is a memory and "12/06/2026" is a receipt —
+ * and the year is the half that matters here, so it appears exactly when it
+ * is not the obvious one.
+ */
+export function formatSpokenDate(iso: string): string {
+  const parts = parseISO(iso);
+  if (!parts) return iso;
+  // Lowercase, the way Spanish writes a month inside a sentence.
+  const month = MONTHS_ES[parts.month - 1].toLowerCase();
+  const year =
+    parts.year === new Date().getFullYear() ? "" : ` de ${parts.year}`;
+  return `${parts.day} de ${month}${year}`;
+}
+
 /** The year range offered by the picker: this year back through `span` years. */
 export function yearChoices(today: Date = new Date(), span = 30): number[] {
   const current = today.getFullYear();

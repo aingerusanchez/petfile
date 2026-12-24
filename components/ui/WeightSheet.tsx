@@ -1,10 +1,13 @@
+import { Trash2 } from "lucide-react-native";
 import { useState } from "react";
 import { View } from "react-native";
 
+import { formatSpokenDate } from "../../lib/dates";
 import { NOTE_LIMIT } from "../../lib/limit";
 import { fromDateKey } from "../../lib/treatments";
 import {
   deleteWeight,
+  formatWeight,
   measuredKey,
   parseWeight,
   saveWeight,
@@ -12,6 +15,7 @@ import {
   type PetWeightRow,
 } from "../../lib/weights";
 import { Button } from "./Button";
+import { ConfirmDialog } from "./ConfirmDialog";
 import { DateField } from "./DateField";
 import { MarkdownHelp } from "./MarkdownHelp";
 import { Sheet } from "./Sheet";
@@ -50,6 +54,7 @@ export function WeightSheet({
   );
   const [note, setNote] = useState(existing?.note ?? "");
   const [error, setError] = useState<string | null>(null);
+  const [confirmingDelete, setConfirmingDelete] = useState(false);
 
   const grams = parseWeight(value);
   // Nothing to save until there is a weight — and on an existing one, until it
@@ -145,6 +150,21 @@ export function WeightSheet({
         corner={<MarkdownHelp testID="weight-note-help" />}
       />
 
+      {existing ? (
+        // Above the footer and to the left, away from Guardar.
+        <View className="mb-[16px] flex-row flex-wrap items-center gap-5">
+          <Button
+            testID="weight-delete"
+            variant="link"
+            tone="danger"
+            icon={Trash2}
+            label="Borrar"
+            accessibilityLabel="Borrar este peso"
+            onPress={() => setConfirmingDelete(true)}
+          />
+        </View>
+      ) : null}
+
       <View className="flex-row gap-3">
         <View className="flex-1">
           <Button label="Cancelar" variant="secondary" onPress={onClose} />
@@ -162,24 +182,22 @@ export function WeightSheet({
         </View>
       </View>
 
-      {existing ? (
-        <View className="mt-3 items-center">
-          <Button
-            testID="weight-delete"
-            label="Borrar este peso"
-            variant="link"
-            tone="danger"
-            onPress={async () => {
-              const { error: failure } = await deleteWeight(existing.id);
-              if (failure) {
-                onFailed(failure);
-                return false;
-              }
-              onSaved("Peso borrado");
-              return true;
-            }}
-          />
-        </View>
+      {existing && confirmingDelete ? (
+        <ConfirmDialog
+          testID="weight-delete"
+          tone="danger"
+          title="¿Borrar este peso?"
+          body={`${formatWeight(existing.grams)}, el ${formatSpokenDate(existing.measured_on)}. Desaparece también de la gráfica.`}
+          confirmLabel="Borrar"
+          successLabel="Borrado"
+          onCancel={() => setConfirmingDelete(false)}
+          onConfirm={async () => {
+            const { error: failure } = await deleteWeight(existing.id);
+            if (failure) return failure;
+            onSaved("Peso borrado");
+            return null;
+          }}
+        />
       ) : null}
     </Sheet>
   );

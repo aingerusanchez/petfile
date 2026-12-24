@@ -2,11 +2,12 @@ import { Pressable, View } from "react-native";
 import { MONTHS_ES, MONTHS_ES_SHORT, parseISO } from "../../lib/dates";
 import { formatDuration } from "../../lib/duration";
 import { EVENT_KIND_LABELS, type EventKind } from "../../lib/events";
+import { ILLNESS_LABEL } from "../../lib/illnesses";
 import type { SearchHit } from "../../lib/search";
 import { useSettings } from "../../lib/settings";
 import { fold } from "../../lib/text";
 import { treatmentLabel } from "../../lib/treatments";
-import { EVENT_ICONS } from "./eventIcons";
+import { EVENT_ICONS, ILLNESS_ICON } from "./eventIcons";
 import { Highlighted } from "./Highlighted";
 import { Text } from "./Text";
 import { colors, TOUCH_TARGET } from "./tokens";
@@ -24,7 +25,8 @@ const DATE_COLUMN = 36;
  * stay in one column and a day reads as a block.
  *
  * **A treatment carries its kind's glyph in amber and no time**: it is a
- * date, `administered_on`, and it is read here, never written.
+ * date, `administered_on`, and it is read here, never written. An illness has
+ * no time either, and its glyph is red.
  *
  * **A meal of the plan carries the glyph of any meal.** The diary draws its
  * diet, which the plan knows and the mark did not copy.
@@ -45,11 +47,15 @@ export function SearchRow({
   const { icon: Glyph, tone } =
     hit.kind === "treatment" && treatmentKind
       ? { icon: TREATMENT_ICONS[treatmentKind], tone: colors.warning }
-      : EVENT_ICONS[hit.kind as EventKind];
+      : hit.kind === "illness"
+        ? ILLNESS_ICON
+        : EVENT_ICONS[hit.kind as EventKind];
   const kindWord =
     hit.kind === "treatment" && treatmentKind
       ? treatmentLabel(treatmentKind)
-      : EVENT_KIND_LABELS[hit.kind as EventKind];
+      : hit.kind === "illness"
+        ? ILLNESS_LABEL
+        : EVENT_KIND_LABELS[hit.kind as EventKind];
   const date = parts
     ? `${parts.day} de ${MONTHS_ES[parts.month - 1].toLowerCase()} de ${parts.year}`
     : hit.day;

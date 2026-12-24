@@ -1,3 +1,4 @@
+import { formatSpokenDate } from "../dates";
 import {
   addDays,
   isStandardVaccine,
@@ -20,6 +21,7 @@ import {
   scheduleKey,
   treatmentLabel,
   treatmentsOn,
+  treatmentDeletionWords,
   treatmentsSince,
   validateTreatment,
   type PetTreatmentRow,
@@ -465,4 +467,27 @@ describe("describeTreatment", () => {
       describeTreatment(given("vaccine", "  ", "2026-10-15", null)),
     ).toEqual({ title: "Vacuna", kind: null, next: null });
   });
+});
+
+describe("treatmentDeletionWords", () => {
+  const spoken = formatSpokenDate;
+  const older = given("deworming", "Milbemax", "2026-07-15", "2026-10-15");
+  const latest = given("deworming", "Panacur", "2026-10-15", "2027-01-15");
+
+  it("names the next date it was announcing", () => {
+    expect(treatmentDeletionWords(latest, [older, latest])).toBe(
+      `Panacur, el ${spoken("2026-10-15")}. La próxima, el ${spoken("2027-01-15")}, deja de anunciarse.`,
+    );
+  });
+
+  // A later dose of the schedule already replaced it, or it had none.
+  it.each([older, given("deworming", null, "2026-11-01", null)])(
+    "says nothing of a date nobody announces",
+    (row) => {
+      const words = treatmentDeletionWords(row, [latest, row]);
+      expect(words).not.toContain("próxima");
+      expect(words).toMatch(/Desaparece de su historial\.$/);
+      expect(words).toContain(spoken(row.administered_on));
+    },
+  );
 });

@@ -97,7 +97,7 @@ export function MarkdownHelp({ testID }: { testID?: string }) {
               <X size={20} color={colors.textSecondary} />
             </Pressable>
           </View>
-          <Text className="mb-5 text-sm text-text-tertiary">
+          <Text className="mb-5 text-sm text-balance text-text-tertiary">
             Se escribe a mano y se ve al leerla. Quien no use nada de esto
             recibe su frase tal cual.
           </Text>

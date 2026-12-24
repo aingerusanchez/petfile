@@ -45,6 +45,15 @@ test("opens the calendar from the date and says what each day carried", async ({
 }) => {
   test.skip(!ready, "requires 0006_events_weights_treatments.sql");
 
+  const yesterday = new Date();
+  yesterday.setDate(yesterday.getDate() - 1);
+
+  // Medication is not on the floating button, so it is there before the page.
+  await resetE2EPets();
+  const petId = await seedE2EPet({ exercise_goal_minutes: 60 });
+  await seedE2EEvents(petId, [
+    { kind: "medication", occurredAt: yesterday, what: "Apoquel" },
+  ]);
   await seedSession(page);
   await page.goto("/");
 
@@ -54,13 +63,7 @@ test("opens the calendar from the date and says what each day carried", async ({
   await page.getByTestId("entry-value").fill("Cojea de la pata");
   await page.getByTestId("entry-save").click();
   await expect(page.getByTestId("home-log")).toContainText("Cojea");
-  await add(page, "medication");
-  await page.getByTestId("entry-value").fill("Apoquel");
-  await page.getByTestId("entry-save").click();
   await expect(page.getByTestId("home-log")).toContainText("Apoquel");
-
-  const yesterday = new Date();
-  yesterday.setDate(yesterday.getDate() - 1);
 
   await page.getByTestId("home-day").click();
   await expect(page.getByTestId("home-calendar")).toBeVisible();
@@ -72,7 +75,7 @@ test("opens the calendar from the date and says what each day carried", async ({
   await expect(
     cal
       .getByLabel(
-        `${yesterday.getDate()}, objetivo sin conseguir, con incidencia, con medicación`,
+        `${yesterday.getDate()}, objetivo sin conseguir, con incidencia, con medicación dada`,
       )
       .first(),
   ).toBeVisible();
@@ -80,12 +83,35 @@ test("opens the calendar from the date and says what each day carried", async ({
   // Both are drawn, each in its own corner. One day carries them, so one of
   // each is on screen.
   await expect(page.getByTestId("calendar-mark-incident")).toHaveCount(1);
-  await expect(page.getByTestId("calendar-mark-medication")).toHaveCount(1);
+  await expect(page.getByTestId("calendar-mark-medication-full")).toHaveCount(
+    1,
+  );
 
-  // The legend names all three marks, so none of them is colour alone.
-  for (const name of ["Día cumplido", "Medicación", "Incidencia"]) {
+  // The legend names every mark, so none of them is colour alone.
+  for (const name of [
+    "Día cumplido",
+    "Medicación",
+    "Enfermedad",
+    "Incidencia",
+  ]) {
     await expect(page.getByTestId("home-calendar")).toContainText(name);
   }
+
+  // Two lines by meaning: the day's goal, then health.
+  const size = page.viewportSize()!;
+  await page.setViewportSize({ width: 390, height: 780 });
+  const lineOf = async (name: string) =>
+    (await page
+      .getByTestId("home-calendar")
+      .getByText(name, { exact: true })
+      .boundingBox())!.y;
+  // Health may still wrap on its own here; it never climbs beside the goal.
+  const goals = await lineOf("Día cumplido");
+  expect(await lineOf("Día de campeonato")).toBe(goals);
+  for (const name of ["Medicación", "Enfermedad", "Incidencia"]) {
+    expect(await lineOf(name)).toBeGreaterThan(goals);
+  }
+  await page.setViewportSize(size);
 
   // Choosing a day navigates and closes.
   // Scoped to the calendar: a bare "10," also matches an entry logged at
@@ -519,6 +545,33 @@ test("walks home from any day with one tap", async ({ page }) => {
   await expect(page.getByTestId("home-title")).toHaveText("Hoy");
 });
 
+// The library tints its own arrows from the phone: dark on dark in light mode.
+test("draws both calendars' arrows in the app's colour on a light phone", async ({
+  page,
+}) => {
+  await page.emulateMedia({ colorScheme: "light" });
+  await seedSession(page);
+
+  const arrowsAreDrawn = async () => {
+    for (const id of ["btn-prev", "btn-next"]) {
+      await expect(page.getByTestId(id).locator("svg")).toHaveAttribute(
+        "stroke",
+        colors.textPrimary,
+      );
+    }
+  };
+
+  await page.goto("/");
+  await page.getByTestId("home-day").click();
+  await arrowsAreDrawn();
+
+  await page.goto("/health");
+  await page.getByTestId("health-add").click();
+  await page.getByTestId("health-add-treatment").click();
+  await page.getByTestId("treatment-on-picker").click();
+  await arrowsAreDrawn();
+});
+
 test("names the birthday and marks it on the calendar", async ({ page }) => {
   test.skip(!ready, "requires 0006_events_weights_treatments.sql");
 
@@ -716,12 +769,7 @@ test("keeps every control on the 48dp floor here too", async ({ page }) => {
 
   await floor(["home-prev-day", "home-next-day", "home-day", "home-add"]);
   await page.getByTestId("home-add").click();
-  await floor([
-    "home-add-walk",
-    "home-add-meal",
-    "home-add-medication",
-    "home-add-incident",
-  ]);
+  await floor(["home-add-walk", "home-add-meal", "home-add-incident"]);
 
   await page.getByTestId("home-add-walk").click();
   await floor([

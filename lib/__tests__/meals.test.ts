@@ -50,11 +50,14 @@ const mark = (over: Partial<MealMarkRow> = {}): MealMarkRow => ({
   ...over,
 });
 
-/** An entry at a local hour of 21-12-2026, which is all `mergeLog` reads. */
+/** An ordinary entry, no dose, at a local hour of 21-12-2026. */
 const entry = (id: string, hour: number, minute = 0): PetEventRow =>
   ({
     id,
     occurred_at: new Date(2026, 11, 21, hour, minute).toISOString(),
+    medicine_id: null,
+    dose_slot: null,
+    dose_day: null,
   }) as PetEventRow;
 
 describe("planOn", () => {
@@ -165,7 +168,13 @@ describe("mergeLog", () => {
       tomas,
     );
     expect(
-      rows.map((r) => (r.type === "event" ? r.event.id : r.toma.name)),
+      rows.map((r) =>
+        r.type === "event"
+          ? r.event.id
+          : r.type === "toma"
+            ? r.toma.name
+            : r.dose.name,
+      ),
     ).toEqual(["walk", "Desayuno", "later", "Cena"]);
   });
 
@@ -173,6 +182,30 @@ describe("mergeLog", () => {
     const rows = mergeLog([entry("kong", 10, 0)], tomas);
     expect(rows[0].type).toBe("event");
     expect(rows[1].type).toBe("toma");
+  });
+
+  it("puts a pending dose after the meal of the same minute", () => {
+    const dose = {
+      medicineId: "med-1",
+      slot: 1,
+      name: "Flora",
+      amount: null,
+      day: "2026-12-21",
+      at: 600,
+      given: null,
+      medicineNote: null,
+    };
+    const types = (events: PetEventRow[]) =>
+      mergeLog(events, tomas, [dose]).map((r) => r.type);
+
+    expect(types([])).toEqual(["toma", "dose", "toma"]);
+    // An entry of that minute stays ahead of both.
+    expect(types([entry("kong", 10, 0)])).toEqual([
+      "event",
+      "toma",
+      "dose",
+      "toma",
+    ]);
   });
 
   it("is the entries alone when there are no meals", () => {

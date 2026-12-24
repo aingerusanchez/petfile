@@ -137,14 +137,16 @@ export function SuggestField({
       {/* Confirms the typed value landed on something known. Free text is
           valid, so this is reassurance, never a warning about being off-list. */}
       {recognised && knownHint && !focused ? (
-        <Text className="mt-2 text-xs text-text-tertiary">{knownHint}</Text>
+        <Text className="mt-2 text-xs text-balance text-text-tertiary">
+          {knownHint}
+        </Text>
       ) : null}
 
       {error ? (
         <Text
           testID={testID ? `${testID}-error` : undefined}
           accessibilityLiveRegion="polite"
-          className="mt-2 text-xs text-error"
+          className="mt-2 text-xs text-balance text-error"
         >
           {error}
         </Text>

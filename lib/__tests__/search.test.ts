@@ -1,4 +1,6 @@
 import type { PetEventRow } from "../events";
+import type { Medicine } from "../doses";
+import type { PetIllnessRow } from "../illnesses";
 import type { MealMarkRow } from "../meals";
 import {
   groupByYear,
@@ -23,6 +25,9 @@ const event = (
   duration_minutes: null,
   note: null,
   details: {},
+  medicine_id: null,
+  dose_slot: null,
+  dose_day: null,
   created_at: occurred_at,
   created_by: null,
   updated_at: occurred_at,
@@ -48,6 +53,41 @@ const treatment = (
   ...extra,
 });
 
+const illness = (
+  id: string,
+  started_on: string,
+  extra: Partial<PetIllnessRow> = {},
+): PetIllnessRow => ({
+  id,
+  pet_id: "p",
+  started_on,
+  title: "Otitis",
+  description: null,
+  created_at: started_on,
+  created_by: null,
+  updated_at: started_on,
+  ...extra,
+});
+
+const medicine = (
+  illnessId: string,
+  name: string,
+  amount: string | null = null,
+): Medicine => ({
+  id: `${illnessId}-${name}`,
+  illnessId,
+  name,
+  amount,
+  times: ["10:00"],
+  startsOn: "2026-03-10",
+  endsOn: null,
+  note: null,
+  totalDoses: null,
+  firstSlot: null,
+  lastSlot: null,
+  given: [],
+});
+
 const mark = (
   id: string,
   day: string,
@@ -71,6 +111,8 @@ type Searched = Parameters<typeof searchDiary>[0];
 const read = (parts: Partial<Searched>): Searched => ({
   events: [],
   treatments: [],
+  illnesses: [],
+  medicines: [],
   marks: [],
   names: {},
   ...parts,
@@ -217,6 +259,7 @@ describe("searchDiary", () => {
         read({
           events,
           treatments: [treatment("t", "vaccine", "2026-03-10")],
+          illnesses: [illness("i", "2026-03-10")],
           marks: [mark("m", "2026-03-10")],
         }),
         q(""),
@@ -259,6 +302,121 @@ describe("searchDiary", () => {
       title: "Rabia",
       titleMatches: [{ start: 0, end: 5 }],
     });
+  });
+
+  it("finds an illness by its title and by its description", () => {
+    const illnesses = [
+      illness("a", "2026-03-10", {
+        title: "Diarrea",
+        description: "Son **giardias**",
+      }),
+      illness("b", "2026-03-11"),
+    ];
+
+    expect(searchDiary(read({ illnesses }), q("giardias"))).toEqual([
+      {
+        key: "illness:a",
+        kind: "illness",
+        treatmentKind: null,
+        day: "2026-03-10",
+        at: null,
+        title: "Diarrea",
+        titleMatches: [],
+        reason: { text: "Son giardias", matches: [{ start: 4, end: 12 }] },
+        durationMinutes: null,
+      },
+    ]);
+
+    const [byTitle] = searchDiary(read({ illnesses }), q("otitis"));
+    expect(byTitle).toMatchObject({
+      key: "illness:b",
+      titleMatches: [{ start: 0, end: 6 }],
+      reason: null,
+    });
+    expect(keys(searchDiary(read({ illnesses }), q("enfermedad")))).toEqual([
+      "illness:b",
+      "illness:a",
+    ]);
+  });
+
+  it("finds an illness by a medicine of its course", () => {
+    const illnesses = [
+      illness("a", "2026-03-10", { description: "Son giardias" }),
+      illness("b", "2026-03-11"),
+    ];
+    const medicines = [
+      medicine("a", "Flora", "1 sobre"),
+      medicine("a", "Panicur"),
+    ];
+    const parts = read({ illnesses, medicines });
+
+    // Only the course holds the word, so its line is what explains the row.
+    const hits = searchDiary(parts, q("flora"));
+    expect(keys(hits)).toEqual(["illness:a"]);
+    expect(hits[0].reason).toEqual({
+      text: "Flora · 1 sobre",
+      matches: [{ start: 0, end: 5 }],
+    });
+    // Both that matched are on the line, and words split between the title
+    // and the course still find it.
+    expect(searchDiary(parts, q("flora panicur"))[0].reason?.text).toBe(
+      "Flora · 1 sobre, Panicur",
+    );
+    expect(searchDiary(parts, q("otitis panicur"))[0].reason?.text).toBe(
+      "Panicur",
+    );
+    // What the title or the description finds by itself reads as before.
+    expect(searchDiary(parts, q("giardias"))[0].reason?.text).toBe(
+      "Son giardias",
+    );
+    // The amount is not a name.
+    expect(searchDiary(parts, q("sobre"))).toEqual([]);
+  });
+
+  it("does not search a medicine's note", () => {
+    const illnesses = [illness("a", "2026-03-10")];
+    const medicines = [
+      { ...medicine("a", "Flora"), note: "Separada del desparasitante" },
+    ];
+
+    expect(
+      searchDiary(read({ illnesses, medicines }), q("desparasitante")),
+    ).toEqual([]);
+  });
+
+  it("the illness chip lists them all, and only them", () => {
+    const parts = read({
+      events: [event("w", "walk", "2026-03-10T12:00:00Z")],
+      treatments: [treatment("t", "vaccine", "2026-03-10")],
+      illnesses: [illness("a", "2026-03-09"), illness("b", "2026-03-11")],
+      marks: [mark("m", "2026-03-10")],
+    });
+
+    expect(keys(searchDiary(parts, q("", "illness")))).toEqual([
+      "illness:b",
+      "illness:a",
+    ]);
+    // …and no other chip lists one.
+    for (const kind of ["walk", "meal", "treatment"] as const) {
+      expect(keys(searchDiary(parts, q("", kind)))).not.toContain("illness:a");
+    }
+  });
+
+  it("within a day: illnesses, treatments, meals, then the timed entries", () => {
+    // Noon UTC is the same local day in every zone the suite runs in.
+    const parts = read({
+      events: [event("e", "meal", "2026-03-10T12:00:00Z", { note: "x" })],
+      treatments: [treatment("t", "vaccine", "2026-03-10", { note: "x" })],
+      illnesses: [illness("i", "2026-03-10", { description: "x" })],
+      marks: [mark("m", "2026-03-10", { note: "x" })],
+    });
+
+    expect(keys(searchDiary(parts, q("x")))).toEqual([
+      "illness:i",
+      "treatment:t",
+      "mark:m",
+      "event:e",
+    ]);
   });
 
   it("puts a day's treatment above its timed entries", () => {

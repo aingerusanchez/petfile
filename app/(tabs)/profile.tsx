@@ -492,18 +492,12 @@ export default function Profile() {
   );
 
   const dropPhoto = useCallback(async () => {
-    if (!pet?.photo_url) return true;
+    if (!pet?.photo_url) return null;
 
     const { error } = await removePetPhoto(pet.photo_url);
-    if (error) {
-      toast.show({ variant: "error", message: error });
-      return false;
-    }
+    if (error) return error;
     const { error: columnError } = await updatePetPhoto(pet.id, null);
-    if (columnError) {
-      toast.show({ variant: "error", message: columnError });
-      return false;
-    }
+    if (columnError) return columnError;
     // Nothing left to sign, and a signature for a deleted object would
     // outlive it until the margin expired.
     delete signedFaces.current[pet.id];
@@ -513,8 +507,8 @@ export default function Profile() {
     // Same as the save above: a photo taken away here has to stop being the
     // tab's face too, and the provider only looks when it is told.
     refreshActivePet();
-    return true;
-  }, [pet, refreshActivePet, toast]);
+    return null;
+  }, [pet, refreshActivePet]);
 
   const confirmDelete = useCallback(async () => {
     if (!pet) return false;
@@ -1164,7 +1158,7 @@ export default function Profile() {
               autoCapitalize="none"
               autoCorrect={false}
             />
-            <Text className="-mt-3 mb-5 text-xs text-text-tertiary">
+            <Text className="-mt-3 mb-5 text-xs text-balance text-text-tertiary">
               El diario compara con esto los paseos del día.
             </Text>
 
@@ -1279,7 +1273,7 @@ export default function Profile() {
             >
               {`¿Borrar la ficha de ${name}?`}
             </Text>
-            <Text className="mb-5 text-text-secondary">
+            <Text className="mb-5 text-balance text-text-secondary">
               Se borra su ficha y todo lo que has registrado. No hay vuelta
               atrás.
             </Text>

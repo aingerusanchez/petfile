@@ -201,7 +201,7 @@ export function VetCard({
           // "Veterinario" is a category; "la que conoce a Loki" is the clinic
           // the tutor is actually thinking of — and naming the dog is what turns
           // a field into a question somebody can answer.
-          <Text className="mb-4 text-text-tertiary">
+          <Text className="mb-4 text-balance text-text-tertiary">
             {kind === "primary"
               ? `La clínica de siempre, la que conoce a ${petName}.`
               : "A quién llamar o dónde ir cuando surge una urgencia a cualquier hora del día. Puede ser la misma si la clínica habitual abre 24h."}

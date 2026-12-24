@@ -233,7 +233,7 @@ export function useDayMeals({
  * `settledAt` is how many reads had been sent when the server answered the
  * write; any read sent after that one has the answer in it.
  */
-type Press = { to: "on" | "off"; settledAt: number | null };
+export type Press = { to: "on" | "off"; settledAt: number | null };
 
 /** The presses a read numbered `seq` cannot yet vouch for. */
 export function settledBefore(

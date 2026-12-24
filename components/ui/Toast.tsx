@@ -216,7 +216,7 @@ export function Toast({
     >
       <View className="flex-row items-start gap-3 p-4">
         <Icon size={20} color={spec.color} strokeWidth={2.5} />
-        <Text className="flex-1 text-text-primary">{message}</Text>
+        <Text className="flex-1 text-balance text-text-primary">{message}</Text>
 
         {/* **Two glyphs rather than a second toast.** The tutor pressed again
             and it failed again, which they are owed; the control they pressed

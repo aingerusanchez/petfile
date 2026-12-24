@@ -95,7 +95,6 @@ export const FAILURE_ACTIONS: Record<string, string> = {
   deleteEvent: "borrar la entrada",
   eventsForDay: "leer el día",
   eventsForMonths: "leer el calendario",
-  incidentsFor: "leer los incidentes",
   allEventsFor: "leer el diario",
   petRole: "comprobar tu acceso",
   walkAuthorNames: "leer quién pasea",
@@ -116,6 +115,15 @@ export const FAILURE_ACTIONS: Record<string, string> = {
   updateTreatment: "guardar el tratamiento",
   deleteTreatment: "borrar el tratamiento",
   treatmentsFor: "leer los tratamientos",
+  illnessesFor: "leer las enfermedades",
+  saveIllness: "guardar la enfermedad",
+  deleteIllness: "borrar la enfermedad",
+  medicinesFor: "leer la pauta",
+  saveMedicine: "guardar la medicación",
+  endMedicine: "terminar la medicación",
+  deleteMedicine: "borrar la medicación",
+  dosesFor: "leer las tomas",
+  giveDose: "guardar la toma",
   saveVet: "guardar el veterinario",
   mealPlansFor: "leer la dieta",
   saveMealPlan: "guardar la dieta",
@@ -281,3 +289,21 @@ export const CLOSE_SHARED_WALK_REFUSED =
  */
 export const MARK_MEAL_REFUSED =
   "No se ha marcado: con tu acceso a esta ficha no se puede apuntar. Quien la abrió puede cambiarlo.";
+
+/**
+ * A correction that matched no row: deleted from the other phone, or refused
+ * by the policies, which say nothing on an `update`. No "vuelve a intentarlo",
+ * for the reason `START_WALK_REFUSED` gives.
+ */
+export const ILLNESS_NOT_SAVED =
+  "No se ha guardado: la enfermedad ya no está, o tu acceso no deja cambiarla.";
+
+/**
+ * The course a write named is not there to take it: ended or deleted from the
+ * other phone, or refused by the policies, which match nothing and say so to
+ * nobody.
+ */
+export const MEDICINE_GONE = "Esa medicación ya no está en la pauta.";
+
+/** Ending at a dose, when another phone gave one after it. */
+export const LATER_DOSE = "Hay una toma dada después de esta. Termina con esa.";

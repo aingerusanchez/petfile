@@ -52,6 +52,28 @@ test("carries every weighing, not the four labels that fit", async ({
   await expect(page.getByTestId("weights-list")).toContainText("15,1 kg");
 });
 
+test("cancelling a weight's deletion keeps it", async ({ page }) => {
+  await page.goto("/weights");
+  await page.getByTestId("weight-row-0").click();
+  await page.getByTestId("weight-delete").click();
+  const dialog = page.getByTestId("weight-delete-dialog");
+  await expect(dialog).toContainText("¿Borrar este peso?");
+  await expect(dialog).toContainText("22,5 kg, el 14 de julio");
+  await page.getByTestId("weight-delete-cancel").click();
+  await expect(dialog).toHaveCount(0);
+  await expect(page.getByTestId("weight-sheet")).toBeVisible();
+
+  await page.goto("/weights");
+  await expect(page.getByTestId("weights-list")).toContainText("22,5 kg");
+
+  // And it does delete when asked to.
+  await page.getByTestId("weight-row-0").click();
+  await page.getByTestId("weight-delete").click();
+  await page.getByTestId("weight-delete-confirm").click();
+  await expect(page.getByText("Peso borrado")).toBeVisible();
+  await expect(page.getByTestId("weights-list")).not.toContainText("22,5 kg");
+});
+
 test("says nothing rather than drawing nothing", async ({ page }) => {
   await resetE2EPets();
   await seedE2EPet();

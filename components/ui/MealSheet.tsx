@@ -250,7 +250,7 @@ export function MealSheet({
           <Text
             testID="toma-status-error"
             accessibilityLiveRegion="polite"
-            className="mb-5 text-sm text-error"
+            className="mb-5 text-sm text-balance text-error"
           >
             {statusError}
           </Text>
@@ -286,7 +286,7 @@ export function MealSheet({
               <Text
                 testID="toma-grams-error"
                 accessibilityLiveRegion="polite"
-                className="mt-2 text-sm text-error"
+                className="mt-2 text-sm text-balance text-error"
               >
                 {gramsError}
               </Text>

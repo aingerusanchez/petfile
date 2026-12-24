@@ -71,17 +71,17 @@ type ButtonProps = {
    */
   accessibilityLabel?: string;
   /**
-   * Red instead of the accent, for an action that destroys something.
+   * Red instead of the accent, for an action that destroys something, or amber
+   * on a `link`, for one that stops something and can be undone.
    *
    * A tone rather than a variant, because it composes with every shape: the
    * link that opens a delete confirmation, the outlined full-width button that
-   * carries it, and the filled button inside the dialog are the same colour
-   * decision at three weights. Dressing a destructive action in
-   * Ice Blue Glacial is the opposite of what that colour means — it says "this
-   * is the one thing to do here" — and the confirmation dialog had exactly
-   * that button until this existed.
+   * carries it, and the outlined yes of the dialog are the same colour
+   * decision at three weights. Dressing a destructive action in the accent
+   * says "this is the one thing to do here", which is the opposite message.
+   * Amber has one shape so far: the link.
    */
-  tone?: "default" | "danger";
+  tone?: "default" | "danger" | "warning";
   disabled?: boolean;
   testID?: string;
 };
@@ -173,6 +173,7 @@ export function Button({
   // surface fill says the action is not available; the label steps down to
   // `text-tertiary`, which measures 6.64:1 on that fill.
   const danger = tone === "danger";
+  const warning = tone === "warning";
   const fill =
     status === "error"
       ? "bg-error"
@@ -233,7 +234,9 @@ export function Button({
       : isLink
         ? danger
           ? "font-semibold text-error"
-          : "font-semibold text-accent"
+          : warning
+            ? "font-semibold text-warning"
+            : "font-semibold text-accent"
         : onFill
           ? "font-semibold text-on-accent"
           : isOutlined
@@ -246,7 +249,9 @@ export function Button({
     (isLink || isOutlined) && danger && !onFill
       ? colors.error
       : isLink
-        ? colors.accent
+        ? warning
+          ? colors.warning
+          : colors.accent
         : onFill
           ? colors.onAccent
           : colors.textSecondary;

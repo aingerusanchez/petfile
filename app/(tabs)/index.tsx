@@ -5,9 +5,12 @@ import {
   CalendarDays,
   ChevronLeft,
   ChevronRight,
+  CircleCheck,
   CloudOff,
   type LucideIcon,
+  OctagonMinus,
   Search,
+  Trash2,
 } from "lucide-react-native";
 import { useCallback, useEffect, useRef, useState } from "react";
 import { AppState, Pressable, View } from "react-native";
@@ -15,12 +18,16 @@ import Animated, { FadeOut, useReducedMotion } from "react-native-reanimated";
 import {
   Button,
   colors,
+  ConfirmDialog,
+  DoseEntry,
+  DoseSheet,
   ErrorNote,
   EVENT_ICONS,
   Fab,
   FAB_CLEARANCE,
   GoalBlock,
   Group,
+  ILLNESS_ICON,
   LoadingScreen,
   Markdown,
   MarkdownHelp,
@@ -44,7 +51,19 @@ import {
   useToast,
 } from "../../components/ui";
 import { NOTE_LIMIT } from "../../lib/limit";
+import { useDayDoses } from "../../lib/dayDoses";
+import { useDayIllnesses } from "../../lib/dayIllnesses";
 import { useDayMeals } from "../../lib/dayMeals";
+import {
+  canEndAt,
+  courseDays,
+  doseState,
+  doseTap,
+  endMedicine,
+  settleDoses,
+  type Dose,
+} from "../../lib/doses";
+import type { PetIllnessRow } from "../../lib/illnesses";
 import { mergeLog, tomaLine, type Toma } from "../../lib/meals";
 import {
   birthdayMilestone,
@@ -213,7 +232,14 @@ const KINDS: Record<
   },
 };
 
-const ORDER: EventKind[] = ["walk", "meal", "medication", "incident"];
+/**
+ * What the floating button offers, in this order.
+ *
+ * `medication` is left out here and kept in `KINDS`: a dose given is an entry
+ * of that kind, marked from its course, and the ones already written are still
+ * read, corrected and deleted. Offering it by hand again is adding it here.
+ */
+const ORDER: EventKind[] = ["walk", "meal", "incident"];
 
 /**
  * How far back the calendar's marks reach, in whole months.
@@ -371,16 +397,15 @@ export default function Home() {
   /**
    * The day on screen, which another screen may have asked for.
    *
-   * **`?day=` exists so Salud can point at an illness.** The incidents are
-   * written here and read there, and a list of them that could not lead back
-   * to the day each one happened would be a list of dates you then have to go
-   * and find.
+   * **`?day=` exists so another screen can point at a day.** The search finds
+   * what happened, and a result that could not lead back to its day would be a
+   * date you then have to go and find.
    *
    * **Applied when it changes, not only at mount — measured on the device.**
    * Reading it in the `useState` initialiser looked right and did nothing at
-   * all: this screen is a tab, so it is already mounted when Salud pushes, the
-   * initialiser never runs again, and tapping an illness from December landed
-   * on today. This is React's own "adjust state when an input changes" shape —
+   * all: this screen is a tab, so it is already mounted when another one
+   * pushes, the initialiser never runs again, and tapping an entry from
+   * December landed on today. This is React's own "adjust state when an input changes" shape —
    * during render, against a remembered value — rather than an effect, which
    * is the derived-state mistake `react-hooks/set-state-in-effect` catches.
    *
@@ -1327,7 +1352,42 @@ export default function Home() {
     rereadMarks,
     tick: tickMeal,
   } = useDayMeals({ petId, day, unasked });
+  const {
+    all: illnesses,
+    onDay: dayIllnesses,
+    reread: rereadIllnesses,
+  } = useDayIllnesses({ petId, day, unasked });
+  /** The courses' doses for the day, and the sheet open on one. */
+  const {
+    doses,
+    expecting: expectingDoses,
+    nowMinutes: doseClock,
+    reread: rereadCourses,
+    rereadDoses,
+    give: giveDose,
+    medicines,
+  } = useDayDoses({ petId, day, unasked });
+  const [doseOpen, setDoseOpen] = useState<Dose | null>(null);
   const [mealOpen, setMealOpen] = useState<Toma | null>(null);
+  /**
+   * The role on the pet, asked when a given dose is opened: ending its course
+   * is a tutor's. As in Salud, only a role known to be refused hides it.
+   */
+  const [roleRead, setRoleRead] = useState<{
+    petId: string;
+    role: string | null;
+  } | null>(null);
+  const openedDose = editing?.event?.medicine_id != null;
+  useEffect(() => {
+    if (!openedDose || !petId) return;
+    let cancelled = false;
+    void myPetRole(petId).then(({ role }) => {
+      if (!cancelled) setRoleRead({ petId, role });
+    });
+    return () => {
+      cancelled = true;
+    };
+  }, [openedDose, petId]);
   /**
    * **Whether `runningId` has been read for the pet on screen.** Derived, not
    * an effect keeping one state in step with another: the read below records
@@ -1557,6 +1617,8 @@ export default function Home() {
     // The meals ride along like the treatments, and like them are not part
     // of the answer: a failed read of theirs draws nothing.
     rereadMeals();
+    rereadCourses();
+    rereadIllnesses();
     // The resolver goes in **before** the bump: the effect run that the bump
     // causes claims it on the way past. See `awaitingReload`.
     const superseded = awaitingReload.current;
@@ -1568,7 +1630,7 @@ export default function Home() {
     superseded?.settle(false);
     setAttempt((n) => n + 1);
     return settled;
-  }, [readTreatments, rereadMeals]);
+  }, [readTreatments, rereadMeals, rereadCourses, rereadIllnesses]);
 
   /**
    * Pulling the diary down reads it again, and says so while it does.
@@ -2445,10 +2507,12 @@ export default function Home() {
   if (!pet) return <LoadingScreen />;
 
   /**
-   * The log as it is drawn: the day's entries with the plan's meals among
-   * them, each at the height of its approximate hour.
+   * The log as it is drawn: the day's entries with the plan's meals and the
+   * doses still standing among them, each at the height of its planned hour.
+   * The minutes above go on counting `events` alone.
    */
-  const logRows = mergeLog(events, tomas ?? []);
+  const settled = settleDoses(doses ?? [], events, dayKey(day));
+  const logRows = mergeLog(settled.events, tomas ?? [], settled.rows);
   /**
    * **The log waits for the meals only where drawing without them would be
    * taken back a moment later.** An empty day would say «Todavía no hay nada
@@ -2459,6 +2523,9 @@ export default function Home() {
    */
   const mealsPending =
     tomas === null && (events.length === 0 || expectingMeals);
+  /** The doses, on the same terms. */
+  const dosesPending =
+    doses === null && (events.length === 0 || expectingDoses);
   /**
    * The birthday's own line: the cake the calendar marks the day with, and
    * the one sentence that says how old.
@@ -2484,6 +2551,75 @@ export default function Home() {
       toast.show({ variant: "error", message: outcome.error });
     }
   };
+
+  /**
+   * Writes a dose down, and says whether this press is what wrote it.
+   *
+   * **The day is read again as the hook reads the doses**, since
+   * `settleDoses` believes either read.
+   */
+  const markDose = async (dose: Dose, at: Date, note: string | null) => {
+    const { error, already, conflict } = await giveDose(dose, at, note);
+    if (error) {
+      toast.show({ variant: "error", message: error });
+      return false;
+    }
+    setAttempt((n) => n + 1);
+    if (!conflict) return true;
+    // Said, unlike a meal's: whoever arrives second may have given another.
+    const when = already
+      ? ` a las ${formatTimeOfDay(new Date(already.occurred_at), settings.timeFormat)}`
+      : "";
+    toast.show({ variant: "warning", message: `Ya estaba apuntada${when}` });
+    setDoseOpen(null);
+    return false;
+  };
+  const correctDose = (event: PetEventRow) =>
+    setEditing({ kind: "medication", event });
+  /** **Never takes a dose back**: a given one opens its entry. */
+  const pressDoseCircle = (dose: Dose) => {
+    if (dose.given) correctDose(dose.given);
+    else if (dose.pending) return;
+    else if (doseTap(dose, new Date()) === "sheet") setDoseOpen(dose);
+    else void markDose(dose, new Date(), null);
+  };
+  /**
+   * The day the entry's sheet writes to. **A dose's is its own**: the row of
+   * one given past midnight is opened from the day before.
+   */
+  const editingDay =
+    editing?.event?.medicine_id != null
+      ? new Date(editing.event.occurred_at)
+      : day;
+
+  /**
+   * «Terminar con esta toma», for the entry open in the sheet: null where
+   * there is nothing to offer.
+   */
+  const endingCourse = (() => {
+    const event = editing?.event;
+    const medicine = medicines?.find((one) => one.id === event?.medicine_id);
+    const role = roleRead?.petId === petId ? roleRead : null;
+    if (!medicine || !petId || !role) return null;
+    if (role.role === "sitter" || role.role === "relative") return null;
+    // An entry that answers a course carries both.
+    const at = {
+      day: event?.dose_day as string,
+      slot: event?.dose_slot as number,
+    };
+    if (!canEndAt(medicine, at)) return null;
+    return {
+      name: medicine.name,
+      run: async () => {
+        const { error } = await endMedicine(medicine, petId, today, at);
+        if (error) return error;
+        setEditing(null);
+        rereadDoses();
+        toast.show({ variant: "success", message: "Medicación terminada" });
+        return null;
+      },
+    };
+  })();
 
   /**
    * **The birthday takes the headline over "Hoy" or the weekday.**
@@ -2586,9 +2722,7 @@ export default function Home() {
               a real two-liner, and a longer one truncates at the end of the
               second line instead of reaching a third — which is the right
               limit, because a character cap would cut the same name on a
-              phone where it fitted. `text-balance` is dropped by the native
-              compiler (see AvatarEditor), so on the device the split is
-              whatever the line breaker does; on the web it is even. */}
+              phone where it fitted. */}
           <Text
             testID="home-title"
             accessibilityRole="header"
@@ -2714,6 +2848,21 @@ export default function Home() {
         />
       )}
 
+      {/* **Above the treatments**: what he has, before what he was given. The
+          treatments' rules otherwise — absent while unread, on a day with
+          none and after a failed read. */}
+      {dayIllnesses.length > 0 ? (
+        <Group testID="home-illnesses" title="Enfermedades">
+          {dayIllnesses.map((row) => (
+            <IllnessEntry
+              key={row.id}
+              row={row}
+              onPress={() => router.push(`/health?illness=${row.id}`)}
+            />
+          ))}
+        </Group>
+      ) : null}
+
       {/* **TRATAMIENTOS: context for reading the day, not an entry in it.**
           A day with less activity than usual only connects to the vaccine that
           left the dog drowsy if both are on screen at once — so this sits
@@ -2771,7 +2920,7 @@ export default function Home() {
           The waiting state fills the slots the rows will fill: see
           `LogSkeleton`. The title is the real word, because it is true before
           the rows land. */}
-      {loading || (logError === null && mealsPending) ? (
+      {loading || (logError === null && (mealsPending || dosesPending)) ? (
         <Group testID="home-log-skeleton" title="Registro">
           <LogSkeleton />
         </Group>
@@ -2841,7 +2990,7 @@ export default function Home() {
                   })
                 }
               />
-            ) : (
+            ) : row.type === "toma" ? (
               <MealEntry
                 key={`toma-${row.toma.slot}`}
                 toma={row.toma}
@@ -2855,6 +3004,22 @@ export default function Home() {
                 // yet: the row waits for the read that follows it.
                 onPress={() => {
                   if (!row.toma.pending) setMealOpen(row.toma);
+                }}
+              />
+            ) : (
+              <DoseEntry
+                key={`dose-${row.dose.medicineId}-${row.dose.slot}`}
+                dose={row.dose}
+                state={doseState(
+                  row.dose,
+                  { past: !isToday, nowMinutes: doseClock },
+                  settings.timeFormat,
+                )}
+                timeSample={timeSample}
+                onTick={() => pressDoseCircle(row.dose)}
+                onPress={() => {
+                  if (row.dose.given) correctDose(row.dose.given);
+                  else if (!row.dose.pending) setDoseOpen(row.dose);
                 }}
               />
             ),
@@ -2893,8 +3058,10 @@ export default function Home() {
             marks={marksForMonths(
               marked,
               treatments?.rows ?? [],
+              illnesses,
               today,
               MARKED_MONTHS,
+              medicines && courseDays(medicines),
             )}
             vaccines={vaccineDays(treatments?.rows ?? [])}
             goalMinutes={goal}
@@ -2912,8 +3079,16 @@ export default function Home() {
         <EntrySheet
           kind={editing.kind}
           event={editing.event}
-          day={day}
-          dayLabel={isToday ? null : `${headline}, ${formatDayDate(day)}`}
+          day={editingDay}
+          // **Named whenever it is not the page's, today included**: with
+          // nothing said, the sheet reads as writing to the day behind it.
+          dayLabel={
+            dayKey(editingDay) !== dayKey(day)
+              ? `${formatDayHeadline(editingDay, today)}, ${formatDayDate(editingDay)}`
+              : isToday
+                ? null
+                : `${headline}, ${formatDayDate(day)}`
+          }
           onClose={() => setEditing(null)}
           onSaved={(walkMinutes, removed) => {
             /**
@@ -3011,10 +3186,16 @@ export default function Home() {
             }
             setEditing(null);
             setAttempt((n) => n + 1);
+            // A dose is read twice, as an entry and as its course's answer.
+            if (editing.event?.medicine_id != null) rereadDoses();
             if (crossed) celebrate(CELEBRATION_TONES);
           }}
           onFailed={(message) => toast.show({ variant: "error", message })}
           petId={pet.id}
+          endCourse={endingCourse}
+          // A write that failed may have landed. Read on the way out of the
+          // question, not under it: it can take away what is being asked.
+          onEndDismissed={rereadDoses}
           timeMeans={editingRunning ? "start" : "end"}
           running={editingRunning}
         />
@@ -3031,6 +3212,18 @@ export default function Home() {
             rereadMarks();
           }}
           onFailed={(message) => toast.show({ variant: "error", message })}
+        />
+      ) : null}
+      {doseOpen ? (
+        <DoseSheet
+          dose={doseOpen}
+          dayLabel={isToday ? null : `${headline}, ${formatDayDate(day)}`}
+          onClose={() => setDoseOpen(null)}
+          onSave={async (at, note) => {
+            const saved = await markDose(doseOpen, at, note);
+            if (saved) setDoseOpen(null);
+            return saved;
+          }}
         />
       ) : null}
       {shared ? (
@@ -3051,7 +3244,7 @@ export default function Home() {
           </Text>
           <Text
             testID="shared-walk-body"
-            className="mb-6 text-base text-text-secondary"
+            className="mb-6 text-balance text-base text-text-secondary"
           >
             {!shared.canClose
               ? "Solo quien lo empezó o un tutor puede terminarlo."
@@ -3209,6 +3402,64 @@ function TreatmentEntry({
 }
 
 /**
+ * An illness on the day it started: `TreatmentEntry`'s shape, in the
+ * incident's red, with the first three lines of what the vet said.
+ *
+ * Read-only like it: the whole schedule is in its sheet, in Salud.
+ */
+function IllnessEntry({
+  row,
+  onPress,
+}: {
+  row: PetIllnessRow;
+  onPress: () => void;
+}) {
+  return (
+    <Pressable
+      testID={`home-illness-${row.id}`}
+      onPress={onPress}
+      accessibilityRole="button"
+      accessibilityLabel={row.title}
+      accessibilityHint="Ábrela en Salud para leerla entera"
+      style={{ minHeight: TOUCH_TARGET }}
+      className="mb-5 flex-row items-start gap-3 active:opacity-70"
+    >
+      <View
+        className="shrink-0 pt-0.5"
+        accessibilityElementsHidden
+        importantForAccessibility="no-hide-descendants"
+        aria-hidden
+      >
+        <ILLNESS_ICON.icon
+          size={18}
+          strokeWidth={2}
+          color={ILLNESS_ICON.tone}
+        />
+      </View>
+      <View className="min-w-0 flex-1">
+        <Text className="font-semibold text-text-primary">{row.title}</Text>
+        {row.description ? (
+          <Markdown
+            text={row.description}
+            className="text-text-secondary"
+            compact
+            lines={3}
+          />
+        ) : null}
+      </View>
+      <View
+        className="shrink-0 self-center"
+        accessibilityElementsHidden
+        importantForAccessibility="no-hide-descendants"
+        aria-hidden
+      >
+        <ChevronRight size={18} color={colors.textMuted} />
+      </View>
+    </Pressable>
+  );
+}
+
+/**
  * One line of the day, and the way back into it.
  *
  * **The kind is drawn as well as named**, under the time, with the same icon
@@ -3296,6 +3547,8 @@ function Entry({
   const stools = readStools(event.details);
   const Icon = spec?.icon;
   const title = walkTitle(event, walkers, running) ?? spec?.label ?? event.kind;
+  /** An entry that answers a course's dose. */
+  const given = event.medicine_id != null;
 
   return (
     <Pressable
@@ -3312,6 +3565,7 @@ function Entry({
         time,
         described,
         describeStools(stools),
+        given ? "dada" : null,
         pending ? "no sincronizado" : null,
       ]
         .filter(Boolean)
@@ -3446,6 +3700,18 @@ function Entry({
           ))}
         </View>
       ) : null}
+      {/* Where the meal's check is, so what is done lines up in a column. */}
+      {given ? (
+        <View
+          testID={`log-given-${event.id}`}
+          className="shrink-0 pt-0.5"
+          accessibilityElementsHidden
+          importantForAccessibility="no-hide-descendants"
+          aria-hidden
+        >
+          <CircleCheck size={24} strokeWidth={2} color={colors.accent} />
+        </View>
+      ) : null}
     </Pressable>
   );
 }
@@ -3496,6 +3762,8 @@ function EntrySheet({
   onClose,
   onSaved,
   onFailed,
+  endCourse = null,
+  onEndDismissed,
   timeMeans = "end",
   running = false,
 }: {
@@ -3530,6 +3798,12 @@ function EntrySheet({
    */
   onSaved: (walkMinutes: number | null, removed: boolean) => void;
   onFailed: (message: string) => void;
+  /** Ends the course at this dose; null where that is not offered. */
+  endCourse?: {
+    name: string;
+    run: () => Promise<string | null>;
+  } | null;
+  onEndDismissed?: () => void;
   /**
    * What a walk's lone `occurred_at` means when there is no duration.
    *
@@ -3632,7 +3906,7 @@ function EntrySheet({
     stools: readStools(event?.details).join(","),
   }));
   const [durationError, setDurationError] = useState<string | null>(null);
-  const [confirmingDelete, setConfirmingDelete] = useState(false);
+  const [asking, setAsking] = useState<"end" | "delete" | null>(null);
   /**
    * **Only an edit can be unchanged.** The profile's blocks disable their save
    * until something differs from the row, and correcting an entry is the same
@@ -3844,16 +4118,17 @@ function EntrySheet({
   ]);
 
   const remove = useCallback(async () => {
-    if (!event) return false;
+    if (!event) return null;
     const { error } = await deleteEvent(event.id);
-    if (error) {
-      onFailed(error);
-      return false;
-    }
+    if (error) return error;
     // A deletion never celebrates, whatever it does to the total.
     onSaved(null, true);
-    return true;
-  }, [event, onFailed, onSaved]);
+    return null;
+  }, [event, onSaved]);
+
+  // Ending writes the course and not this entry, so it is not offered over
+  // changes still unsaved.
+  const ending = dirty ? null : endCourse;
 
   return (
     <Sheet onClose={onClose} scrimTestID="entry-scrim">
@@ -4026,6 +4301,32 @@ function EntrySheet({
           <StoolField open={stoolsOpen} value={stools} onChange={setStools} />
         ) : null}
 
+        {event ? (
+          // Above the footer and to the left, away from Guardar. «Borrar»
+          // first, so it is in one place whether or not the other is there.
+          <View className="mb-[16px] flex-row flex-wrap items-center gap-5">
+            <Button
+              testID="entry-delete"
+              variant="link"
+              tone="danger"
+              icon={Trash2}
+              label="Borrar"
+              accessibilityLabel="Borrar este registro"
+              onPress={() => setAsking("delete")}
+            />
+            {ending ? (
+              <Button
+                testID="dose-end"
+                variant="link"
+                tone="warning"
+                icon={OctagonMinus}
+                label="Última toma"
+                onPress={() => setAsking("end")}
+              />
+            ) : null}
+          </View>
+        ) : null}
+
         <View className="mt-2 flex-row gap-3">
           <Pressable
             testID="entry-cancel"
@@ -4052,48 +4353,36 @@ function EntrySheet({
           </View>
         </View>
 
-        {event ? (
-          <View className="mt-6 border-t border-border-default pt-4">
-            {confirmingDelete ? (
-              <View className="flex-row items-center justify-between">
-                <Text className="text-text-secondary">¿Lo borro?</Text>
-                {/* **El hueco se queda donde estaba, y eso es el arreglo.**
-                    Se subió a 24 dp midiendo la separación *antes* de que
-                    `Button` tuviera suelo de ancho, sin caer en que ese
-                    suelo ya iba a separar las dos opciones por su cuenta.
-                    Con las dos cosas, la distancia visual entre «No» y
-                    «Sí, bórralo» pasó de 17,5 dp a 55 y la pareja dejó de
-                    leerse como dos respuestas a la pregunta de al lado
-                    — dicho por el tutor al verlo, medido después. */}
-                <View className="flex-row items-center gap-5">
-                  <Button
-                    testID="entry-delete-cancel"
-                    variant="link"
-                    label="No"
-                    accessibilityLabel="No borrarlo"
-                    onPress={() => setConfirmingDelete(false)}
-                  />
-                  <Button
-                    testID="entry-delete-confirm"
-                    variant="link"
-                    tone="danger"
-                    label="Sí, bórralo"
-                    successLabel="Borrado"
-                    errorLabel="No se ha podido borrar"
-                    onPress={remove}
-                  />
-                </View>
-              </View>
-            ) : (
-              <Button
-                testID="entry-delete"
-                variant="link"
-                tone="danger"
-                label="Borrar este registro"
-                onPress={() => setConfirmingDelete(true)}
-              />
-            )}
-          </View>
+        {asking === "delete" ? (
+          <ConfirmDialog
+            testID="entry-delete"
+            tone="danger"
+            title="¿Borrar este registro?"
+            body={
+              event?.medicine_id != null
+                ? "Esa toma vuelve a quedar sin marcar."
+                : "Desaparece del diario y deja de contar para ese día."
+            }
+            confirmLabel="Borrar"
+            successLabel="Borrado"
+            onCancel={() => setAsking(null)}
+            onConfirm={remove}
+          />
+        ) : null}
+        {asking === "end" && ending ? (
+          <ConfirmDialog
+            testID="dose-end"
+            tone="warning"
+            title={`¿Terminar ${ending.name} con esta toma?`}
+            body="El diario deja de pedir las siguientes."
+            confirmLabel="Terminar"
+            successLabel="Terminada"
+            onCancel={() => {
+              setAsking(null);
+              onEndDismissed?.();
+            }}
+            onConfirm={ending.run}
+          />
         ) : null}
       </>
     </Sheet>

@@ -1,4 +1,5 @@
 import {
+  Cross,
   Footprints,
   Pill,
   TriangleAlert,
@@ -24,3 +25,9 @@ export const EVENT_ICONS: Record<
   medication: { icon: Pill, tone: colors.warning },
   incident: { icon: TriangleAlert, tone: colors.error },
 };
+
+/**
+ * An illness: the calendar's cross, in the incident's red, since both are out
+ * of the ordinary.
+ */
+export const ILLNESS_ICON = { icon: Cross, tone: colors.error };

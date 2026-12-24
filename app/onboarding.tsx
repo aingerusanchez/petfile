@@ -730,7 +730,7 @@ export default function Onboarding() {
             accessibilityLabel={
               chosenActivity ? chosenActivity.hint : ACTIVITY_PROMPT
             }
-            className="mb-5 text-xs text-text-tertiary"
+            className="mb-5 text-xs text-balance text-text-tertiary"
           >
             {chosenActivity
               ? `${chosenActivity.emoji} ${chosenActivity.hint}`
@@ -789,12 +789,12 @@ export default function Onboarding() {
             {/* What is lost, not what was done. "Se perderán los cambios"
                 describes a mechanism; this says the thing the tutor would
                 have to do again. */}
-            <Text className="mb-5 text-text-secondary">
+            <Text className="mb-5 text-balance text-text-secondary">
               Tendrás que volver a escribir lo que llevas.
             </Text>
             <Button
               testID="onboarding-leave-confirm"
-              variant="primary"
+              variant="outlined"
               tone="danger"
               label="Salir"
               onPress={leave}

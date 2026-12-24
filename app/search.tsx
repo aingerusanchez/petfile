@@ -18,6 +18,7 @@ import {
   colors,
   ErrorNote,
   EVENT_ICONS,
+  ILLNESS_ICON,
   PLACEHOLDER_COLOR,
   Screen,
   ScreenHeader,
@@ -29,6 +30,7 @@ import {
 import { readDiary } from "../lib/diaryRead";
 import { EVENT_KIND_LABELS, type EventKind } from "../lib/events";
 import { useFrequentSearches } from "../lib/frequentSearches";
+import { ILLNESS_LABEL } from "../lib/illnesses";
 import { useActivePet } from "../lib/pet";
 import { getMyPet } from "../lib/pets";
 import {
@@ -53,6 +55,7 @@ const KIND_WORDS: Record<SearchKind, { within: string; none: string }> = {
   medication: { within: "la medicación", none: "ninguna medicación" },
   incident: { within: "las incidencias", none: "ninguna incidencia" },
   treatment: { within: "los tratamientos", none: "ningún tratamiento" },
+  illness: { within: "las enfermedades", none: "ninguna enfermedad" },
 };
 
 /**
@@ -160,11 +163,12 @@ export default function SearchScreen() {
     setError(result.error);
   };
 
-  // A relative is offered no «Tratamiento» (the database shows them none), so
-  // a chip remembered from another account's session reads as «Todos».
-  const treatmentsShown = read?.role !== "relative";
-  const kind =
-    chosenKind === "treatment" && !treatmentsShown ? null : chosenKind;
+  // A relative is offered neither «Tratamiento» nor «Enfermedad» (the database
+  // shows them none), so a chip remembered from another account's session reads
+  // as «Todos».
+  const healthShown = read?.role !== "relative";
+  const healthChosen = chosenKind === "treatment" || chosenKind === "illness";
+  const kind = healthChosen && !healthShown ? null : chosenKind;
   const typed = text.trim();
   const idle = typed === "" && kind === null;
 
@@ -256,14 +260,23 @@ export default function SearchScreen() {
             onPress={() => changeKind(option)}
           />
         ))}
-        {treatmentsShown ? (
-          <Chip
-            testID="search-kind-treatment"
-            label="Tratamiento"
-            icon={ShieldPlus}
-            selected={kind === "treatment"}
-            onPress={() => changeKind("treatment")}
-          />
+        {healthShown ? (
+          <>
+            <Chip
+              testID="search-kind-treatment"
+              label="Tratamiento"
+              icon={ShieldPlus}
+              selected={kind === "treatment"}
+              onPress={() => changeKind("treatment")}
+            />
+            <Chip
+              testID="search-kind-illness"
+              label={ILLNESS_LABEL}
+              icon={ILLNESS_ICON.icon}
+              selected={kind === "illness"}
+              onPress={() => changeKind("illness")}
+            />
+          </>
         ) : null}
       </View>
 
@@ -310,7 +323,7 @@ export default function SearchScreen() {
           />
         </View>
       ) : idle ? (
-        <Text testID="search-hint" className="text-text-tertiary">
+        <Text testID="search-hint" className="text-balance text-text-tertiary">
           Busca entre las notas de paseos, comidas o medicaciones que se hayan
           apuntado.
         </Text>
@@ -347,7 +360,10 @@ export default function SearchScreen() {
             />
           }
           ListEmptyComponent={
-            <Text testID="search-empty" className="text-text-tertiary">
+            <Text
+              testID="search-empty"
+              className="text-balance text-text-tertiary"
+            >
               {emptyLine}
             </Text>
           }

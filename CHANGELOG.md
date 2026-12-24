@@ -18,6 +18,188 @@ Las versiones 0.3.0 y 0.4.x se anotan **en retrospectiva**: ese trabajo entró a
 `main` en un solo merge, antes de que este fichero existiera. De 0.5.0 en
 adelante cada entrada corresponde a lo que se construyó bajo ese número.
 
+## [v0.45.1] — 2026-12-24
+
+### Cambiado
+
+- **El icono de una enfermedad es la cruz del calendario**, también en el
+  diario, en la búsqueda y en el botón de añadir de Salud. Era un termómetro, y
+  la leyenda hablaba de una cruz que no salía en ningún otro sitio.
+
+## [v0.45.0] — 2026-12-24
+
+### Añadido
+
+- **Una medicación apuntada por error se borra** desde «Editar». Solo se podía
+  terminar, y se quedaba en la enfermedad. Las tomas dadas siguen en el diario.
+- **Borrar un peso o un tratamiento y quitar la foto preguntan antes.** Bastaba
+  un toque sin querer para perderlos.
+
+### Cambiado
+
+- **Las preguntas de confirmar saltan en un diálogo**, encima de la hoja. Salían
+  dentro de ella, apretadas junto al botón que las abría. Cada una explica qué
+  pasa al confirmar, y si algo falla se lee ahí mismo.
+- **«Borrar» y «Última toma» van encima de Cancelar y Guardar, a la izquierda**,
+  lejos de Guardar para no pulsarlos sin querer. «Última toma» se llamaba
+  «Terminar con esta toma».
+- **El color de un botón dice qué pasa al pulsarlo.** Violeta es el paso
+  principal; azul abre o edita; ámbar para algo que se puede retomar; rojo
+  borra. «Terminar» pasa a ámbar, con un octágono en vez del cuadrado, que
+  parecía el STOP de un reproductor.
+- **Quitar una hora de una medicación es una X gris**: no borra nada hasta
+  guardar.
+- **La leyenda del calendario va en dos líneas**: los objetivos en una y la
+  salud en la otra.
+- **Los textos cortos se reparten entre sus líneas**, sin una palabra suelta al
+  final.
+
+### Arreglado
+
+- **Las flechas del calendario no se veían con el teléfono en modo claro.**
+  Tomaban el color del teléfono y salían oscuras sobre el fondo oscuro de la
+  app.
+
+## [v0.44.0] — 2026-12-24
+
+### Añadido
+
+- **El calendario dice cuánta medicación se dio.** El aro ámbar sale vacío si
+  no se ha dado ninguna toma, medio lleno si falta alguna y relleno si están
+  todas. Antes solo decía que hubo alguna, y un día a medias parecía completo.
+- **«Terminar con esta toma»**, al abrir la última toma dada en el diario. Para
+  cuando se acaban las pastillas: el diario deja de pedir las siguientes, y
+  también quita las que quedaron «sin confirmar» detrás.
+
+### Cambiado
+
+- **Una enfermedad se marca con una cruz roja.** Compartía el punto con las
+  incidencias y no se sabía cuál de las dos era sin abrir el día. Si coinciden,
+  se ven las dos.
+- **El aviso al terminar una medicación se lee antes de contestar**, con icono y
+  borde. Era una línea pequeña y gris. Si la medicación se va a borrar porque no
+  se ha dado ninguna toma, lo dice en rojo y destaca «No».
+- **«Terminar» y «Editar» son ahora iconos** en la fila de cada medicación, y
+  «Terminar» deja de ser rojo: no destruye nada, se deshace editando.
+- **El selector Días | Tomas lleva iconos.**
+
+## [v0.43.0] — 2026-12-24
+
+### Añadido
+
+- **Una medicación acaba por días o por tomas.** «2 pastillas, 1/4 cada 8
+  horas» son ocho tomas, y solo se podían escribir días o dejarla abierta. Con
+  «Tomas», el diario deja de pedirla al marcar la última, aunque se haya
+  saltado alguna, y la hoja dice cuántas van.
+- **Se elige con qué toma empieza el primer día.** Si el tratamiento empieza a
+  las 16:00, las de esa mañana ya no salen «sin confirmar».
+- **Cada medicación lleva una nota**, para «con la comida, al menos 4 h
+  separada del desparasitante». Se lee en la enfermedad y en el diario, bajo
+  cada toma que falte por dar.
+
+### Cambiado
+
+- **«Terminar» está a la vista**, junto a «Editar»; antes había que entrar a
+  editar para encontrarlo. Y puede acabar hoy: deja la medicación en la última
+  toma dada, dice cuál es antes de confirmar, y lo que quedaba después sin
+  marcar desaparece.
+
+### Corregido
+
+- **Una medicación nueva empieza el día de la enfermedad.** Proponía siempre
+  hoy, y al pasar a limpio una enfermedad de enero sus tomas salían en
+  diciembre.
+
+### Interno
+
+- Hace falta aplicar `supabase/migrations/0021_illness_medicine_ends.sql`. Sin
+  ella no se puede guardar ninguna medicación.
+
+## [v0.42.1] — 2026-12-22
+
+### Corregido
+
+- **Guardar guarda la fecha que se ve.** Escribir una fecha, cerrar el teclado
+  con Atrás y pulsar Guardar dejaba la anterior sin decir nada: en Android ese
+  gesto no quita el foco del campo, y la fecha solo llegaba al formulario al
+  perderlo. Pasaba en todos los formularios con fecha; en el alta contestaba
+  «¿Cuándo nació?» con la fecha delante. Ahora llega en cuanto está escrita
+  entera.
+- **En la hoja de una enfermedad, las tomas se titulan «Medicación».** Se
+  llamaban «Pauta», y con una nota que ya empezaba por ese título se leía dos
+  veces seguidas.
+
+## [v0.42.0] — 2026-12-22
+
+### Añadido
+
+- **La pauta se apunta en la enfermedad.** «Un sobre al día, siete días» solo
+  se podía leer, y «¿le has dado ya la pastilla?» se contestaba preguntando.
+  Cada medicación lleva su nombre, la cantidad, de una a cuatro horas, desde
+  qué día y cuántos días; sin número, sigue hasta que pulses «Terminar».
+- **La escriben quien abrió la ficha y los tutores.** El cuidador la lee y
+  marca las tomas. Un familiar no la ve, pero sí las tomas dadas.
+- **El día enseña las tomas que tocan**, a la altura de su hora. A menos de
+  dos horas, un toque en el círculo la da por dada en ese momento; si no, se
+  abre una hoja para decir a qué hora fue. Pasada una hora sin marcar, dice
+  «Sin confirmar».
+- **La toma dada es una entrada de Medicación** con su hora real. El check no
+  se quita con un toque, para que nadie repita la dosis: se borra desde su
+  hoja, que pregunta antes.
+- **La de las 23:30 dada a las 00:20** cuenta para el día que tocaba, que dice
+  «dada a las 00:20 del día siguiente».
+- **Si otro ya la había marcado, se dice**: «Ya estaba apuntada a las …». Sin
+  conexión la marca falla y se avisa; no queda en cola.
+- **El buscador encuentra una enfermedad** también por los nombres de sus
+  medicinas.
+
+### Cambiado
+
+- **«Medicación» sale del botón flotante.** Se marca desde su pauta, para que
+  la toma quede unida a lo que mandó el veterinario; ya no se puede apuntar
+  una suelta. Las que ya estaban siguen ahí, y se corrigen igual.
+
+### Interno
+
+- Hace falta aplicar `supabase/migrations/0019_illness_doses.sql`. Sin ella
+  Salud da un error y no deja escribir la pauta, el buscador no puede leer y
+  el diario no enseña ninguna toma, sin avisar.
+
+## [v0.41.0] — 2026-12-22
+
+### Añadido
+
+- **Las enfermedades se apuntan en Salud.** Lo que dice el veterinario no tenía
+  dónde ir: un diagnóstico y sus tres medicinas acababan como cuatro entradas
+  del diario, con horas en las que no había pasado nada. Ahora son una ficha
+  con qué tiene, qué día empezó y lo que ha dicho el veterinario, con las
+  listas y los titulares de las notas. No hay fecha de fin: el primer día nadie
+  sabe cuánto va a durar.
+- **Se abre para leer.** A la hora de dar la medicina lo que hace falta es la
+  pauta entera, ya compuesta; corregirla o borrarla está en «Editar».
+- **La escriben quien abrió la ficha y los tutores.** El cuidador la lee,
+  porque es quien puede tener que dar la medicina. Un familiar no la ve.
+- **El diario la enseña el día que empezó**, en una sección «Enfermedades» por
+  encima de los tratamientos, con sus tres primeras líneas. Tocarla la abre en
+  Salud.
+- **El calendario marca ese día** con el mismo punto rojo que una incidencia, y
+  la leyenda pasa a decir «Incidencia o enfermedad».
+- **El buscador las encuentra** por lo que se escribió, y tiene su filtro
+  «Enfermedad», que a un familiar no se le ofrece.
+
+### Cambiado
+
+- **Salud ya no lista las incidencias.** La sección «Enfermedades» enseñaba las
+  del diario, y ahora enseña enfermedades. Las incidencias siguen donde se
+  apuntaron: se encuentran por el punto rojo del calendario o, todas juntas,
+  con el filtro «Incidencia» del buscador sin escribir nada.
+
+### Interno
+
+- Hace falta aplicar `supabase/migrations/0018_illnesses.sql`. Sin ella el
+  diario no enseña la sección, pero Salud da un error y el buscador no puede
+  leer.
+
 ## [v0.40.2] — 2026-12-22
 
 ### Corregido

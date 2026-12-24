@@ -548,8 +548,10 @@ test("the calendar marks the day a treatment was given, as medication", async ({
   await page.getByTestId("home-day").click();
   await expect(page.getByTestId("home-calendar")).toBeVisible();
 
-  // The medication ring, and no new mark: one mark, one meaning.
-  await expect(page.getByTestId("calendar-mark-medication")).toHaveCount(1);
+  // The medication ring, filled, and no new mark: one mark, one meaning.
+  await expect(page.getByTestId("calendar-mark-medication-full")).toHaveCount(
+    1,
+  );
   await expect(page.getByTestId("calendar-mark-incident")).toHaveCount(0);
   // A deworming is not a vaccine, so the watermark stays out of it.
   await expect(page.getByTestId("calendar-mark-vaccine")).toHaveCount(0);
@@ -557,7 +559,7 @@ test("the calendar marks the day a treatment was given, as medication", async ({
     page
       .getByTestId("home-calendar")
       .getByLabel(
-        `${yesterday.getDate()}, objetivo sin conseguir, con medicación`,
+        `${yesterday.getDate()}, objetivo sin conseguir, con medicación dada`,
       )
       .first(),
   ).toBeVisible();
@@ -600,7 +602,7 @@ test("the calendar marks nothing until the events for the window arrive", async 
   // Nothing is marked yet. Drawing the ring now would also draw the day as
   // "objetivo sin conseguir" — a claim about a 90-minute walk the grid has
   // not read.
-  await expect(page.getByTestId("calendar-mark-medication")).toHaveCount(0);
+  await expect(page.getByTestId(/^calendar-mark-medication-/)).toHaveCount(0);
   await expect(
     page
       .getByTestId("home-calendar")
@@ -609,7 +611,9 @@ test("the calendar marks nothing until the events for the window arrive", async 
   ).toBeVisible();
 
   release();
-  await expect(page.getByTestId("calendar-mark-medication")).toHaveCount(1);
+  await expect(page.getByTestId("calendar-mark-medication-full")).toHaveCount(
+    1,
+  );
   await expect(
     page
       .getByTestId("home-calendar")
@@ -653,7 +657,7 @@ test("a calendar whose window could not be read marks nothing, and says so", asy
   // The treatments are in hand, and the grid has not read a single walk, so
   // drawing the ring would also say "objetivo sin conseguir" about a window
   // nobody looked at — beneath the line saying it could not look.
-  await expect(page.getByTestId("calendar-mark-medication")).toHaveCount(0);
+  await expect(page.getByTestId(/^calendar-mark-medication-/)).toHaveCount(0);
   await expect(
     page
       .getByTestId("home-calendar")
@@ -678,12 +682,14 @@ test("a vaccine day wears the watermark and the ring", async ({ page }) => {
   // birthday cake already layers with, so a vaccine needs no exception to
   // keep it out of "something medical happened here".
   await expect(page.getByTestId("calendar-mark-vaccine")).toHaveCount(1);
-  await expect(page.getByTestId("calendar-mark-medication")).toHaveCount(1);
+  await expect(page.getByTestId("calendar-mark-medication-full")).toHaveCount(
+    1,
+  );
   await expect(
     page
       .getByTestId("home-calendar")
       .getByLabel(
-        `${yesterday.getDate()}, vacuna puesta, objetivo sin conseguir, con medicación`,
+        `${yesterday.getDate()}, vacuna puesta, objetivo sin conseguir, con medicación dada`,
       )
       .first(),
   ).toBeVisible();

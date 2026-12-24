@@ -414,7 +414,10 @@ export default function Weights() {
         // apuntar una nueva desde aquí, así que sin pesadas no hay nada que
         // ofrecer y «¿Cuánto pesa Loki?» —la frase que sí usa la tarjeta de
         // Salud, donde sí se apunta— seguiría siendo un callejón.
-        <Text testID="weights-empty" className="text-text-tertiary">
+        <Text
+          testID="weights-empty"
+          className="text-balance text-text-tertiary"
+        >
           {petName
             ? `Aquí aparecerán los pesajes de ${petName}.`
             : "Aquí aparecerán los pesajes."}
@@ -640,7 +643,7 @@ export default function Weights() {
                    diagnóstico, y esto es un hecho sobre el calendario. */
                   <Text
                     testID="weights-stale"
-                    className="mb-6 text-text-tertiary"
+                    className="mb-6 text-balance text-text-tertiary"
                   >
                     La última pesada es del{" "}
                     {formatColumnDate(rows[0].measured_on)}, hace{" "}

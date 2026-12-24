@@ -239,6 +239,8 @@ autoría suya. Él nunca elige cuándo toca la siguiente.
 Y una toma suelta sigue siendo posible sin pauta detrás: «le he dado un
 antihistamínico porque se rascaba» no debe obligar a crear una enfermedad.
 
+**La pauta y la toma se diseñaron el 22-12-2026** (`2026-12-22-tomas-de-medicacion-design.md`), que además retira la toma suelta.
+
 **Esta sección describe algo que todavía no existe.** Las migraciones llegan a
 `0006` y `pet_treatments` no tiene pauta: no hay dosis, ni intervalo, ni
 próxima toma. La regla de arriba está escrita para que el reparto no haya que

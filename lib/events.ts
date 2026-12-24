@@ -10,6 +10,7 @@ import { readAllPages } from "./paging";
 import { forgetReads } from "./searchCache";
 import type { PendingStop, StopOutcome } from "./pending";
 import { supabase } from "./supabase";
+import { illnessesSince, type PetIllnessRow } from "./illnesses";
 import { treatmentsSince, type PetTreatmentRow } from "./treatments";
 
 /**
@@ -148,6 +149,33 @@ export function dayKey(at: Date): string {
   return `${at.getFullYear()}-${String(at.getMonth() + 1).padStart(2, "0")}-${String(at.getDate()).padStart(2, "0")}`;
 }
 
+export type MedicationState = "none" | "partial" | "full";
+
+/**
+ * What the courses say about each day, from `courseDays` in `lib/doses.ts`,
+ * which imports this file and so cannot be imported by it.
+ */
+export type CourseDays = {
+  /** The known courses: an entry of one counts on its course's day. */
+  ids: ReadonlySet<string>;
+  /** Days with a dose of theirs given. */
+  given: ReadonlySet<string>;
+  /** Days with a dose still unanswered. */
+  pending: ReadonlySet<string>;
+};
+
+export type CourseDaysReader = (
+  events: PetEventRow[],
+  since: string,
+  today: string,
+) => CourseDays;
+
+const NO_COURSES: CourseDays = {
+  ids: new Set(),
+  given: new Set(),
+  pending: new Set(),
+};
+
 /**
  * What a calendar cell needs to know about one day.
  *
@@ -162,7 +190,15 @@ export type DaySummary = {
   /** Minutes walked, for the caller to measure against the current goal. */
   walkedMinutes: number;
   hasIncident: boolean;
-  hasMedication: boolean;
+  /** Null: no medication that day. */
+  medication: MedicationState | null;
+  /** An illness started this day. */
+  hasIllness: boolean;
+  /**
+   * Something was written down. **False on a day that is here only for its
+   * pending doses**, which is still «sin registros».
+   */
+  logged: boolean;
 };
 
 /**
@@ -170,54 +206,89 @@ export type DaySummary = {
  *
  * A day with no entries is **absent from the map**, not present with zeroes:
  * "nothing was logged" and "logged, and he did not walk enough" are different
- * things on the calendar, and a zero would collapse them.
+ * things on the calendar, and a zero would collapse them. A day with a dose
+ * still to give is in it, with `logged` false.
  *
  * **A treatment is medication for the grid's purposes.** It lives in Salud
  * because the app computes a due date from it, but to a cell it is the same
- * fact a Medicación entry is — something medical happened on this day — so it
- * folds into `hasMedication` rather than earning a mark of its own: one mark,
- * one meaning. It is also what makes the day *present*, so a day whose only
- * record is a treatment is not drawn as "sin registros" while the log lists it.
- * Checked against The Frequency-Before-Hue Rule before agreeing it: a monthly
- * antiparasitic is twelve amber days a year, which is punctuation, not
- * background. The vaccine watermark is a separate thing and stays as it is.
+ * fact a Medicación entry is, so it counts as a dose given on its day rather
+ * than earning a mark of its own. It also makes the day *logged*, so a day
+ * whose only record is a treatment is not drawn as "sin registros" while the
+ * log lists it. The vaccine watermark is a separate thing and stays as it is.
+ *
+ * **A day is `full` with something given and nothing pending**, `partial` with
+ * both and `none` with only the pending. An entry of a known course counts on
+ * its `dose_day`, which `courses` has already worked out.
  *
  * Only the day is read from a treatment: `administered_on` is a `date`, so
  * there is no instant to convert and no timezone to land on the wrong cell.
+ *
+ * **An illness marks the day it started and no other**: nobody writes down
+ * when it ends. `started_on` is a `date` too.
  */
 export function summariseMonth(
   events: PetEventRow[],
   treatments: Pick<PetTreatmentRow, "administered_on">[] = [],
+  illnesses: Pick<PetIllnessRow, "started_on">[] = [],
+  courses: CourseDays = NO_COURSES,
 ): Map<string, DaySummary> {
   const days = new Map<string, DaySummary>();
-  const summaryFor = (key: string): DaySummary =>
-    days.get(key) ??
-    ({
+  const given = new Set(courses.given);
+  const summaryFor = (key: string): DaySummary => {
+    const summary = days.get(key) ?? {
       day: key,
       walkedMinutes: 0,
       hasIncident: false,
-      hasMedication: false,
-    } satisfies DaySummary);
+      medication: null,
+      hasIllness: false,
+      logged: false,
+    };
+    days.set(key, summary);
+    return summary;
+  };
+  const loggedOn = (key: string): DaySummary => {
+    const summary = summaryFor(key);
+    summary.logged = true;
+    return summary;
+  };
+
+  for (const day of courses.given) loggedOn(day);
+  for (const day of courses.pending) summaryFor(day);
 
   for (const treatment of treatments) {
-    const summary = summaryFor(treatment.administered_on);
-    summary.hasMedication = true;
-    days.set(treatment.administered_on, summary);
+    loggedOn(treatment.administered_on);
+    given.add(treatment.administered_on);
+  }
+
+  for (const illness of illnesses) {
+    loggedOn(illness.started_on).hasIllness = true;
   }
 
   for (const event of events) {
     const key = dayKey(new Date(event.occurred_at));
-    const summary = summaryFor(key);
+    const summary = loggedOn(key);
 
     if (event.kind === "walk") {
       summary.walkedMinutes += event.duration_minutes ?? 0;
     } else if (event.kind === "incident") {
       summary.hasIncident = true;
-    } else if (event.kind === "medication") {
-      summary.hasMedication = true;
+    } else if (
+      event.kind === "medication" &&
+      !(event.medicine_id && courses.ids.has(event.medicine_id))
+    ) {
+      given.add(key);
     }
+  }
 
-    days.set(key, summary);
+  for (const summary of days.values()) {
+    const done = given.has(summary.day);
+    summary.medication = courses.pending.has(summary.day)
+      ? done
+        ? "partial"
+        : "none"
+      : done
+        ? "full"
+        : null;
   }
 
   return days;
@@ -231,8 +302,8 @@ export function summariseMonth(
  * with `events: []` and an `error` rather than rejecting, and storing that
  * empty array would make `marksForMonths` fold the treatments in over a
  * window nobody looked at: every treatment day drawn as "objetivo sin
- * conseguir, con medicación", beneath the very line saying the marks could not
- * be read. The same falsehood `marksForMonths` refuses for the opening frame,
+ * conseguir, con medicación dada", beneath the very line saying the marks could
+ * not be read. The same falsehood `marksForMonths` refuses for the opening frame,
  * arriving through the error path instead. A grid that cannot say what was
  * walked marks nothing and says so.
  *
@@ -249,7 +320,7 @@ export function marksWindowRows(read: {
 
 /**
  * Everything the calendar's grid is drawn from: a window of events, and the
- * treatments that fall inside the same window.
+ * treatments and illnesses that fall inside the same window.
  *
  * **The clipping is a policy, and a policy belongs where it can be tested.**
  * `summariseMonth` and `treatmentsSince` are each correct on their own, and
@@ -265,18 +336,33 @@ export function marksWindowRows(read: {
  * false claim `treatmentsSince` exists to prevent, arriving through the time
  * axis instead of the date axis. No marks at all is the honest frame: a day
  * with nothing logged is how the grid already draws what it has not got.
+ *
+ * **Null `courses` waits the same way**: without them a day with half its
+ * doses given would read as complete. A read of them that failed is not null
+ * but empty, and then no day says «sin dar»: only what the events hold.
+ * Medication is said up to today and never after.
  */
 export function marksForMonths(
   events: PetEventRow[] | null,
   treatments: PetTreatmentRow[],
+  illnesses: PetIllnessRow[],
   day: Date,
   months: number,
+  courses: CourseDaysReader | null,
 ): Map<string, DaySummary> {
-  if (!events) return new Map();
-  return summariseMonth(
+  if (!events || !courses) return new Map();
+  const since = monthsBackStart(day, months);
+  const today = dayKey(day);
+  const days = summariseMonth(
     events,
-    treatmentsSince(treatments, monthsBackStart(day, months)),
+    treatmentsSince(treatments, since),
+    illnessesSince(illnesses, since),
+    courses(events, since, today),
   );
+  for (const summary of days.values()) {
+    if (summary.day > today) summary.medication = null;
+  }
+  return days;
 }
 
 /**
@@ -886,18 +972,6 @@ export async function allEventsFor(
 }
 
 /**
- * The incidents, most recent first, for the health tab to read back.
- *
- * **Read here, written where they happen.** An incident is logged on the day
- * it happened, on the day view, because that is where the tutor already is —
- * moving the writing into Salud would mean leaving the day to record what
- * happened that day. But "¿cuándo fue lo del oído?" is a health question, and
- * answering it by walking a calendar backwards is not an answer.
- *
- * A limit rather than the whole history: the section shows the last few and
- * each one leads to its day, which holds the medication that went with it.
- */
-/**
  * One of an entry's per-kind specifics, when it has one.
  *
  * `details` is `jsonb`, so everything in it arrives as `unknown` and a blank
@@ -908,28 +982,6 @@ export function eventDetail(event: PetEventRow, key: string): string | null {
   const details = event.details as Record<string, unknown> | null;
   const value = details?.[key];
   return typeof value === "string" && value.trim() ? value : null;
-}
-
-export async function incidentsFor(
-  petId: string,
-  limit = 5,
-): Promise<{ events: PetEventRow[]; error: string | null }> {
-  const query = supabase
-    .from("pet_events")
-    .select("*")
-    .eq("pet_id", petId)
-    .eq("kind", "incident")
-    .order("occurred_at", { ascending: false })
-    .limit(limit);
-
-  try {
-    const { data, error } = await withTimeout(query, "incidentsFor");
-    if (error)
-      return { events: [], error: describeFailure(error, "incidentsFor") };
-    return { events: data ?? [], error: null };
-  } catch (cause) {
-    return { events: [], error: describeFailure(cause, "incidentsFor") };
-  }
 }
 
 export async function deleteEvent(

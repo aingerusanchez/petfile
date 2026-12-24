@@ -66,6 +66,26 @@ beforeEach(() => {
   answers = {
     pet_events: { data: [{ id: "e1" }], error: null },
     pet_treatments: { data: [{ id: "t1" }], error: null },
+    pet_illnesses: { data: [{ id: "i1" }], error: null },
+    pet_illness_medicines: {
+      data: [
+        {
+          id: "med1",
+          illness_id: "i1",
+          name: "Flora",
+          amount: null,
+          times: ["10:00:00"],
+          starts_on: "2026-12-21",
+          ends_on: null,
+          note: null,
+          total_doses: null,
+          first_slot: null,
+          last_slot: null,
+          pet_events: [],
+        },
+      ],
+      error: null,
+    },
     pet_meal_marks: { data: [{ id: "m1" }], error: null },
   };
   mockFrom.mockReset();
@@ -103,6 +123,23 @@ describe("readDiary", () => {
         petId: "pet-1",
         events: [{ id: "e1" }],
         treatments: [{ id: "t1" }],
+        illnesses: [{ id: "i1" }],
+        medicines: [
+          {
+            id: "med1",
+            illnessId: "i1",
+            name: "Flora",
+            amount: null,
+            times: ["10:00"],
+            startsOn: "2026-12-21",
+            endsOn: null,
+            note: null,
+            totalDoses: null,
+            firstSlot: null,
+            lastSlot: null,
+            given: [],
+          },
+        ],
         marks: [{ id: "m1" }],
         names: { u1: "Mikel" },
         role: "owner",
@@ -150,6 +187,9 @@ describe("readDiary", () => {
   it("returns the diary's error before the others", async () => {
     answers.pet_events = { data: null, error: { message: "boom" } };
     answers.pet_treatments = { data: null, error: { message: "boom" } };
+    answers.pet_illnesses = { data: null, error: { message: "boom" } };
+    answers.pet_illness_medicines = { data: null, error: { message: "boom" } };
+    answers.pet_meal_marks = { data: null, error: { message: "boom" } };
     rpcAnswers.pet_role = { data: null, error: { message: "boom" } };
     rpcAnswers.walk_author_names = { data: null, error: { message: "boom" } };
 
@@ -159,10 +199,21 @@ describe("readDiary", () => {
         "Algo ha ido mal por nuestro lado al leer el diario. Vuelve a intentarlo.",
     });
 
-    // Then the meals', which has its own sentence…
+    // Then the treatments', the illnesses', the course's and the meals', each
+    // with its own sentence…
     answers.pet_events = { data: [], error: null };
+    expect((await readDiary("pet-1")).error).toBe(
+      "Algo ha ido mal por nuestro lado al leer los tratamientos. Vuelve a intentarlo.",
+    );
     answers.pet_treatments = { data: [], error: null };
-    answers.pet_meal_marks = { data: null, error: { message: "boom" } };
+    expect((await readDiary("pet-1")).error).toBe(
+      "Algo ha ido mal por nuestro lado al leer las enfermedades. Vuelve a intentarlo.",
+    );
+    answers.pet_illnesses = { data: [], error: null };
+    expect((await readDiary("pet-1")).error).toBe(
+      "Algo ha ido mal por nuestro lado al leer la pauta. Vuelve a intentarlo.",
+    );
+    answers.pet_illness_medicines = { data: [], error: null };
     expect((await readDiary("pet-1")).error).toBe(
       "Algo ha ido mal por nuestro lado al leer las tomas. Vuelve a intentarlo.",
     );

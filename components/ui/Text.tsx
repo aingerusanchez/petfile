@@ -21,11 +21,17 @@ import { Text as RNText, type TextProps } from "react-native";
  * Size is deliberately not set here: `text-base` would collide with the
  * `text-xs` labels wear, and font-size utilities resolve by compile order
  * rather than by call site.
+ *
+ * **`text-balance` is one class for both targets.** The web reads the CSS;
+ * native drops it, so Android gets its own line breaker's strategy from here.
  */
 export function Text({ className, ...rest }: TextProps) {
   return (
     <RNText
       className={className ? `font-sans ${className}` : "font-sans"}
+      textBreakStrategy={
+        className?.includes("text-balance") ? "balanced" : undefined
+      }
       {...rest}
     />
   );

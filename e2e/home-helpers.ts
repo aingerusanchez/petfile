@@ -56,7 +56,7 @@ export async function clearDayViewPets() {
 }
 
 /**
- * The four kinds live behind the floating action now, so every add is two
+ * The three kinds live behind the floating action now, so every add is two
  * taps. One helper rather than the pair spelled out twenty times.
  */
 export async function add(page: Page, kind: string) {

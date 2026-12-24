@@ -2,6 +2,7 @@ import { createClient, type SupabaseClient } from "@supabase/supabase-js";
 
 import { E2E_GUEST_ACCOUNTS } from "./accounts";
 import { e2eOwner } from "./auth";
+import { waitForToken } from "./token";
 
 /**
  * The other person.
@@ -117,6 +118,7 @@ async function authenticateGuest(): Promise<Guest> {
     );
   }
 
+  await waitForToken(() => client.from("pets").select("id").limit(1));
   return { client, userId: data.session.user.id };
 }
 
@@ -669,5 +671,85 @@ export async function mealsReady(): Promise<Readiness> {
   throw new Error(
     "Could not tell whether 0016_meal_plans.sql is applied, so the tests it " +
       `guards can be neither run nor honestly skipped: ${lastFailure}`,
+  );
+}
+
+/**
+ * Whether `0018_illnesses.sql` is applied. `mealsReady` on another table: the
+ * same two codes mean «no such table», and anything else retries once and then
+ * throws.
+ */
+export async function illnessesReady(): Promise<Readiness> {
+  let lastFailure = "no attempt completed";
+
+  for (const attempt of [1, 2]) {
+    try {
+      const { client } = await e2eOwner();
+      const { error } = await client
+        .from("pet_illnesses")
+        .select("id")
+        .limit(1);
+      if (!error) return { ready: true, why: "" };
+      if (error.code === "PGRST205" || error.code === "42P01") {
+        return {
+          ready: false,
+          why:
+            "pet_illnesses is not in this database: apply " +
+            `0018_illnesses.sql (${error.code}).`,
+        };
+      }
+      throw new Error(`pet_illnesses answered ${error.code}: ${error.message}`);
+    } catch (cause) {
+      lastFailure = cause instanceof Error ? cause.message : String(cause);
+    }
+    if (attempt === 1) {
+      await pause(PROBE_RETRY_PAUSE_MS);
+    }
+  }
+
+  throw new Error(
+    "Could not tell whether 0018_illnesses.sql is applied, so the tests it " +
+      `guards can be neither run nor honestly skipped: ${lastFailure}`,
+  );
+}
+
+/**
+ * Whether `0019_illness_doses.sql` is applied. `illnessesReady` on the table
+ * that file creates; the three columns of `pet_events` arrive in the same
+ * paste, so the table answers for them.
+ */
+export async function dosesReady(): Promise<Readiness> {
+  let lastFailure = "no attempt completed";
+
+  for (const attempt of [1, 2]) {
+    try {
+      const { client } = await e2eOwner();
+      const { error } = await client
+        .from("pet_illness_medicines")
+        .select("id")
+        .limit(1);
+      if (!error) return { ready: true, why: "" };
+      if (error.code === "PGRST205" || error.code === "42P01") {
+        return {
+          ready: false,
+          why:
+            "pet_illness_medicines is not in this database: apply " +
+            `0019_illness_doses.sql (${error.code}).`,
+        };
+      }
+      throw new Error(
+        `pet_illness_medicines answered ${error.code}: ${error.message}`,
+      );
+    } catch (cause) {
+      lastFailure = cause instanceof Error ? cause.message : String(cause);
+    }
+    if (attempt === 1) {
+      await pause(PROBE_RETRY_PAUSE_MS);
+    }
+  }
+
+  throw new Error(
+    "Could not tell whether 0019_illness_doses.sql is applied, so the tests " +
+      `it guards can be neither run nor honestly skipped: ${lastFailure}`,
   );
 }

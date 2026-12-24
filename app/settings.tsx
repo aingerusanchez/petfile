@@ -115,12 +115,12 @@ export default function SettingsScreen() {
           phone rather than about the dog: how the app reads, and whose account
           it is. The per-device caveat moved down into Formatos, next to the
           options it is about. */}
-      <Text className="mb-8 text-text-tertiary">
+      <Text className="mb-8 text-balance text-text-tertiary">
         Cómo se lee la app en este teléfono, y la cuenta con la que has entrado.
       </Text>
 
       <Group testID="settings-formats" title="Formatos">
-        <Text className="mb-5 text-text-tertiary">
+        <Text className="mb-5 text-balance text-text-tertiary">
           Estos ajustes se aplican a este dispositivo, no a tu cuenta.
         </Text>
         <ChipGroup label="Hora">
@@ -141,7 +141,7 @@ export default function SettingsScreen() {
             chips cannot show: this changes reading, not writing. Cut to the
             fact — the reason (a number pad has no meridiem) belongs in the
             code, not on the screen. */}
-        <Text className="-mt-3 mb-2 text-xs text-text-tertiary">
+        <Text className="-mt-3 mb-2 text-xs text-balance text-text-tertiary">
           Solo para leer: al escribir una hora se sigue usando 24h.
         </Text>
         {/* **The shorthand the fields have always accepted, said once where
@@ -165,7 +165,7 @@ export default function SettingsScreen() {
           </View>
           <Text
             testID="settings-time-tip"
-            className="flex-1 text-xs text-text-tertiary"
+            className="flex-1 text-xs text-balance text-text-tertiary"
           >
             Los dos puntos son opcionales: 915 y 0915 se guardan como 09:15.
           </Text>
@@ -191,7 +191,7 @@ export default function SettingsScreen() {
           Saying so is cheaper than a tutor wondering whether the screen is
           finished. */}
       <Group testID="settings-soon" title="Más adelante">
-        <Text className="mb-5 text-text-tertiary">
+        <Text className="mb-5 text-balance text-text-tertiary">
           Silenciar avisos, idioma, y voltear la app para zurdos — que llevaría
           el botón de añadir al pulgar hábil.
         </Text>

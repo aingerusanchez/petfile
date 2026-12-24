@@ -141,6 +141,7 @@ components/ui/            → primitivos del sistema de diseño que componen las
   ScreenHeader.tsx        → la vuelta atrás y el nombre de dónde estás, en una pantalla a la que no llegan las pestañas
   MonthCalendar.tsx       → un mes de días, cada uno diciendo qué pasó en él
   calendar.ts             → el tema Nordic Ice que comparten los dos selectores de fecha
+  calendarArrows.tsx      → sus flechas, para que no tomen el color del teléfono
   Version.tsx             → la versión del build, al pie del login y de Ajustes
   keyboard.ts             → cuánto de la pantalla tapa el teclado del sistema
   Fab.tsx                 → la acción flotante y el menú que abre
@@ -175,6 +176,12 @@ components/ui/            → primitivos del sistema de diseño que componen las
   StoolField.tsx          → lo que dejó el perro en el paseo, en una escala de cinco puntos
   StoolMark.tsx           → las cinco consistencias, dibujadas
   TreatmentSheet.tsx      → el formulario en el que se escribe y se corrige un tratamiento
+  IllnessSheet.tsx        → una enfermedad y su pauta: se abre para leerla, y desde ahí se corrige o se borra
+  MedicineForm.tsx        → una medicación de la pauta, dentro de esa misma hoja: escribirla, corregirla y terminarla
+  IconAction.tsx          → la acción de una fila, solo con su icono y su nombre dicho en voz alta
+  ConfirmDialog.tsx       → la pregunta antes de terminar, borrar o quitar; en rojo solo si no se puede deshacer
+  DoseEntry.tsx           → una toma en el registro del día: el círculo que la marca y la fila que abre su hoja
+  DoseSheet.tsx           → a qué hora se ha dado, y una nota
   treatmentIcons.ts       → un glifo por tipo de tratamiento, que enseña y no decora
   VetCard.tsx             → las dos clínicas en una tarjeta, con un selector entre ellas
   WeightLine.tsx          → el peso como forma, espaciado por fecha y no por índice
@@ -185,7 +192,7 @@ components/ui/            → primitivos del sistema de diseño que componen las
   SearchRow.tsx           → un resultado del buscador: el día, qué fue y dónde coincide
   Highlighted.tsx         → un texto con las coincidencias marcadas
   GoogleMark.tsx          → la «G» oficial de Google, en sus cuatro colores
-  Button.tsx              → botón: primario / outlined / secundario / link, con tono danger
+  Button.tsx              → botón: primario / outlined / secundario / link, con tonos danger y warning
   LoadingScreen.tsx       → estado de carga a pantalla completa
   tokens.ts               → valores Nordic Ice para props de RN que className no alcanza
 lib/                      → lógica de dominio y acceso a datos
@@ -209,6 +216,10 @@ lib/                      → lógica de dominio y acceso a datos
   weights.ts              → la línea de peso: una fecha y no un instante, y un valor por día
   trend.ts                → qué dice un historial de pesadas sobre sí mismo: una regla, dos presentaciones
   treatments.ts           → vacunas, desparasitación y antiparasitarios, y cuándo toca la siguiente
+  illnesses.ts            → lo que el veterinario dijo que tiene, y desde qué día: validación, lectura y escritura
+  dayIllnesses.ts         → las enfermedades para el diario: las del día en pantalla y las que marca el calendario
+  doses.ts                → la pauta y sus tomas: qué toca cada día, qué se ha dado y a qué hora
+  dayDoses.ts             → las tomas del día para el diario: dos lecturas, y el toque en camino
   vets.ts                 → las dos clínicas, y cómo llegar a ellas
   stools.ts               → cómo fueron las heces de un paseo, en una escala cuyo valor sano es el del medio
   failures.ts             → tope de espera de cada petición y su mensaje en la voz de la app
@@ -227,7 +238,7 @@ lib/                      → lógica de dominio y acceso a datos
   changelog.generated.ts  → `CHANGELOG.md` hecho módulo por `scripts/changelog.mjs`; no se edita
   database.types.ts       → los tipos del esquema, generados por `supabase gen types`; se regenera, no se parchea
 supabase/migrations/      → esquema Postgres, RLS, funciones RPC
-supabase/AGENTS.md        → notas para agentes: el modelo de reparto, las políticas de Storage y la historia de `0007`–`0017`
+supabase/AGENTS.md        → notas para agentes: el modelo de reparto, las políticas de Storage y la historia de `0007`–`0021`
 e2e/                       → specs de Playwright + helpers de sign-in
 e2e/AGENTS.md              → notas para agentes: cómo se escriben los specs, por qué hay los workers que hay y cada fallo intermitente medido
 ```
@@ -253,13 +264,19 @@ El modelo de datos en Postgres no tiene concepto de "household": `pets` pertenec
 - **Diecinueve políticas preguntan qué nivel, no si eres miembro.** `0009` reescribe las quince de las cuatro tablas de `public` que cuelgan de una mascota —`pets`, `pet_events`, `pet_weights` y `pet_treatments`— y las cuatro de `storage.objects`. (La quinta tabla, `pet_owners`, tiene una sola política de lectura, y quien la amplía es `0008`.) La matriz completa está en la cabecera de esa migración, y su origen en la §1 de [`docs/specs/2026-10-26-compartir-la-ficha-design.md`](docs/specs/2026-10-26-compartir-la-ficha-design.md).
 - **Quién apuntó cada entrada deja de poder declararse.** `0010` añade tres disparadores `before insert or update`: el autor se observa al insertar y se conserva al editar. Es lo que hace que «un cuidador corrige lo suyo, y solo lo suyo» sea una regla y no una esperanza.
 
-**Todavía no hay pantalla de compartir.** Ni `app/`, ni `components/`, ni `lib/` leen `role` ni `expires_at`; las invitaciones, el canje y la lista de accesos son de la fase siguiente. Lo que está montado es el servidor, y quien lo prueba es `e2e/sharing-policies.spec.ts` con las cuentas invitadas.
+**Todavía no hay pantalla de compartir.** La app ya lee el nivel de acceso con `pet_role` —el diario para saber si puede cerrar el paseo de otro, el buscador y Salud para esconder lo que un nivel no ve o no puede escribir—, pero nada en `app/`, `components/` ni `lib/` lee `expires_at`: la caducidad la descuenta `pet_role`. Las invitaciones, el canje y la lista de accesos son de la fase siguiente. Lo que está montado es el servidor, y quien lo prueba es `e2e/sharing-policies.spec.ts` con las cuentas invitadas.
 
 **Lo único del reparto que ya se ve es quién da cada paseo** (v0.34.0). `0015_walk_author_names.sql` añade `walk_author_names(pet_id)`, una función `security definer` que devuelve el **nombre de pila** de cada autor de un paseo de esa ficha, y solo a quien tiene acceso a ella; a cualquier otro le devuelve cero filas, lo mismo que una ficha sin paseos, así que no sirve para saber si una ficha existe. Lee `profiles` —legible solo por su dueño— y, si ahí no hay nombre, el que Google dejó en `auth.users`, sin ampliar ninguna política. El diario titula el paseo «De paseo con Mikel» o «Paseo con Mikel» (`lib/authors.ts`).
 
 **Las comidas por tomas tienen sus propias tablas** (v0.37.0, `0016_meal_plans.sql`). `pet_meal_plans` guarda la dieta —qué come y cuántos gramos al día— con el día en que empieza, `pet_meal_plan_slots` sus tomas con una hora aproximada, y `pet_meal_marks` lo que se contestó de cada toma de cada día. **La dieta tiene historia y la marca copia lo que tocaba**: cambiar la dieta no reescribe los días ya vividos, porque cada día lee la dieta vigente en su fecha y cada marca guarda el nombre de la toma y la ración del momento en que se hizo. Una dieta solo se guarda con fecha de hoy: `save_meal_plan` rechaza cualquier otra y, desde `0017_meal_plan_start_window.sql` (v0.38.1), también las políticas de las dos tablas, para quien escriba sin pasar por la función y guardarla dos veces el mismo día la corrige en vez de apilarla. **Dos móviles que marcan la misma toma dejan una sola fila**: `unique (pet_id, day, slot)` rechaza la segunda, y la app lo lee como «ya estaba» y vuelve a leer, no como un error. La matriz de permisos es la del diario: un cuidador marca y corrige lo suyo, la dieta solo la cambian quien abrió la ficha y los tutores, y un familiar lee las dos cosas. Las marcas no van en `pet_events` porque la app calcula con ellas —qué tomas espera el día y cuáles faltan— y porque un evento tiene una hora y una toma no: tiene un hueco.
 
-Un apunte para quien siga: **`lib/database.types.ts` se regenera, no se parchea a mano** —lee el esquema vivo—. Su cabecera dice contra qué está generado: el esquema del 05-11-2026, con las migraciones `0001` a `0013` aplicadas, **más dos parches a mano, `walk_author_names` (`0015`) y las tres tablas y la función de las comidas (`0016`)**, que la próxima regeneración debería reproducir; la misma cabecera trae el comando y avisa de que hay que volver a pegarla, porque el generador reemplaza el fichero entero.
+**Las enfermedades tienen la suya** (v0.41.0, `0018_illnesses.sql`). `pet_illnesses` guarda qué tiene, desde qué día y, en Markdown, lo que dijo el veterinario; no hay fecha de fin ni estado. No van en `pet_events` porque nada de ellas tiene hora: **el diario cuenta lo que pasa, Salud lo que se decide**. El diario la enseña el día que empezó, el calendario marca ese día con el punto rojo de las incidencias y el buscador la encuentra; Salud ya no lista las incidencias. La matriz es la de los tratamientos —la leen dueño, tutores y cuidador, la escriben dueño y tutores, un familiar no la ve— y **la fecha no puede ser futura tampoco para las políticas**, con un día de margen porque el servidor cuenta en UTC.
+
+**Y las tomas de medicación** (v0.42.0, `0019_illness_doses.sql`). `pet_illness_medicines` es la pauta que cuelga de una enfermedad: nombre, cantidad, de una a cuatro horas, desde qué día y hasta cuál. **Una toma dada no tiene tabla propia: es una entrada de Medicación en `pet_events`** con tres columnas, `medicine_id`, `dose_slot` y `dose_day`, porque se da a una hora y esa hora es lo que se quiere guardar; así la hoja, el buscador, el calendario y los permisos del diario valen sin cambiar ninguna política de `pet_events`. **Dos móviles que marcan la misma toma dejan una sola fila** (`unique (medicine_id, dose_day, dose_slot)`), y al segundo se le dice a qué hora estaba apuntada. Borrar una medicación, o su enfermedad, deja las tomas dadas como Medicación suelta. La pauta la leen dueño, tutores y cuidador y la escriben dueño y tutores; un familiar no la ve y sí ve las tomas dadas. Medicación deja de ofrecerse en el botón flotante del diario.
+
+**Cómo empieza y cómo acaba una pauta** (v0.43.0, `0021_illness_medicine_ends.sql`). La primera receta real era «2 pastillas, 1/4 cada 8 h»: ocho tomas que empiezan a mitad de un día, y eso no son días. `pet_illness_medicines` gana `total_doses`, `first_slot`, `last_slot` y `note`. **Una pauta tiene un solo final**, un último día o un número de tomas, y la base rechaza los dos a la vez. **Las tomas se cuentan por las dadas** y la cuenta no se guarda: se lee de `pet_events` cada vez, porque la última puede marcarla un cuidador, que no puede escribir la pauta. Ninguna política cambia.
+
+Un apunte para quien siga: **`lib/database.types.ts` se regenera, no se parchea a mano** —lee el esquema vivo—. Su cabecera dice contra qué está generado: el esquema del 05-11-2026, con las migraciones `0001` a `0013` aplicadas, **más cinco parches a mano, `walk_author_names` (`0015`), las tres tablas y la función de las comidas (`0016`), la tabla de las enfermedades (`0018`), la de la pauta con las tres columnas de `pet_events` (`0019`) y las cuatro columnas que le añade la `0021`**, que la próxima regeneración debería reproducir; la misma cabecera trae el comando y avisa de que hay que volver a pegarla, porque el generador reemplaza el fichero entero.
 
 ## Compilación de producción
 
