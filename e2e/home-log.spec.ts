@@ -214,7 +214,9 @@ test("deletes an entry from its own sheet, asking once", async ({ page }) => {
   // Delete is in the sheet, never in the list: a row in a scrolling list is a
   // mis-tap waiting to happen.
   await page.getByTestId("entry-delete").click();
-  await expect(page.getByTestId("entry-delete-confirm")).toBeVisible();
+  await expect(page.getByTestId("entry-delete-dialog")).toContainText(
+    "Desaparece del diario y deja de contar para ese día.",
+  );
 
   // And backing out of the question leaves the entry alone.
   await page.getByTestId("entry-delete-cancel").click();

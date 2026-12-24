@@ -35,8 +35,8 @@ export function ConfirmDialog({
   testID: string;
   tone: "warning" | "danger";
   title: string;
-  /** What the title does not say. Nothing to add, nothing said. */
-  body?: string;
+  /** What confirming does: what is lost, what stays, what stops. */
+  body: string;
   confirmLabel: string;
   successLabel: string;
   onCancel: () => void;
@@ -73,17 +73,16 @@ export function ConfirmDialog({
             danger ? "border-error" : "border-warning"
           }`}
         >
-          <Icon size={24} color={danger ? colors.error : colors.warning} />
-          <Text
-            accessibilityRole="header"
-            className="mt-3 mb-2 font-bold text-lg text-balance text-text-primary"
-          >
-            {title}
-          </Text>
-          {body ? (
-            <Text className="text-balance text-text-secondary">{body}</Text>
-          ) : null}
-          <View className="h-5" />
+          <View className="mb-2 flex-row items-start gap-3">
+            <Icon size={24} color={danger ? colors.error : colors.warning} />
+            <Text
+              accessibilityRole="header"
+              className="flex-1 font-bold text-lg text-balance text-text-primary"
+            >
+              {title}
+            </Text>
+          </View>
+          <Text className="mb-5 text-balance text-text-secondary">{body}</Text>
           {failure ? (
             <ErrorNote testID={`${testID}-failure`} message={failure} />
           ) : null}

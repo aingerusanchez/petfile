@@ -340,8 +340,8 @@ export function IllnessSheet({
           // Said unless the course is known to be empty.
           body={
             course?.length === 0
-              ? undefined
-              : "Se borra también su pauta. Las tomas dadas se quedan en el diario."
+              ? "Desaparece de Salud y del calendario. No se puede deshacer."
+              : "Se borra también su pauta. Las tomas dadas se quedan en el diario. No se puede deshacer."
           }
           confirmLabel="Borrar"
           successLabel="Borrada"

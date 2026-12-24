@@ -482,7 +482,7 @@ export function treatmentDeletionWords(
   const announced =
     row.next_due_on && pending(history).some((one) => one.id === row.id)
       ? ` La próxima, el ${formatSpokenDate(row.next_due_on)}, deja de anunciarse.`
-      : "";
+      : " Desaparece de su historial.";
   return `${describeTreatment(row).title}, el ${formatSpokenDate(row.administered_on)}.${announced}`;
 }
 

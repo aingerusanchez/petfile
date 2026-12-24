@@ -486,6 +486,7 @@ describe("treatmentDeletionWords", () => {
     (row) => {
       const words = treatmentDeletionWords(row, [latest, row]);
       expect(words).not.toContain("próxima");
+      expect(words).toMatch(/Desaparece de su historial\.$/);
       expect(words).toContain(spoken(row.administered_on));
     },
   );

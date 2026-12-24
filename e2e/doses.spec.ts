@@ -633,7 +633,9 @@ test("deleting a medicine from «Editar» keeps its given dose in the diary", as
   await page.getByTestId("medicine-delete").click();
   const dialog = page.getByTestId("medicine-delete-dialog");
   await expect(dialog).toContainText("¿Borrar Flora?");
-  await expect(dialog).toContainText("Las tomas dadas se quedan en el diario.");
+  await expect(dialog).toContainText(
+    "El diario deja de pedirla. Las tomas dadas se quedan.",
+  );
   await page.getByTestId("medicine-delete-confirm").click();
 
   // Back on the illness's reading face.

@@ -4358,6 +4358,11 @@ function EntrySheet({
             testID="entry-delete"
             tone="danger"
             title="¿Borrar este registro?"
+            body={
+              event?.medicine_id != null
+                ? "Esa toma vuelve a quedar sin marcar."
+                : "Desaparece del diario y deja de contar para ese día."
+            }
             confirmLabel="Borrar"
             successLabel="Borrado"
             onCancel={() => setAsking(null)}

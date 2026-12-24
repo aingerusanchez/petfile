@@ -589,6 +589,9 @@ test("asks before deleting an illness", async ({ page }) => {
   await page.getByTestId("illness-delete").click();
   const dialog = page.getByTestId("illness-delete-dialog");
   await expect(dialog).toContainText("¿Borrar esta enfermedad?");
+  await expect(dialog).toContainText(
+    "Desaparece de Salud y del calendario. No se puede deshacer.",
+  );
 
   await page.getByTestId("illness-delete-cancel").click();
   await expect(dialog).toHaveCount(0);
@@ -903,6 +906,7 @@ test.describe("the course of an illness", () => {
     await page.getByTestId("medicine-delete").click();
     const question = page.getByTestId("medicine-delete-dialog");
     await expect(question).toContainText("¿Borrar Flora?");
+    await expect(question).toContainText("El diario deja de pedirla.");
     await expect(question).not.toContainText("Las tomas dadas");
     await page.getByTestId("medicine-delete-cancel").click();
     await page.getByRole("button", { name: "Cancelar" }).click();
@@ -1010,7 +1014,7 @@ test.describe("the course of an illness", () => {
     await page.getByTestId("illness-edit").click();
     await page.getByTestId("illness-delete").click();
     await expect(page.getByTestId("illness-delete-dialog")).toContainText(
-      "Se borra también su pauta. Las tomas dadas se quedan en el diario.",
+      "Se borra también su pauta. Las tomas dadas se quedan en el diario. No se puede deshacer.",
     );
   });
 

@@ -187,7 +187,7 @@ export function WeightSheet({
           testID="weight-delete"
           tone="danger"
           title="¿Borrar este peso?"
-          body={`${formatWeight(existing.grams)}, el ${formatSpokenDate(existing.measured_on)}.`}
+          body={`${formatWeight(existing.grams)}, el ${formatSpokenDate(existing.measured_on)}. Desaparece también de la gráfica.`}
           confirmLabel="Borrar"
           successLabel="Borrado"
           onCancel={() => setConfirmingDelete(false)}

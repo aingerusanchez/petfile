@@ -406,8 +406,9 @@ Carbon, Primer, Equinor y NN/g.
 - **Borrar un peso o un tratamiento también pregunta**, y su botón sube encima
   del pie. Quien pesa una vez al año pierde más con un toque sin querer.
 - **Las flechas del calendario se ven con el teléfono en modo claro.**
-- **Los diálogos no repiten «No se puede deshacer»**, salvo al borrar la ficha
-  entera. Si el título lo dice todo, no llevan más texto.
+- **Todo diálogo explica qué pasa al confirmar**, en una o dos frases, con el
+  icono en la misma línea que el título. «No se puede deshacer» queda para lo que
+  no se puede volver a escribir de memoria: una enfermedad y la ficha entera.
 - **Quitar la foto también pregunta**, en rojo.
 - **«Quitar» una hora es una X**, en azul o en gris a elegir.
 

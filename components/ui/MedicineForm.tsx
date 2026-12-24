@@ -301,8 +301,8 @@ export function MedicineForm({
           title={`¿Borrar ${existing.name}?`}
           body={
             existing.given.length > 0
-              ? "Las tomas dadas se quedan en el diario."
-              : undefined
+              ? "El diario deja de pedirla. Las tomas dadas se quedan."
+              : "El diario deja de pedirla."
           }
           confirmLabel="Borrar"
           successLabel="Borrada"
