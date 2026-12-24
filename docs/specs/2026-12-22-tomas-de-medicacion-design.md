@@ -267,3 +267,46 @@ tenga una pauta detrás.
 - La forma exacta de la fila pendiente y de los formularios, dentro de lo que
   ya usan las comidas y los tratamientos.
 - Los textos que no están aquí, con la voz de PRODUCT.md.
+
+## Enmienda del 24-12-2026
+
+Sale de escribir la primera pauta real, la de las giardias. «2 pastillas, 1/4
+cada 8 h» son ocho tomas que empiezan a mitad de un día, y no había forma de
+decirlo: ni un número de días ni «hasta que la termines» lo son.
+
+### Lo que decidió el tutor
+
+- **La medicación empieza el día de la enfermedad**, no hoy. Lo normal es
+  apuntarlo todo al volver del veterinario. El campo se puede cambiar.
+- **Cada medicación lleva una nota opcional**, de hasta 500 caracteres: «con la
+  comida, al menos 4 h separada del desparasitante». Se lee en la hoja de la
+  enfermedad y en el diario, bajo cada toma pendiente. No es la nota que se
+  escribe al dar una toma, y el buscador no la encuentra.
+- **Una pauta acaba por días o por tomas.** Con ocho tomas, el diario deja de
+  pedirla al marcar la octava, aunque se haya saltado alguna.
+- **«Terminar» sale a la vista** en la hoja de la enfermedad, junto a «Editar»,
+  y puede acabar hoy.
+- **Si hay varias horas, se elige con cuál empieza el primer día.** Las
+  anteriores de ese día no aparecen. Sustituye a «el primer día enseña todas
+  sus tomas», que sigue valiendo si no se elige nada.
+
+### Decisiones del autor
+
+- **«Terminar» deja la pauta en la última toma dada**, y la pregunta dice cuál
+  es antes de confirmar. Lo que quedaba después sin marcar desaparece: es lo
+  que hace falta al pasar a limpio una enfermedad de hace meses. Sin ninguna
+  toma dada se queda como estaba: acaba ayer o, si no tuvo ningún día anterior,
+  se borra.
+- **Las tomas se cuentan por las dadas, no por las previstas.** Borrar una toma
+  dada devuelve una a la cuenta y el diario vuelve a pedirla.
+- **Una pauta tiene un solo final.** Terminar a mano una contada la convierte
+  en una con último día. La base rechaza las dos cosas a la vez.
+- **La toma con la que empieza o acaba se guarda por posición**, como la marca.
+  Si esa hora se quita de la pauta, cuenta el día entero.
+
+### Modelo de datos
+
+**`0021`** añade a `pet_illness_medicines` `note`, `total_doses` (de 1 a 999),
+`first_slot` y `last_slot` (de 1 a 4). Todas admiten nulo, y nulo es lo que una
+pauta significaba hasta ahora. Las políticas no cambian: son de la fila entera.
+La `0020` es de otra rama y ninguna de las dos depende de la otra.
