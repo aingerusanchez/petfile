@@ -1,4 +1,9 @@
-import { CircleStop, Pencil, type LucideIcon } from "lucide-react-native";
+import {
+  OctagonMinus,
+  Pencil,
+  Trash2,
+  type LucideIcon,
+} from "lucide-react-native";
 import { useState } from "react";
 import { Pressable, View } from "react-native";
 import { formatSpokenDate } from "../../lib/dates";
@@ -24,8 +29,9 @@ import {
 import { useSettings } from "../../lib/settings";
 import { dateKey } from "../../lib/treatments";
 import { Button } from "./Button";
+import { ConfirmDialog } from "./ConfirmDialog";
 import { DateField } from "./DateField";
-import { EndingNotice } from "./EndingNotice";
+
 import { FieldLabel } from "./FieldLabel";
 import { FormActions } from "./FormActions";
 import { Markdown } from "./Markdown";
@@ -87,6 +93,10 @@ export function IllnessSheet({
   const course = Array.isArray(medicines)
     ? medicines.filter((one) => one.illnessId === shown?.id)
     : null;
+  const asked = course?.find(
+    (one) => one.id === ending && !isCourseOver(one, dateKey(today)),
+  );
+  const deletes = asked ? courseEnding(asked, today).kind === "delete" : false;
 
   if (shown && medicine) {
     return (
@@ -135,7 +145,6 @@ export function IllnessSheet({
             {course.length > 0 ? <FieldLabel>MEDICACIÓN</FieldLabel> : null}
             {course.map((one) => {
               const over = isCourseOver(one, dateKey(today));
-              const asking = ending === one.id && !over;
               return (
                 <View key={one.id} testID={`illness-medicine-${one.id}`}>
                   <View className="flex-row items-center gap-3">
@@ -154,12 +163,12 @@ export function IllnessSheet({
                         />
                       ) : null}
                     </View>
-                    {canEdit && !asking ? (
+                    {canEdit ? (
                       <View className="flex-row items-center">
                         {over ? null : (
                           <RowAction
                             testID={`medicine-end-${one.id}`}
-                            icon={CircleStop}
+                            icon={OctagonMinus}
                             label={`Terminar ${one.name}`}
                             onPress={() => setEnding(one.id)}
                           />
@@ -176,31 +185,6 @@ export function IllnessSheet({
                       </View>
                     ) : null}
                   </View>
-                  {asking ? (
-                    <EndingNotice
-                      kind={courseEnding(one, today).kind}
-                      words={endingWords(one, today, settings.timeFormat)}
-                      onCancel={() => setEnding(null)}
-                      onConfirm={async () => {
-                        const { error, deleted } = await endMedicine(
-                          one,
-                          petId,
-                          today,
-                        );
-                        if (error) {
-                          onFailed(error);
-                          return false;
-                        }
-                        setEnding(null);
-                        onChanged(
-                          deleted
-                            ? "Medicación borrada"
-                            : "Medicación terminada",
-                        );
-                        return true;
-                      }}
-                    />
-                  ) : null}
                 </View>
               );
             })}
@@ -236,6 +220,27 @@ export function IllnessSheet({
             </View>
           ) : null}
         </View>
+
+        {asked ? (
+          <ConfirmDialog
+            testID="medicine-end"
+            tone={deletes ? "danger" : "warning"}
+            title={`¿${deletes ? "Borrar" : "Terminar"} ${asked.name}?`}
+            body={endingWords(asked, today, settings.timeFormat)}
+            confirmLabel={deletes ? "Sí, borrar" : "Sí, terminar"}
+            successLabel={deletes ? "Borrada" : "Terminada"}
+            onCancel={() => setEnding(null)}
+            onConfirm={async () => {
+              const { error, deleted } = await endMedicine(asked, petId, today);
+              if (error) return error;
+              setEnding(null);
+              onChanged(
+                deleted ? "Medicación borrada" : "Medicación terminada",
+              );
+              return null;
+            }}
+          />
+        ) : null}
       </Sheet>
     );
   }
@@ -318,51 +323,38 @@ export function IllnessSheet({
 
       {shown ? (
         <View className="mt-6 border-t border-border-default pt-4">
-          {/* Said unless the course is known to be empty. */}
-          {confirmingDelete && course?.length !== 0 ? (
-            <Text className="mb-2 text-xs text-text-secondary">
-              Se borra también su pauta. Las tomas dadas se quedan en el diario.
-            </Text>
-          ) : null}
-          {confirmingDelete ? (
-            <View className="flex-row items-center justify-between">
-              <Text className="text-text-secondary">¿La borro?</Text>
-              <View className="flex-row items-center gap-5">
-                <Button
-                  variant="link"
-                  label="No"
-                  accessibilityLabel="No borrarla"
-                  onPress={() => setConfirmingDelete(false)}
-                />
-                <Button
-                  testID="illness-delete-confirm"
-                  variant="link"
-                  tone="danger"
-                  label="Sí, bórrala"
-                  successLabel="Borrada"
-                  errorLabel="No se ha podido borrar"
-                  onPress={async () => {
-                    const { error } = await deleteIllness(shown.id);
-                    if (error) {
-                      onFailed(error);
-                      return false;
-                    }
-                    onDeleted("Enfermedad borrada");
-                    return true;
-                  }}
-                />
-              </View>
-            </View>
-          ) : (
-            <Button
-              testID="illness-delete"
-              variant="link"
-              tone="danger"
-              label="Borrar esta enfermedad"
-              onPress={() => setConfirmingDelete(true)}
-            />
-          )}
+          <Button
+            testID="illness-delete"
+            variant="link"
+            tone="danger"
+            icon={Trash2}
+            label="Borrar esta enfermedad"
+            onPress={() => setConfirmingDelete(true)}
+          />
         </View>
+      ) : null}
+
+      {shown && confirmingDelete ? (
+        <ConfirmDialog
+          testID="illness-delete"
+          tone="danger"
+          title="¿Borrar esta enfermedad?"
+          // Said unless the course is known to be empty.
+          body={
+            course?.length === 0
+              ? "No se puede deshacer."
+              : "Se borra también su pauta. Las tomas dadas se quedan en el diario. No se puede deshacer."
+          }
+          confirmLabel="Sí, borrar"
+          successLabel="Borrada"
+          onCancel={() => setConfirmingDelete(false)}
+          onConfirm={async () => {
+            const { error } = await deleteIllness(shown.id);
+            if (error) return error;
+            onDeleted("Enfermedad borrada");
+            return null;
+          }}
+        />
       ) : null}
     </Sheet>
   );

@@ -82,11 +82,6 @@ type ButtonProps = {
    * that button until this existed.
    */
   tone?: "default" | "danger";
-  /**
-   * The link without the weight, for the answer that does not take the focus
-   * in a pair. Says nothing to the other variants.
-   */
-  quiet?: boolean;
   disabled?: boolean;
   testID?: string;
 };
@@ -122,7 +117,6 @@ export function Button({
   loadingLabel,
   accessibilityLabel,
   tone = "default",
-  quiet = false,
   disabled = false,
   testID,
 }: ButtonProps) {
@@ -237,13 +231,9 @@ export function Button({
     disabled
       ? "text-text-tertiary"
       : isLink
-        ? quiet
-          ? danger
-            ? "text-error"
-            : "text-text-secondary"
-          : danger
-            ? "font-semibold text-error"
-            : "font-semibold text-accent"
+        ? danger
+          ? "font-semibold text-error"
+          : "font-semibold text-accent"
         : onFill
           ? "font-semibold text-on-accent"
           : isOutlined
@@ -255,7 +245,7 @@ export function Button({
   const iconColor =
     (isLink || isOutlined) && danger && !onFill
       ? colors.error
-      : isLink && !quiet
+      : isLink
         ? colors.accent
         : onFill
           ? colors.onAccent

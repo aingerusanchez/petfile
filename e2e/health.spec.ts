@@ -582,12 +582,28 @@ test("asks before deleting an illness", async ({ page }) => {
   await page.getByTestId(`health-illness-${id}`).click();
   await page.getByTestId("illness-edit").click();
   await page.getByTestId("illness-delete").click();
-  await expect(page.getByTestId("illness-sheet")).toContainText("¿La borro?");
+  const dialog = page.getByTestId("illness-delete-dialog");
+  await expect(dialog).toContainText("¿Borrar esta enfermedad?");
+  await expect(dialog).toContainText("No se puede deshacer.");
 
-  await page.getByRole("button", { name: "No borrarla" }).click();
-  await expect(page.getByTestId("illness-delete-confirm")).toHaveCount(0);
+  await page.getByTestId("illness-delete-cancel").click();
+  await expect(dialog).toHaveCount(0);
 
+  // A write that fails is said in the dialog, which stays.
+  await page.route("**/rest/v1/pet_illnesses*", (route) =>
+    route.request().method() === "DELETE"
+      ? route.fulfill({ status: 400, json: { message: "boom" } })
+      : route.fallback(),
+  );
   await page.getByTestId("illness-delete").click();
+  await page.getByTestId("illness-delete-confirm").click();
+  await expect(
+    page.getByTestId("illness-delete-failure-message"),
+  ).toContainText("borrar la enfermedad");
+  await expect(dialog).toBeVisible();
+  await expect(page.getByTestId("toast-error")).toHaveCount(0);
+
+  await page.unroute("**/rest/v1/pet_illnesses*");
   await page.getByTestId("illness-delete-confirm").click();
   await expect(page.getByTestId("illness-sheet")).toBeHidden();
   await expect(page.getByTestId("health-illnesses")).toContainText(
@@ -837,10 +853,11 @@ test.describe("the course of an illness", () => {
       { name: "Flora", times: ["10:00"], startsOn: yesterday },
     ]);
     const row = page.getByTestId(`illness-medicine-${ids[0]}`);
-    const sheet = page.getByTestId("illness-sheet");
 
     await row.getByRole("button", { name: "Terminar Flora" }).click();
-    await expect(sheet).toContainText("Su último día habrá sido ayer.");
+    const dialog = page.getByTestId("medicine-end-dialog");
+    await expect(dialog).toContainText("¿Terminar Flora?");
+    await expect(dialog).toContainText("Su último día habrá sido ayer.");
     await page.getByTestId("medicine-end-confirm").click();
 
     // The sheet stays, with the course read again.
@@ -858,16 +875,16 @@ test.describe("the course of an illness", () => {
       { name: "Flora", times: ["23:59"], startsOn: iso(new Date()) },
     ]);
     const row = page.getByTestId(`illness-medicine-${ids[0]}`);
-    const notice = page.getByTestId("medicine-end-notice");
+    const notice = page.getByTestId("medicine-end-dialog");
 
     await row.getByRole("button", { name: "Terminar Flora" }).click();
     await expect(notice).toContainText(
       "Todavía no le has dado ninguna toma, así que se borra. No se puede deshacer.",
     );
-    await expect(notice).toContainText("¿La borro?");
-    // While it asks, the row offers nothing else.
-    await expect(row.getByTestId(`medicine-end-${ids[0]}`)).toHaveCount(0);
-    await expect(row.getByTestId(`medicine-edit-${ids[0]}`)).toHaveCount(0);
+    await expect(notice).toContainText("¿Borrar Flora?");
+    // Asked over the sheet: nothing in the row moves.
+    await expect(row.getByTestId(`medicine-end-${ids[0]}`)).toHaveCount(1);
+    await expect(row.getByTestId(`medicine-edit-${ids[0]}`)).toHaveCount(1);
     await page.getByTestId("medicine-end-cancel").click();
     await expect(notice).toHaveCount(0);
 
@@ -899,7 +916,7 @@ test.describe("the course of an illness", () => {
     const row = page.getByTestId(`illness-medicine-${ids[0]}`);
 
     await row.getByRole("button", { name: "Terminar Flora" }).click();
-    await expect(page.getByTestId("illness-sheet")).toContainText(
+    await expect(page.getByTestId("medicine-end-dialog")).toContainText(
       `La última toma será la del ${formatSpokenDate(today)} a las 00:00. Si le diste alguna después, márcala antes en el diario.`,
     );
     await page.getByTestId("medicine-end-confirm").click();
@@ -973,7 +990,7 @@ test.describe("the course of an illness", () => {
     ]);
     await page.getByTestId("illness-edit").click();
     await page.getByTestId("illness-delete").click();
-    await expect(page.getByTestId("illness-sheet")).toContainText(
+    await expect(page.getByTestId("illness-delete-dialog")).toContainText(
       "Se borra también su pauta. Las tomas dadas se quedan en el diario.",
     );
   });

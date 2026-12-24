@@ -472,7 +472,7 @@ test("the calendar follows a dose given, taken back and a course ended", async (
 
   await entries(page).click();
   await page.getByTestId("dose-end").click();
-  await page.getByTestId("medicine-end-confirm").click();
+  await page.getByTestId("dose-end-confirm").click();
   await expect(page.getByTestId("entry-title")).toHaveCount(0);
   await open();
   // Today's, pending a moment ago, is no longer asked for.
@@ -580,14 +580,11 @@ test("ends the course with a given dose, and asks for no later one", async ({
   await expect(page.getByTestId(`home-dose-${medicineId}-2`)).toBeVisible();
 
   await page.getByTestId(`home-entry-${ids[0]}`).click();
-  // One question at a time.
-  await page.getByTestId("entry-delete").click();
   await page.getByTestId("dose-end").click();
-  await expect(page.getByTestId("entry-delete-confirm")).toHaveCount(0);
-  await expect(page.getByTestId("medicine-end-notice")).toContainText(
-    "Esta será la última toma. El diario deja de pedir las siguientes.",
-  );
-  await page.getByTestId("medicine-end-confirm").click();
+  const dialog = page.getByTestId("dose-end-dialog");
+  await expect(dialog).toContainText("¿Terminar Flora con esta toma?");
+  await expect(dialog).toContainText("El diario deja de pedir las siguientes.");
+  await page.getByTestId("dose-end-confirm").click();
 
   await expect(page.getByTestId("entry-title")).toHaveCount(0);
   await expect(page.getByText("Medicación terminada")).toBeVisible();

@@ -1,4 +1,4 @@
-import { Info, Pencil, UtensilsCrossed } from "lucide-react-native";
+import { Info, Pencil, Trash2, UtensilsCrossed } from "lucide-react-native";
 import { useCallback, useEffect, useState } from "react";
 import { View } from "react-native";
 import { formatClock, parseClock } from "../../lib/clock";
@@ -22,6 +22,7 @@ import {
 } from "../../lib/meals";
 import { useSettings } from "../../lib/settings";
 import { Button } from "./Button";
+import { ConfirmDialog } from "./ConfirmDialog";
 import { ErrorNote } from "./ErrorNote";
 import { FormActions } from "./FormActions";
 import { MEAL_KIND_ICONS } from "./mealIcons";
@@ -181,15 +182,12 @@ export function MealPlanSection({ petId }: { petId: string }) {
   }, [draft, petId, toast, landed]);
 
   const clear = useCallback(async () => {
-    if (!current) return false;
+    if (!current) return null;
     const { error } = await clearMealPlan(petId, current, new Date());
-    if (error) {
-      toast.show({ variant: "error", message: error });
-      return false;
-    }
+    if (error) return error;
     landed("Hecho. Desde hoy no hay dieta.");
-    return true;
-  }, [current, petId, toast, landed]);
+    return null;
+  }, [current, petId, landed]);
 
   if (draft) {
     const kibble = draft.kind !== "fresh";
@@ -372,40 +370,28 @@ export function MealPlanSection({ petId }: { petId: string }) {
 
         {current ? (
           <View className="mt-6 border-t border-border-default pt-4">
-            {confirmingClear ? (
-              <View className="flex-row items-center justify-between">
-                <Text className="text-text-secondary">
-                  ¿La quito desde hoy?
-                </Text>
-                <View className="flex-row items-center gap-5">
-                  <Button
-                    testID="meal-plan-clear-cancel"
-                    variant="link"
-                    label="No"
-                    accessibilityLabel="No quitarla"
-                    onPress={() => setConfirmingClear(false)}
-                  />
-                  <Button
-                    testID="meal-plan-clear-confirm"
-                    variant="link"
-                    tone="danger"
-                    label="Sí, quítala"
-                    successLabel="Quitada"
-                    errorLabel="No se ha podido quitar"
-                    onPress={clear}
-                  />
-                </View>
-              </View>
-            ) : (
-              <Button
-                testID="meal-plan-clear"
-                variant="link"
-                tone="danger"
-                label="Quitar la dieta"
-                onPress={() => setConfirmingClear(true)}
-              />
-            )}
+            <Button
+              testID="meal-plan-clear"
+              variant="link"
+              tone="danger"
+              icon={Trash2}
+              label="Quitar la dieta"
+              onPress={() => setConfirmingClear(true)}
+            />
           </View>
+        ) : null}
+
+        {current && confirmingClear ? (
+          <ConfirmDialog
+            testID="meal-plan-clear"
+            tone="danger"
+            title="¿Quitar la dieta desde hoy?"
+            body="El diario deja de pedir las comidas. Lo ya apuntado y los días anteriores no cambian."
+            confirmLabel="Sí, quitar"
+            successLabel="Quitada"
+            onCancel={() => setConfirmingClear(false)}
+            onConfirm={clear}
+          />
         ) : null}
         <View className="mb-4" />
       </Group>

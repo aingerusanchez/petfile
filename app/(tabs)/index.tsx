@@ -6,10 +6,11 @@ import {
   ChevronLeft,
   ChevronRight,
   CircleCheck,
-  CircleStop,
   CloudOff,
   type LucideIcon,
+  OctagonMinus,
   Search,
+  Trash2,
 } from "lucide-react-native";
 import { useCallback, useEffect, useRef, useState } from "react";
 import { AppState, Pressable, View } from "react-native";
@@ -17,9 +18,9 @@ import Animated, { FadeOut, useReducedMotion } from "react-native-reanimated";
 import {
   Button,
   colors,
+  ConfirmDialog,
   DoseEntry,
   DoseSheet,
-  EndingNotice,
   ErrorNote,
   EVENT_ICONS,
   Fab,
@@ -2607,17 +2608,16 @@ export default function Home() {
       slot: event?.dose_slot as number,
     };
     if (!canEndAt(medicine, at)) return null;
-    return async () => {
-      const { error } = await endMedicine(medicine, petId, today, at);
-      if (error) {
-        toast.show({ variant: "error", message: error });
+    return {
+      name: medicine.name,
+      run: async () => {
+        const { error } = await endMedicine(medicine, petId, today, at);
+        if (error) return error;
+        setEditing(null);
         rereadDoses();
-        return false;
-      }
-      setEditing(null);
-      rereadDoses();
-      toast.show({ variant: "success", message: "Medicación terminada" });
-      return true;
+        toast.show({ variant: "success", message: "Medicación terminada" });
+        return null;
+      },
     };
   })();
 
@@ -3194,7 +3194,10 @@ export default function Home() {
           }}
           onFailed={(message) => toast.show({ variant: "error", message })}
           petId={pet.id}
-          onEndCourse={endingCourse}
+          endCourse={endingCourse}
+          // A write that failed may have landed. Read on the way out of the
+          // question, not under it: it can take away what is being asked.
+          onEndDismissed={rereadDoses}
           timeMeans={editingRunning ? "start" : "end"}
           running={editingRunning}
         />
@@ -3761,7 +3764,8 @@ function EntrySheet({
   onClose,
   onSaved,
   onFailed,
-  onEndCourse = null,
+  endCourse = null,
+  onEndDismissed,
   timeMeans = "end",
   running = false,
 }: {
@@ -3797,7 +3801,11 @@ function EntrySheet({
   onSaved: (walkMinutes: number | null, removed: boolean) => void;
   onFailed: (message: string) => void;
   /** Ends the course at this dose; null where that is not offered. */
-  onEndCourse?: (() => Promise<boolean>) | null;
+  endCourse?: {
+    name: string;
+    run: () => Promise<string | null>;
+  } | null;
+  onEndDismissed?: () => void;
   /**
    * What a walk's lone `occurred_at` means when there is no duration.
    *
@@ -3900,9 +3908,7 @@ function EntrySheet({
     stools: readStools(event?.details).join(","),
   }));
   const [durationError, setDurationError] = useState<string | null>(null);
-  const [confirmingDelete, setConfirmingDelete] = useState(false);
-  /** One question at a time: opening this one closes the delete's. */
-  const [confirmingEnd, setConfirmingEnd] = useState(false);
+  const [asking, setAsking] = useState<"end" | "delete" | null>(null);
   /**
    * **Only an edit can be unchanged.** The profile's blocks disable their save
    * until something differs from the row, and correcting an entry is the same
@@ -4114,16 +4120,17 @@ function EntrySheet({
   ]);
 
   const remove = useCallback(async () => {
-    if (!event) return false;
+    if (!event) return null;
     const { error } = await deleteEvent(event.id);
-    if (error) {
-      onFailed(error);
-      return false;
-    }
+    if (error) return error;
     // A deletion never celebrates, whatever it does to the total.
     onSaved(null, true);
-    return true;
-  }, [event, onFailed, onSaved]);
+    return null;
+  }, [event, onSaved]);
+
+  // Ending writes the course and not this entry, so it is not offered over
+  // changes still unsaved.
+  const ending = dirty ? null : endCourse;
 
   return (
     <Sheet onClose={onClose} scrimTestID="entry-scrim">
@@ -4324,72 +4331,52 @@ function EntrySheet({
 
         {event ? (
           <View className="mt-6 border-t border-border-default pt-4">
-            {/* Ending writes the course and not this entry, so it is not
-                offered over changes still unsaved. */}
-            {onEndCourse && !dirty ? (
-              confirmingEnd ? (
-                <EndingNotice
-                  kind="last-dose"
-                  words="Esta será la última toma. El diario deja de pedir las siguientes."
-                  onCancel={() => setConfirmingEnd(false)}
-                  onConfirm={onEndCourse}
-                />
-              ) : (
-                <Button
-                  testID="dose-end"
-                  variant="link"
-                  icon={CircleStop}
-                  label="Terminar con esta toma"
-                  onPress={() => {
-                    setConfirmingDelete(false);
-                    setConfirmingEnd(true);
-                  }}
-                />
-              )
-            ) : null}
-            {confirmingDelete ? (
-              <View className="flex-row items-center justify-between">
-                <Text className="text-text-secondary">¿Lo borro?</Text>
-                {/* **El hueco se queda donde estaba, y eso es el arreglo.**
-                    Se subió a 24 dp midiendo la separación *antes* de que
-                    `Button` tuviera suelo de ancho, sin caer en que ese
-                    suelo ya iba a separar las dos opciones por su cuenta.
-                    Con las dos cosas, la distancia visual entre «No» y
-                    «Sí, bórralo» pasó de 17,5 dp a 55 y la pareja dejó de
-                    leerse como dos respuestas a la pregunta de al lado
-                    — dicho por el tutor al verlo, medido después. */}
-                <View className="flex-row items-center gap-5">
-                  <Button
-                    testID="entry-delete-cancel"
-                    variant="link"
-                    label="No"
-                    accessibilityLabel="No borrarlo"
-                    onPress={() => setConfirmingDelete(false)}
-                  />
-                  <Button
-                    testID="entry-delete-confirm"
-                    variant="link"
-                    tone="danger"
-                    label="Sí, bórralo"
-                    successLabel="Borrado"
-                    errorLabel="No se ha podido borrar"
-                    onPress={remove}
-                  />
-                </View>
-              </View>
-            ) : (
+            <Button
+              testID="entry-delete"
+              variant="link"
+              tone="danger"
+              icon={Trash2}
+              label="Borrar este registro"
+              onPress={() => setAsking("delete")}
+            />
+            {ending ? (
               <Button
-                testID="entry-delete"
+                testID="dose-end"
                 variant="link"
-                tone="danger"
-                label="Borrar este registro"
-                onPress={() => {
-                  setConfirmingEnd(false);
-                  setConfirmingDelete(true);
-                }}
+                icon={OctagonMinus}
+                label="Última toma"
+                onPress={() => setAsking("end")}
               />
-            )}
+            ) : null}
           </View>
+        ) : null}
+
+        {asking === "delete" ? (
+          <ConfirmDialog
+            testID="entry-delete"
+            tone="danger"
+            title="¿Borrar este registro?"
+            body="No se puede deshacer."
+            confirmLabel="Sí, borrar"
+            successLabel="Borrado"
+            onCancel={() => setAsking(null)}
+            onConfirm={remove}
+          />
+        ) : null}
+        {asking === "end" && ending ? (
+          <ConfirmDialog
+            testID="dose-end"
+            tone="warning"
+            title={`¿Terminar ${ending.name} con esta toma?`}
+            body="El diario deja de pedir las siguientes."
+            confirmLabel="Sí, terminar"
+            successLabel="Terminada"
+            onCancel={() => {
+              setAsking(null);
+              onEndDismissed?.();
+            }}
+            onConfirm={ending.run}
+          />
         ) : null}
       </>
     </Sheet>
