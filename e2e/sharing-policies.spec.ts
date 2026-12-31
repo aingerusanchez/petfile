@@ -1317,6 +1317,43 @@ test.describe("compartir la ficha — qué puede cada nivel", () => {
     );
   });
 
+  /**
+   * `0020` lets the author become null when that account is gone, and this is
+   * the other half: while it exists, nobody empties it by hand. Without the
+   * migration's `not exists` these go red.
+   *
+   * **The half it does not cover is the one it was written for.** Closing an
+   * account takes `service_role`, which this suite does not hold; the
+   * migration's header says where that was measured.
+   */
+  test("nadie deja sin autor una entrada cuyo autor existe", async () => {
+    test.skip(!ready, NEEDS_0006);
+    const { owner, guest, petId, ownerWeightId, ownerTreatmentId } =
+      await stageFor("tutor");
+    const theirs = await addEvent(guest.client, petId, "Paseo");
+    expect(theirs.error).toBeNull();
+
+    // The author's own entry and somebody else's, from both sides.
+    for (const [client, table, id, author] of [
+      [owner.client, "pet_events", theirs.data?.id as string, guest.userId],
+      [guest.client, "pet_events", theirs.data?.id as string, guest.userId],
+      [guest.client, "pet_weights", ownerWeightId, owner.userId],
+      [guest.client, "pet_treatments", ownerTreatmentId, owner.userId],
+    ] as const) {
+      // `select` proves the update reached the row: one the policy filters
+      // out would also leave the author alone. And no error: it is ignored,
+      // not refused.
+      const emptied = await client
+        .from(table)
+        .update({ created_by: null })
+        .eq("id", id)
+        .select("id");
+      expect(emptied.error).toBeNull();
+      expect(emptied.data).toHaveLength(1);
+      expect(await authorOf(owner.client, table, id)).toBe(author);
+    }
+  });
+
   test("un tutor lo hace todo menos borrar la ficha", async () => {
     test.skip(!ready, NEEDS_0006);
     const {
@@ -2194,6 +2231,22 @@ test.describe("las comidas — quién lee y quién marca", () => {
     expect(await kibbleGrams(owner.client, petId)).toEqual([140]);
   });
 
+  // `0020`, on the two tables `0016` added. See «nadie deja sin autor una
+  // entrada cuyo autor existe».
+  test("nadie deja sin autor una dieta ni una toma", async () => {
+    const { owner, guest, petId } = await stage("tutor");
+
+    for (const table of ["pet_meal_plans", "pet_meal_marks"] as const) {
+      const emptied = await guest.client
+        .from(table)
+        .update({ created_by: null })
+        .eq("pet_id", petId)
+        .select("created_by");
+      expect(emptied.error).toBeNull();
+      expect(emptied.data).toEqual([{ created_by: owner.userId }]);
+    }
+  });
+
   test("un tutor cambia la pauta, y sigue siendo una sola", async () => {
     const { owner, guest, petId } = await stage("tutor");
 
@@ -2693,6 +2746,22 @@ test.describe("las tomas — quién escribe la pauta y quién la marca", () => {
     });
 
     await expectCourseUntouched(staged);
+  });
+
+  // `0020`, on the tables `0018` and `0019` added. See «nadie deja sin autor
+  // una entrada cuyo autor existe».
+  test("nadie deja sin autor una enfermedad ni su pauta", async () => {
+    const { owner, guest, petId } = await stage("tutor");
+
+    for (const table of ["pet_illnesses", "pet_illness_medicines"] as const) {
+      const emptied = await guest.client
+        .from(table)
+        .update({ created_by: null })
+        .eq("pet_id", petId)
+        .select("created_by");
+      expect(emptied.error).toBeNull();
+      expect(emptied.data).toEqual([{ created_by: owner.userId }]);
+    }
   });
 
   test("dos personas marcan la misma toma y queda una", async () => {

@@ -92,6 +92,10 @@ handing the dog out is, and that stays with the account that opened it.
   is the intended resting place; applying `0009` is what switches it on.
 - `0010_authorship.sql` — three triggers pinning `created_by`, so the author of a
   diary entry cannot be declared or moved once sharing can hand out write access.
+  **If you ever paste it again, paste `0020_closed_account_authors.sql` and then
+  `0022_past_walkers.sql` after it**: both replace the function, and `0022` has to
+  be the last one standing. Without it, whoever may edit a walk can erase the name
+  of a closed account from it. The same goes for pasting `0015` or `0020` again.
 
 Three of the four (`0007`, `0009`, `0010`) carry a `do $$ … $$` block that reads
 the catalog back and raises if what it finds is not what the file wrote, so a
