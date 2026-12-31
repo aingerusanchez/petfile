@@ -1,3 +1,7 @@
+-- AVISO: si vuelves a pegar este fichero, pega 0022 después.
+-- `0022_past_walkers.sql` takes `pet_events` out of the rule below: a walk
+-- keeps its author, and the author their name.
+--
 -- Closing an account takes its name off the diary, as `0006` always said.
 --
 -- `created_by` is `references auth.users (id) on delete set null`, so that

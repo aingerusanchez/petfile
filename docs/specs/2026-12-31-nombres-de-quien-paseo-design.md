@@ -1,6 +1,6 @@
 # Los nombres de quien paseó — diseño
 
-**Estado:** pendiente de visto bueno. Continúa
+**Estado:** aprobado y construido (31-12-2026). Continúa
 `2026-12-18-quien-pasea-design.md`, que daba por perdido el nombre al borrarse
 una cuenta.
 
@@ -15,7 +15,7 @@ el perro es parte de lo que el diario guarda.
 - **Un paseo sigue diciendo «Paseo con Ane»** aunque Ane ya no tenga acceso a
   la ficha o su cuenta se haya borrado. También al buscar «ane».
 - Quien perdió el acceso **ya conserva hoy el nombre**: su cuenta sigue
-  existiendo. Falta la prueba que lo asegure. Lo nuevo es la cuenta borrada.
+  existiendo, y `home-author.spec.ts` lo prueba. Lo nuevo es la cuenta borrada.
 - El nombre es el de quien **apuntó** el paseo, como ahora, y solo el de pila.
 - Una cuenta sin nombre sigue dando «Paseo». No hay pantalla nueva.
 
@@ -23,8 +23,9 @@ el perro es parte de lo que el diario guarda.
 
 Una migración, `0022_past_walkers.sql`, y ningún cambio en el código de la app:
 
-- **Tabla `pet_past_walkers`**: ficha, id de la cuenta y nombre de pila. RLS sin
-  políticas y sin permisos para la API. Se borra con la ficha.
+- **Tabla `private.past_walkers`**: ficha, id de la cuenta y nombre de pila. En
+  el esquema que la API no publica (`0012`), sin permisos para nadie. Se borra
+  con la ficha.
 - **Un disparador antes de borrar una cuenta** copia ahí su nombre, una fila por
   cada perro que paseó.
 - **`pet_events.created_by` deja de tener clave ajena**, para que el id
@@ -51,8 +52,8 @@ Una migración, `0022_past_walkers.sql`, y ningún cambio en el código de la ap
   incidentes) también conservan el id, porque comparten tabla con los paseos.
   No se enseña en ningún sitio ni lleva a un nombre.
 - **Queda un nombre de pila de alguien sin cuenta.** Lo ve solo quien tiene
-  acceso a la ficha. Olvidarlo es borrar su fila desde el SQL Editor; no hay
-  botón.
+  acceso a la ficha. Olvidarlo es borrar su fila desde el SQL Editor. El
+  botón llegará con la lista de personas con acceso (PET-22).
 - **No es retroactivo**, y no hace falta: ninguna cuenta con entradas se había
   borrado al aplicar la `0020`. **No hay que borrar ninguna hasta aplicar la
   `0022`.**
@@ -63,15 +64,15 @@ Una migración, `0022_past_walkers.sql`, y ningún cambio en el código de la ap
 
 - **Postgres local**: nombre con la cuenta viva, sin acceso y borrada; registro
   ilegible por la API; un extraño no recibe nada; el autor no se vacía a mano;
-  la ficha se lleva su registro. Ya probado con un borrador; se repite con la
-  migración definitiva.
-- **e2e**: retirado el acceso, el nombre sigue; y la tabla no se lee ni se
-  escribe por la API. **Borrar una cuenta queda fuera**: la suite no tiene
-  `service_role`.
+  la ficha se lleva su registro.
+- **e2e**: ya cubierto, sin pruebas nuevas: retirado el acceso, el nombre sigue
+  (`home-author.spec.ts`), y la API no publica `private`
+  (`sharing-policies.spec.ts`). **Borrar una cuenta queda fuera**: la suite no
+  tiene `service_role`.
 
 ## Fuera de aquí
 
-**«Paseando junto a…»**: un botón sencillo para añadir a un paseo, con su
+**«Paseando junto a…»** (PET-82): un botón sencillo para añadir a un paseo, con su
 avatar, a otra persona con acceso al perro; más adelante, quizá también
 «amigos», tutores de otros perros que conocen al nuestro. Es otra función, con
 pantalla y diseño propios. Enseñar avatares ajenos pide abrir un dato que hoy

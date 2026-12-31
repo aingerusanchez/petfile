@@ -1,3 +1,7 @@
+-- AVISO: si vuelves a pegar este fichero, pega 0022 después.
+-- `0022_past_walkers.sql` replaces the function below, so that a deleted
+-- account keeps its name; what this header says about losing it is history.
+--
 -- Who walked the dog, by first name, and to nobody but the household.
 --
 -- `pet_events.created_by` has recorded the author of every entry since `0006`

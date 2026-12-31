@@ -24,8 +24,9 @@ type Authored = Pick<PetEventRow, "kind" | "created_by">;
  *
  * **No name, no «con»** — «Paseo» on its own is understood as Loki's walk, and
  * a placeholder like «Alguien de casa» would claim something nobody knows. That
- * covers a walk with no author (a deleted account), an author with no name, and
- * the moment before the names have arrived or after they failed to.
+ * covers a walk with no author, an author with no name, and the moment before
+ * the names have arrived or after they failed to. A deleted account keeps its
+ * name (`0022`).
  */
 export function walkTitle(
   event: Authored,

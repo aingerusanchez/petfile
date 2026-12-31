@@ -1,4 +1,4 @@
--- AVISO: si vuelves a pegar este fichero, pega 0020 después.
+-- AVISO: si vuelves a pegar este fichero, pega 0020 y 0022 después.
 --
 -- `0020_closed_account_authors.sql` replaces `force_created_by()`. The version
 -- below also undoes the foreign key's `on delete set null`, so an entry goes
